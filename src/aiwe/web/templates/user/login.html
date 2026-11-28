@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}sign in — aiwe{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+<form class="stack" method="post" action="/login">
+  <label>Username <input name="username" required autofocus autocapitalize="none" autocomplete="username"></label>
+  <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+  <button class="primary">Sign in</button>
+</form>
+{% endblock %}

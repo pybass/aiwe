@@ -1,0 +1,96 @@
+# Chats
+
+How chats behave in aiwe, in detail: their titles, the agent a chat starts on, the form that sends a
+message, dictation, their list, the trash, and how a chat shows its messages. What aiwe should be is in
+[design.md](design.md). How agents write in a chat is in [agents-work.md](agents-work.md).
+
+## Naming a chat
+
+- A chat starts with no title. The agent that answers the user there names it with
+  `aiwe title "<title>"` in its shell, by the token of its run. An asked agent has no token, so it
+  names no chat.
+- While a chat has no title, an agent that starts an answer to the user there is told so, with the
+  rules for a title. It may wait for a message that tells the topic.
+- An agent names a chat once: the app refuses a title for a chat that has one. After that only the
+  user changes the title.
+- The user renames a chat at any time, also while an agent writes there: no session of a CLI
+  depends on the title.
+- A title is one line. A chat with no title shows as `New chat`: on a page, in its text file and in
+  a commit.
+
+## Picking an agent
+
+- The form of a chat starts on the agent the user wrote to last there.
+- A chat with no message starts on the default agent of its project, which a user with full access
+  names in the settings of the project. A project that names none starts on the default agent of the app.
+- While the app has agents, one of them is its default agent: the first agent added, until the admin
+  makes another the default. It cannot be deleted while there is another agent.
+- The default binds nothing: the user picks the agent of each message.
+
+## The form
+
+- The form that sends a message is one line while it is out of focus and holds nothing to send, so the
+  messages get its height. The line shows the agent the message will go to.
+- Writing needs no click: a character typed while no field has the focus opens the form and lands in
+  the message.
+- A text not sent yet, or a file picked for it, keeps the form open: nothing the user wrote is hidden.
+- The form folds again when a message is sent. A chat with messages opens folded, a chat with none opens
+  ready to write.
+
+## Dictation
+
+- A user may say a message in place of typing it. voxo, a speech-to-text service, turns the sound into
+  text, which shows in the message while the user speaks.
+- The app reaches voxo by the address and the token of the table `voxo` in `config.toml`. With no table
+  there is no dictation.
+- The open form has a microphone while voxo answers and has a speech model. The folded form has none.
+- A dictation writes at the cursor of the message. While it listens the message takes no typing: the
+  last phrase may still change.
+- The microphone ends the dictation, and so does Send, which then sends the message.
+- With several speech models the user picks one, and the browser keeps the pick for all chats. The app
+  stores nothing of a dictation. While there is no pick, the microphone opens the models: none is the
+  default.
+- A dictation that fails tells why in the line over the form. What was said before stays in the message.
+- A dictation belongs to no chat: any signed-in user may dictate.
+
+## The list of chats
+
+- The chats of a project are listed by what happened last: a message was sent, or an answer ended. A
+  chat with no message stands by its creation.
+- Each chat in the list shows how long ago that was. From a week on it shows the date, in UTC: the
+  app does not know the time zone of the user.
+- A chat has at most one mark in the list. `working`: an agent writes there now. `new`: an answer to
+  the user ended there, and nobody has opened the chat since. `failed`: the same, and that answer
+  failed or was stopped.
+- The mark of an ended answer goes when a chat page shows the answer: when the chat is opened, or at
+  once when its page was open as the answer ended, in a hidden tab too. So a failure is marked only
+  until a user has seen it.
+- The mark is the chat's, not the user's: one user clears it for all. A user with read access clears
+  nothing.
+- The app keeps the unread chats in memory. A restart of the app forgets them, the answers it cut
+  included.
+- The list on a page follows the agents every second while one works in the project. An agent
+  started from another window while none worked shows when the page is loaded again.
+
+## The trash
+
+- The trash is for a chat nobody needs: a test, or one that went wrong. A finished chat that is still
+  true stays in the list, where it sinks by itself.
+- A user with full access puts a chat in the trash and takes it back. Nothing of the chat is deleted.
+- A chat in the trash is closed: its messages are read as before, and nobody writes there until it is
+  taken back.
+- Agents do not search it: the app moves its text file to a folder their search skips, and back when
+  the chat is taken back. An agent reads it only when the user points to it. One that read the chat
+  before still remembers it. The folders are in [project-folder.md](project-folder.md).
+- A chat where an agent writes cannot go to the trash, so no agent ever works there.
+- A chat in the trash has no mark: the user who put it there has dealt with it.
+- The chats in the trash stand under the list, folded away with their count. Every user of the project
+  sees them: a chat there still opens by its link.
+- The trash cannot be emptied yet.
+
+## Showing messages
+
+- An answer names its agent, and the model and effort it was written with. The model shows by the name
+  its CLI gives it now, such as `Opus 5.5`; a model the CLI no longer lists shows by its exact name.
+- The chat shows the text of an agent as Markdown, with every line break kept and its raw HTML as
+  text. A message of the user is shown as written.

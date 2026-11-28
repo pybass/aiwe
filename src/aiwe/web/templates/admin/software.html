@@ -1,0 +1,40 @@
+{% extends "admin/base.html" %}
+{% block title %}software — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1>Software</h1>
+</div>
+<p class="muted">What the app and its agents run on the server.</p>
+<div class="sheet">
+  <table>
+    <thead>
+      <tr><th>Software</th><th>For</th><th>Commands</th></tr>
+    </thead>
+    <tbody>
+      {% for item in software %}
+      <tr>
+        <td>{{ item.name }}</td>
+        <td>{{ item.purpose }}</td>
+        <td>{% for command, path in item.commands.items() %}{% if path %}<code>{{ path }}</code>{% else %}<span class="error">{{ command }} is missing</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<h2>Dictation</h2>
+{% if dictation.url %}
+<p>voxo at <code>{{ dictation.url }}</code></p>
+{% if dictation.problem %}
+<p class="error">{{ dictation.problem }}</p>
+{% else %}
+<p>Speech models: {{ dictation.models|join(", ") }}</p>
+{% endif %}
+{% else %}
+{# Not an error: dictation is optional. #}
+<p class="muted">{{ dictation.problem }}</p>
+{% endif %}
+<h2>Where the app looks</h2>
+<p class="muted">The folders of its PATH, set when it started.</p>
+{# A pre: it breaks a long folder anywhere, and a paragraph would push the page wider than the window. #}
+<pre class="sheet">{{ search_path|join("\n") }}</pre>
+{% endblock %}

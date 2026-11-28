@@ -1,0 +1,132 @@
+# Agents
+
+How agents work in aiwe, in detail. What aiwe should be is in [design.md](design.md). The files an
+agent finds in a project are in [project-folder.md](project-folder.md). How a chat is named, listed
+and shown is in [chats.md](chats.md).
+
+## Kinds and logins
+
+- An agent is `claude-cli` or `codex-cli`: a CLI on the server. No API agent is built yet, but API
+  agents will come: [design.md](design.md) describes them.
+- Not every agent is a CLI. An API agent will have no project folder, no session and no home folder.
+  Code that holds only for a CLI must choose by the agent's kind, never assume it for every agent.
+- No two agents have the same name, whatever the case of its letters: an agent asks another by its name.
+- An agent holds the settings its kind takes, one per line as `key=value`. A setting the kind does not
+  take is refused: a mistyped key would otherwise run the agent with the wrong login.
+- A CLI agent uses the login the server's account has, or one in a home folder of its own, given as
+  the setting `home_dir`.
+- A Claude CLI runs with the agent's login and none of the settings of the server's account.
+- A Codex CLI has no such switch: it runs with the settings of its home folder. With no folder of
+  its own, those are the settings of the server's account, its hooks and rules included.
+- The admin's check of an agent is a real run: it spends a little of the account's limit.
+- An agent that wrote in a chat cannot be deleted: its messages name it.
+
+## Models and effort
+
+- The models and effort levels of an agent come from its CLI, never from the code. The app asks the
+  CLI in the background, at a start and when an agent gets a login, and keeps the answer in memory.
+  An agent with no list still runs: its CLI then chooses.
+- A model goes by its exact name, such as `claude-opus-5-5`, never by an alias the CLI moves to a newer
+  model, such as `opus`. So a setting stays on the model the user picked, and an answer tells which
+  model wrote it.
+- The model and effort of an agent are set at three levels: for the app by the admin, for a project,
+  and for a chat. An agent that writes in a chat takes the setting of the chat, else of the project,
+  else of the app, else the choice of its CLI.
+- A level stores only what was set there, never a copy of the level above. So a changed default holds
+  at once in every chat that sets nothing itself.
+- The settings are the same for every user. In a project and a chat, a user with full access sets them.
+- The form that sends a message names the setting of the picked agent, on a button that opens the settings
+  of every agent. A change is saved by itself, not with a message. So the user sets the model of an agent
+  that another agent will ask.
+- A setting that names a model or an effort the CLI no longer offers is passed over, as if not set.
+- A run names its model and effort, and the answer keeps them. With none named, the CLIs differ in
+  what a resumed session runs on.
+
+## Memory in a chat
+
+- A CLI agent has one session of its CLI in each chat. Every message to it resumes that session, so
+  it remembers its own work there.
+- With a message the agent gets what it has not seen of the chat: the messages of the user and the
+  answers of other agents, each with its author.
+- A run that was killed or broke keeps its session. With its next message the agent learns that
+  its last answer did not finish, and why.
+- A run whose CLI never started keeps no session, and neither does one cut by a kill of the app
+  itself. The agent is not told of such a run.
+- A CLI that lost its session ran nothing. The agent starts again with the whole chat.
+
+## Writing a message
+
+- An agent writes its message in a thread, outside any request. The message is `writing`, then
+  `done` with the text or `failed` with the reason. A failed message keeps the part of the answer
+  the agent finished.
+- One agent writes one message at a time in a chat. Two agents may write in one chat at once.
+- While an agent writes, the chat shows its steps: each finished piece of text and each tool call.
+  The steps live in memory and are gone when the message is final.
+- The last step may be what the agent is on now: the text it has written so far, with both CLIs. A
+  Claude CLI also tells when it thinks and when it writes the arguments of a tool call. A Codex CLI
+  prints nothing then, so the chat shows only the time.
+- A failed run stays failed: the app never runs it again, since it may have changed files.
+- At a start the app fails every message left `writing`. At a stop it kills the agents and waits
+  until their messages are stored.
+- `messages` alone holds the meaning of a chat. `agent_runs` and `agent_events` record how an
+  agent worked: every run of a CLI and every line it printed, but the pieces of a text or a call
+  that it prints whole in a later line. They are kept to study later how well
+  the agents work and ask each other. A person or an agent reads them by hand; the app does not.
+
+## Adding to a message
+
+- A message to an agent that writes an answer to the user in the chat starts no new answer. The agent
+  gets it in the run that goes on, and the message it writes answers this one too.
+- The agent takes it at its next step, between two tool calls. A message that comes after the last
+  step gets a turn of its own in the same run. The agent's message is then the answers of all turns.
+- A Claude run does not end while a command the agent left in the background still runs. A
+  message that comes then gets a turn at once. A Codex run ends with its last turn.
+- A model or effort set meanwhile does not reach it: the run goes on as it started.
+- An agent whose run got to the end has seen what was added. After a failed run the app cannot
+  tell, so the agent gets it again with its next message, as a message it has not seen.
+- The app refuses such a message for a moment: while the agent is being stopped, and once it gave
+  its answer.
+- The message fails when any turn fails or is stopped. It keeps the answers of the turns that
+  ended well, so no finished answer is lost.
+
+## Asking another agent
+
+- The agent the user wrote to asks another agent with `aiwe ask <agent> "<text>"` in its shell. The
+  command only talks to the app, and the app runs the asked agent. An agent never starts the CLI of
+  another agent itself.
+- A run that answers the user gets a token in its environment, and `aiwe ask` names the answer by it.
+  An asked agent gets no token, so it asks no one.
+- The question and the answer to it stay in the chat, folded under the answer they were asked for.
+  No agent gets them among the messages it has not seen.
+- An asked CLI agent answers as a picked one does: in the one session it has in the chat, after what it
+  has not seen of the chat. It does not see the answer the asking agent still writes.
+- It writes with the model and effort set for it in the chat, as a picked agent does.
+- Different agents may be asked at once. A question to an agent that writes in the chat is refused.
+- A message of the user to an agent that answers a question is refused until it has: that answer goes
+  to the asking agent.
+- An asked agent ends with the answer it was asked for, at the latest. A stop of that answer stops it,
+  and so does the end of the asking agent. It is also stopped when its `aiwe ask` is cut off: nobody
+  would read the answer.
+- The Claude CLI ends a command of an agent after 10 minutes at most. The app raises that limit to a
+  day, and the agent asks for the long time itself.
+
+## Ending a CLI
+
+- A CLI runs in a process group of its own. Only that group gets a signal, never a process found by
+  name: the server's account runs the same CLI for itself.
+- The CLI is asked to end before it is killed, so that it ends the commands it started.
+
+## Stop by the user
+
+- The user stops an agent that writes a message, and with it the agents it asked. The message stays
+  `writing` until the CLI is gone, then fails with the reason `stopped by the user`.
+- A stop undoes nothing. The changed files stay, and the agent remembers the work it did.
+- The agent learns of the stop with its next message in the chat, unless the stop came before its
+  CLI started.
+- A stop of a message no agent writes now does nothing: the button on a page may be a second old.
+
+## Changing an adapter
+
+- CLIs change between versions. Check the flags and the output against the real CLI when an
+  adapter changes.
+- The Codex adapter talks to `codex app-server`, which Codex marks as experimental.

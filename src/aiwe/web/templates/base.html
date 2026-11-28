@@ -1,0 +1,67 @@
+{#- The pages of the admin area: the account menu and the menu of the admin frame both list them. -#}
+{%- set admin_pages = [("/admin/users", "Users"), ("/admin/agents", "Agents"), ("/admin/software", "Software")] -%}
+{#- The settings pages of a project, each as the end of its address and its name: the account menu and the menu of
+    the settings frame both list them. A page inside a project gives `project` and `access`, the user's level in it:
+    the menu lists the settings only at `full`. -#}
+{%- set settings_pages = [("access", "Access"), ("agents", "Agents")] -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}aiwe{% endblock %}</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  {# noSwap: htmx swaps in the answer to an error like any other, and its text must not land in the page.
+     morphIgnore: a morph leaves `open` as it is, so what the user unfolded stays unfolded; the other name is the
+     default of htmx, which this list replaces. #}
+  <meta name="htmx-config" content='{"noSwap": [204, 304, "4xx", "5xx"], "morphIgnore": ["data-htmx-powered", "open"]}'>
+  <script src="/static/htmx-4.0.0.min.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">
+    {# The mark is a family in a circle, on a tile: round dots are people, the diamond is an agent. #}
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="7"/>
+      <path d="M16 3.9l4.5 4.5-4.5 4.5-4.5-4.5z"/>
+      <circle cx="23.6" cy="13.9" r="3.5"/>
+      <circle cx="20.7" cy="22.9" r="3.5"/>
+      <circle cx="11.3" cy="22.9" r="3.5"/>
+      <circle cx="8.4" cy="13.9" r="3.5"/>
+    </svg>
+    aiwe
+  </a>
+  {% block breadcrumb %}{% endblock %}
+  {% if request.state.user %}
+  <button class="account" popovertarget="account-menu"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.8" r="3.3"/><path d="M1.8 15.5c0-3.6 2.8-6 6.2-6s6.2 2.4 6.2 6z"/></svg>{{ request.state.user.username }} ▾</button>
+  <nav class="menu" id="account-menu" popover aria-label="Account">
+    {% if project is defined and access == "full" %}
+    <div role="group" aria-labelledby="account-menu-project">
+      <span class="muted" id="account-menu-project">{{ project.name }}</span>
+      {% for page, name in settings_pages %}
+      {% set href = "/projects/" + project.slug + "/settings/" + page %}
+      <a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if request.state.user.is_admin %}
+    <div role="group" aria-labelledby="account-menu-admin">
+      <span class="muted" id="account-menu-admin">Admin</span>
+      {% for href, name in admin_pages %}
+      <a href="{{ href }}"{% if request.url.path.startswith(href) %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div>
+      <a href="/password"{% if request.url.path == "/password" %} aria-current="page"{% endif %}>Password</a>
+      <form method="post" action="/logout"><button class="link">Sign out</button></form>
+    </div>
+  </nav>
+  {% endif %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+{% block footer %}<footer class="bottom">aiwe v{{ version }} <a href="https://github.com/pybass/aiwe">GitHub</a></footer>{% endblock %}
+</body>
+</html>

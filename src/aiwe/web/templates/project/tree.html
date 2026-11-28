@@ -1,0 +1,22 @@
+{#- The tree of a project's files, from `project`, `files`, `open_paths` and `current_path`: the path of the file the
+    page shows, or an empty string. The frame of a project page includes it, and fetches it again to follow new files.
+    A folder has an id, so a folder the user opened stays open when the tree is drawn anew. -#}
+{% if files %}
+<ul class="tree">
+  {% for entry in files recursive %}
+  <li>
+    {% if entry.is_dir %}
+    {# Only a folder of `open_paths` has a list: `files.js` fetches the tree again when a folder without one opens. #}
+    <details id="folder-{{ entry.path | urlencode }}" data-path="{{ entry.path }}"{% if entry.path in open_paths %} open{% endif %}>
+      <summary>{{ entry.name }}/</summary>
+      {% if entry.path in open_paths %}<ul>{{ loop(entry.children) }}</ul>{% endif %}
+    </details>
+    {% else %}
+    <a href="/projects/{{ project.slug }}/files/{{ entry.path | urlencode }}"{% if entry.path == current_path %} aria-current="page"{% endif %}>{{ entry.name }}</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No files yet.</p>
+{% endif %}

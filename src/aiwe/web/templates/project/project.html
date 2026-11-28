@@ -1,0 +1,7 @@
+{% extends "project/base.html" %}
+{% block title %}{{ project.name }} — aiwe{% endblock %}
+{% block project %}
+<h1>{{ project.name }}</h1>
+<p class="muted">{{ project.slug }}</p>
+<p class="muted">{% if access == "full" %}Open a chat, or create a new one.{% else %}Open a chat to read it.{% endif %}</p>
+{% endblock %}

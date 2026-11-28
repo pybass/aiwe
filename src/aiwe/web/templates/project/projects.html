@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}projects — aiwe{% endblock %}
+{% block content %}
+<div class="projects">
+  <div class="head">
+    <h1>Projects</h1>
+    {% if request.state.user.can_create_projects %}<a class="primary" href="/new-project">New project</a>{% endif %}
+  </div>
+  {% if projects %}
+  <div class="sheet">
+    <ul class="rows">
+      {% for overview in projects %}
+      {% set project, chat = overview.project, overview.last_chat %}
+      <li>
+        <div>
+          <a href="/projects/{{ project.slug }}"><b>{{ project.name }}</b></a>{% if overview.level == "read" %} <small class="muted">read only</small>{% endif %}
+          {% if overview.description %}<div class="about muted">{{ overview.description }}</div>{% endif %}
+        </div>
+        {% if chat %}<a href="/chats/{{ chat.id }}">{{ chat.shown_title }}</a>{% else %}<span class="muted">No chats yet</span>{% endif %}
+        <time class="muted" datetime="{{ overview.active_at.isoformat() }}">{{ overview.active_at | age }}</time>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <p class="muted">No projects yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "admin/base.html" %}
+{% from "model_setting.html" import model_name %}
+{% block title %}agents — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1>Agents</h1>
+  <a class="primary" href="/admin/agents/new">Add an agent</a>
+</div>
+{% if agents %}
+<div class="sheet">
+  <table>
+    <thead>
+      <tr><th>Name</th><th>Kind</th><th>Model</th><th>Settings</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for agent in agents %}
+      {# What the agent writes with where no project and no chat sets it. #}
+      {% set setting = model_settings[agent.id] %}
+      {% set model, effort = setting.used() %}
+      <tr>
+        <td><a href="/admin/agents/{{ agent.id }}">{{ agent.name }}</a>{% if agent.is_default %} <span class="muted">default</span>{% endif %}</td>
+        <td>{{ agent.kind }}</td>
+        <td>{% if setting.models %}{{ model_name(setting, model, effort) }}{% else %}<span class="muted">the CLI chooses</span>{% endif %}</td>
+        <td>{% for key, value in agent.settings.items() %}<code>{{ key }}={{ value }}</code>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td>
+        <td class="end"><form method="post" action="/admin/agents/{{ agent.id }}/check"><button class="small">Check</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">No agents yet.</p>
+{% endif %}
+{% endblock %}

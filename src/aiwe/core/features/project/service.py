@@ -1,0 +1,173 @@
+"""The projects: creating one, finding the projects of a user, its default agent, and who may open a project."""
+
+import re
+import shutil
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from itertools import takewhile
+from pathlib import Path
+from typing import override
+
+from aiwe.core.db.models import AccessLevel, Chat, Project
+from aiwe.core.errors import InvalidOperationError, NotFoundError
+from aiwe.core.service import Service
+
+
+@dataclass(frozen=True)
+class ProjectOverview:
+    """A project as the list of a user's projects shows it."""
+
+    project: Project
+    level: AccessLevel  # of the user the list is for
+    description: str | None  # the first paragraph of its `README.md` after the title, on one line; None = it has none
+    last_chat: Chat | None  # the chat outside the trash where something happened last; None = the project has none
+    active_at: datetime  # `active_at` of that chat; with no such chat, when the project was created
+
+
+class ProjectService(Service):
+    """Owner of the `projects` and `project_access` tables, and of the project folders under the data dir's `projects/`."""
+
+    @override
+    def on_start(self) -> None:
+        """Write the current `AGENTS.md` into the folder of every project; a project whose folder is gone is skipped."""
+        agents_md = self._agents_md()
+        for row in self.core.db.conn.execute("SELECT slug FROM projects").fetchall():
+            path = self.core.projects_dir / row["slug"]
+            if path.is_dir():
+                (path / "AGENTS.md").write_text(agents_md)
+
+    def create_project(self, user_id: int, project_slug: str, name: str) -> None:
+        """Add a project, give user *user_id* full access to it, and make its folder; the spaces around *name* are dropped.
+
+        The folder starts as a git repository with one commit: `README.md`, `MEMORY.md` and `.gitignore`. `AGENTS.md`
+        is there too, outside the history. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits
+        and dashes, a taken slug, a folder of that name already in `projects/`, or an empty name.
+        """
+        # The slug reaches the disk and the URL: this check keeps it inside `projects/` and short enough for a folder.
+        if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", project_slug) is None:
+            raise InvalidOperationError("a slug is up to 64 lowercase letters, digits and dashes")
+        name = name.strip()
+        if not name:
+            raise InvalidOperationError("the project name is empty")
+        with self.core.db.transaction() as conn:
+            if conn.execute("SELECT 1 FROM projects WHERE slug = ?", (project_slug,)).fetchone() is not None:
+                raise InvalidOperationError(f"the slug {project_slug} is taken")
+            sql = "INSERT INTO projects (slug, name, created_at) VALUES (?, ?, ?) RETURNING id"
+            project_id = conn.execute(sql, (project_slug, name, datetime.now(UTC).isoformat(timespec="seconds"))).fetchone()[0]
+            conn.execute("INSERT INTO project_access (project_id, user_id, level) VALUES (?, ?, 'full')", (project_id, user_id))
+            # Last in the transaction, so a folder that cannot be made takes the row back with it. A folder already
+            # there belongs to no project, and its files must not pass to whoever asks for its name.
+            path = self.core.projects_dir / project_slug
+            try:
+                path.mkdir()
+            except FileExistsError as e:
+                raise InvalidOperationError(f"a folder named {project_slug} already exists") from e
+            try:
+                (path / "README.md").write_text(f"# {name}\n")
+                (path / "MEMORY.md").write_text("# Memory: what agents learned here. The user may change or delete any line.\n")
+                (path / "AGENTS.md").write_text(self._agents_md())
+                # `AGENTS.md` changes with the app, not with the project: in the history, every new version of the app
+                # would show as a change of the project.
+                (path / ".gitignore").write_text("/AGENTS.md\n.DS_Store\n")
+                self.core.services.git.init(project_slug)
+            except BaseException:
+                shutil.rmtree(path)  # a half-made folder would keep the slug taken
+                raise
+
+    @staticmethod
+    def _agents_md() -> str:
+        """The app's rules for agents: the text of `AGENTS.md` in every project folder."""
+        return (Path(__file__).parent / "AGENTS.template.md").read_text()
+
+    def list_projects(self, user_id: int) -> list[ProjectOverview]:
+        """The projects user *user_id* has access to, at any level, the one where something happened last first.
+
+        Reads `README.md` of every project from the disk, and the chats of every project.
+        """
+        sql = "SELECT projects.*, level FROM projects JOIN project_access ON project_id = projects.id WHERE user_id = ?"
+        overviews = []
+        for row in self.core.db.conn.execute(sql, (user_id,)).fetchall():
+            project = Project.from_row(row)
+            # `list_chats` gives the chat where something happened last first.
+            last_chat = next((chat for chat in self.core.services.chat.list_chats(project.id) if not chat.in_trash), None)
+            overviews.append(
+                ProjectOverview(
+                    project=project,
+                    level=AccessLevel(row["level"]),
+                    description=self._read_description(self.core.projects_dir / project.slug),
+                    last_chat=last_chat,
+                    active_at=datetime.fromisoformat(row["created_at"]) if last_chat is None else last_chat.active_at,
+                )
+            )
+        # Of two projects of the same second, the one made last comes first.
+        return sorted(overviews, key=lambda overview: (overview.active_at, overview.project.id), reverse=True)
+
+    @staticmethod
+    def _read_description(folder: Path) -> str | None:
+        """What `README.md` of the project folder *folder* says the project is: its first paragraph after the title, on one line.
+
+        None when there is no such file, and when what follows the title is not plain text, such as a list.
+        """
+        try:
+            with (folder / "README.md").open(encoding="utf-8", errors="replace") as file:
+                lines = (line.strip() for line in file)
+                first = next(filter(None, lines), "")
+                if first.startswith("#"):  # the title
+                    first = next(filter(None, lines), "")
+                # A list, a table, a second heading or a code block starts with a sign, not with a letter.
+                if not first[:1].isalnum():
+                    return None
+                return " ".join([first, *takewhile(bool, lines)])
+        except OSError:  # no file, or no folder: the list still shows the project
+            return None
+
+    def get_project(self, project_slug: str) -> Project:
+        """Project *project_slug*; NotFoundError for a slug no project has."""
+        row = self.core.db.conn.execute("SELECT * FROM projects WHERE slug = ?", (project_slug,)).fetchone()
+        if row is None:
+            raise NotFoundError(f"project {project_slug} not found")
+        return Project.from_row(row)
+
+    def set_default_agent(self, project_id: int, agent_id: int | None) -> None:
+        """Name agent *agent_id* as the one the form of a new chat of the project starts on; None names none.
+
+        NotFoundError for an id no agent has.
+        """
+        if agent_id is not None:
+            self.core.services.agent.get_agent(agent_id)
+        with self.core.db.transaction() as conn:
+            conn.execute("UPDATE projects SET default_agent_id = ? WHERE id = ?", (agent_id, project_id))
+
+    def get_access(self, project_id: int, user_id: int) -> AccessLevel | None:
+        """The level of user *user_id* in the project; None for a user with no access to it."""
+        sql = "SELECT level FROM project_access WHERE project_id = ? AND user_id = ?"
+        row = self.core.db.conn.execute(sql, (project_id, user_id)).fetchone()
+        return None if row is None else AccessLevel(row["level"])
+
+    def list_access(self, project_id: int) -> dict[str, AccessLevel | None]:
+        """Every user of the app, by username, with their level in the project; None for a user with no access to it."""
+        sql = """
+            SELECT username, level FROM users
+            LEFT JOIN project_access ON user_id = users.id AND project_id = ?
+            ORDER BY username
+        """
+        rows = self.core.db.conn.execute(sql, (project_id,))
+        return {row["username"]: None if row["level"] is None else AccessLevel(row["level"]) for row in rows}
+
+    def set_access(self, project_id: int, username: str, level: str | None) -> None:
+        """Give user *username* the level *level* in the project, `read` or `full`; None takes their access away.
+
+        The caller keeps a user with full access in the project. NotFoundError for an unknown user;
+        InvalidOperationError for any other level.
+        """
+        if level is not None and level not in AccessLevel:
+            raise InvalidOperationError(f"the level {level} is not read or full")
+        with self.core.db.transaction() as conn:
+            row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+            if row is None:
+                raise NotFoundError(f"user {username} not found")
+            if level is None:
+                conn.execute("DELETE FROM project_access WHERE project_id = ? AND user_id = ?", (project_id, row["id"]))
+            else:
+                sql = "INSERT OR REPLACE INTO project_access (project_id, user_id, level) VALUES (?, ?, ?)"
+                conn.execute(sql, (project_id, row["id"], level))

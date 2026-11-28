@@ -1,0 +1,3 @@
+{#- The title of the open chat, `chat`, at the end of the path in the header. It fetches itself again when `chats`
+    fires in the page: the title may have changed. -#}
+<span aria-current="page" title="{{ chat.shown_title }}" hx-get="/chats/{{ chat.id }}/title" hx-trigger="chats from:body" hx-swap="outerHTML">{{ chat.shown_title }}</span>

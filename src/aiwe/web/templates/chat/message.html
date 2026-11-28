@@ -1,0 +1,86 @@
+{#- One message of a chat, a message of the user or an answer to one, from `message`, `chat`, `agent_names`, `talks`,
+    `steps`, `model_names` and `access`. `talks` is by answer id: the answers to what the agent of the answer asked
+    other agents, each with its question. `steps` is by answer id: what the agent of each answer still being written
+    has done so far. `model_names` is by agent id: the name of each model the agent's CLI offers now, by its id; an
+    answer written with a model that is not among them shows the id.
+    `access` is the user's level in the project: only `full` gets the button that stops an agent. A
+    message of the user also needs `writers`: by answer id, the id of the agent that wrote it. The chat page includes
+    it. An answer an agent still writes fetches itself again every second, until the server gives it without the
+    `hx-` attributes. While the chat has no title the fetch says so: the first one after the agent named the chat
+    then tells the page to show the title. Under an answer that ended are the files that changed while its agent
+    wrote.
+
+    The text of an agent is shown as Markdown; a relative link in it leads to a file of the project, from the project
+    folder. Safe: the filter shows its raw HTML as text. -#}
+{#- What an answer to the user and an answer to a question both show: the agent, the text, and the steps so far. -#}
+{% macro answer_parts(answer) %}
+  <div class="meta"><b>{{ agent_names[answer.agent_id] }}</b>{% if answer.model %} <span class="muted">{{ model_names[answer.agent_id].get(answer.model, answer.model) }}{% if answer.effort %} · {{ answer.effort }}{% endif %}</span>{% endif %}</div>
+  {% if answer.text is not none %}
+  <div class="markdown">{{ answer.text | markdown(chat.project_slug) | safe }}</div>
+  {% endif %}
+  {% if answer.status == "writing" %}
+  {% for step in steps[answer.id] %}
+  {% if step.tool %}
+  <div class="step"><span class="muted">{{ step.tool }}{% if not step.done %}…{% endif %}</span> {{ step.text }}</div>
+  {% else %}
+  <div class="markdown">{{ step.text | markdown(chat.project_slug) | safe }}</div>
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+{% endmacro %}
+{% set writing = message.kind == "answer" and message.status == "writing" %}
+<li class="message{% if message.kind == "user" %} mine{% endif %}"{% if writing %} hx-get="/messages/{{ message.id }}{% if not chat.title %}?untitled=1{% endif %}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  {% if message.kind == "user" %}
+  {% if message.added_to_id %}
+  <div class="meta muted">added while {{ agent_names[writers[message.added_to_id]] }} worked</div>
+  {% endif %}
+  <div class="text">{{ message.text }}</div>
+  {# A link leads nowhere once an agent has moved the file into the project. #}
+  {% for path in message.attachments %}
+  <div><a href="/projects/{{ chat.project_slug }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
+  {% endfor %}
+  {% else %}
+  {{ answer_parts(message) }}
+  {% if talks[message.id] %}
+  {# Open while the agent writes: the answer is drawn anew every second, and a fold the user opened would close. #}
+  <details class="talk"{% if writing %} open{% endif %}>
+    <summary class="muted">Talk with other agents</summary>
+    {% for part in talks[message.id] %}
+    <div class="meta"><b>{{ agent_names[message.agent_id] }}</b> <span class="muted">asked</span></div>
+    <div class="markdown">{{ part.question | markdown(chat.project_slug) | safe }}</div>
+    {{ answer_parts(part) }}
+    {% if part.status == "writing" %}
+    <div class="muted">Writing… {{ part.created_at | elapsed }}</div>
+    {% elif part.error %}
+    <div class="error">{{ part.error }}</div>
+    {% endif %}
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% if writing %}
+  <div class="muted">Writing… {{ message.created_at | elapsed }}{% if access == "full" %} <button hx-post="/messages/{{ message.id }}/stop" hx-target="closest li" hx-swap="outerHTML">Stop</button>{% endif %}</div>
+  {% elif message.error %}
+  <div class="error">{{ message.error }}</div>
+  {% endif %}
+  {% if message.changed_files %}
+  {# A long list starts folded. A link leads nowhere once a later answer has moved or deleted the file. #}
+  {% set count = message.changed_files | length %}
+  <details class="changes"{% if count <= 5 %} open{% endif %}>
+    <summary class="muted">{{ count }} file{{ "s" if count > 1 }} changed</summary>
+    <ul>
+      {% for change in message.changed_files %}
+      {% set folder, _, name = change.path.rpartition("/") %}
+      <li>
+        {% if change.kind == "deleted" %}
+        <s class="muted">{{ change.path }}</s> <span class="muted">deleted</span>
+        {% else %}
+        <a href="/projects/{{ chat.project_slug }}/files/{{ change.path | urlencode }}">{% if folder %}<span class="muted">{{ folder }}/</span>{% endif %}{{ name }}</a>
+        {%- if change.kind == "new" %} <span class="new">new</span>{% endif %}
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% endif %}
+</li>

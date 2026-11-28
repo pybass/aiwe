@@ -1,0 +1,71 @@
+"""The Jinja environment every page is rendered through, with its filters."""
+
+import posixpath
+import re
+from datetime import UTC, datetime
+from importlib.metadata import version
+from pathlib import Path
+from urllib.parse import quote, unquote
+
+from fastapi.templating import Jinja2Templates
+from markdown_it import MarkdownIt
+
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+# A project file or an answer may come from a tricked agent: with `html` off its raw HTML is shown as text, never run.
+# The parser drops links such as `javascript:` by itself.
+_markdown = MarkdownIt("js-default", {"html": False})
+# For the text of a chat: an agent writes it for a terminal, where every line break shows.
+_chat_markdown = MarkdownIt("js-default", {"html": False, "breaks": True})
+
+
+def _render_markdown(text: str, project_slug: str, path: str | None = None) -> str:
+    """The HTML of *text*, Markdown from project *project_slug*; a template must mark it `safe`.
+
+    *path* is the file the text is from. None = the text of a chat message: every line break of it is kept.
+
+    A link or an image with no scheme and no host leads to a file of the project: from the folder of *path*, or from
+    the project folder when it starts with `/` or the text is from no file.
+    """
+    markdown = _chat_markdown if path is None else _markdown
+    tokens = markdown.parse(text)
+    routes = {"link_open": ("href", "files"), "image": ("src", "raw")}
+    for token in (child for block in tokens for child in block.children or [] if child.type in routes):
+        attr, route = routes[token.type]
+        # The path, then the `?query#fragment` after it. A link that is only a fragment stays in the page.
+        if match := re.fullmatch(r"(?![a-zA-Z][a-zA-Z0-9+.-]*:|//)([^?#]+)(.*)", str(token.attrGet(attr)), re.DOTALL):
+            # Joined from `/`, which stands for the project folder, so `..` cannot climb out of it.
+            target = posixpath.normpath(posixpath.join("/", posixpath.dirname(path or ""), unquote(match[1])))
+            token.attrSet(attr, f"/projects/{project_slug}/{route}{quote(target)}{match[2]}")
+    html: str = markdown.renderer.render(tokens, markdown.options, {})
+    return html
+
+
+def _format_elapsed(moment: datetime) -> str:
+    """The time since *moment* as `0:42`, and as `1:05:09` from an hour on."""
+    minutes, seconds = divmod(int((datetime.now(UTC) - moment).total_seconds()), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+
+
+def _format_age(moment: datetime) -> str:
+    """How long ago *moment* was, for a list: `now`, `5m`, `2h`, `3d`.
+
+    From a week on it is the date, in UTC: `Nov 12`, or `Nov 2025` for another year than this one.
+    """
+    now = datetime.now(UTC)
+    minutes = int((now - moment).total_seconds()) // 60
+    if minutes < 1:
+        return "now"
+    if minutes < 60:
+        return f"{minutes}m"
+    if minutes < 24 * 60:
+        return f"{minutes // 60}h"
+    if minutes < 7 * 24 * 60:
+        return f"{minutes // (24 * 60)}d"
+    return f"{moment:%b} {moment.day}" if moment.year == now.year else f"{moment:%b %Y}"
+
+
+templates.env.filters["markdown"] = _render_markdown
+templates.env.filters["elapsed"] = _format_elapsed
+templates.env.filters["age"] = _format_age
+templates.env.globals["version"] = version("aiwe")

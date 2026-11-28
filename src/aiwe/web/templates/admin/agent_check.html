@@ -1,0 +1,11 @@
+{% extends "admin/base.html" %}
+{% block title %}check of {{ agent.name }} — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1><a href="/admin/agents">Agents</a> <span class="muted">/</span> Check of {{ agent.name }}</h1>
+  <span class="muted">{{ agent.kind }}</span>
+</div>
+<p class="{{ 'muted' if check.ok else 'error' }}" role="status">{{ "Works" if check.ok else "Failed" }}</p>
+<pre>{{ check.output }}</pre>
+<p><a href="/admin/agents">Back to the agents</a></p>
+{% endblock %}

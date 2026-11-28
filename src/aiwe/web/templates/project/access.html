@@ -1,0 +1,32 @@
+{#- Who may open the project, from `levels`: every user by username, with their level, none for a user with no
+    access. Each row but the user's own is a form that sets one level. -#}
+{% extends "project/settings.html" %}
+{% block title %}Access — {{ project.name }} — aiwe{% endblock %}
+{% block settings %}
+<div class="head">
+  <h1>Access</h1>
+</div>
+<p class="muted">Read: sees the chats and files. Full: also writes to agents, and changes this list.</p>
+<div class="sheet">
+  <ul class="rows">
+    {% for username, level in levels.items() %}
+    <li class="row">
+      {% if username == request.state.user.username %}
+      <span><b>{{ username }}</b> <span class="muted">{{ level }}, you</span></span>
+      {% else %}
+      <b>{{ username }}</b>
+      <form class="line" method="post" action="/projects/{{ project.slug }}/settings/access">
+        <input type="hidden" name="username" value="{{ username }}">
+        <select name="level" aria-label="Access of {{ username }}">
+          <option value=""{% if level is none %} selected{% endif %}>No access</option>
+          <option value="read"{% if level == "read" %} selected{% endif %}>Read</option>
+          <option value="full"{% if level == "full" %} selected{% endif %}>Full</option>
+        </select>
+        <button>Save</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

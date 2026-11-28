@@ -1,0 +1,72 @@
+# Scenarios
+
+What people do in aiwe, as short cases. Each case says what the user wants, not how the app does it.
+A design must make every case here possible. Cases that are not agreed yet are under "Open".
+
+## Chat with several agents
+
+The cases use three agents:
+
+- **Claude** and **Codex**: CLI agents. They see the project folder and change its files.
+- **Scout**: a made-up API agent, good at finding fresh facts on the web. Like every API agent, it
+  does not see the project folder, and the user cannot pick it.
+
+### The user asks agents
+
+1. **One agent.** "Claude, plan the meals for the week."
+2. **Two answers.** "Claude, which boiler should we buy? Ask Codex the same." Codex does not see
+   Claude's answer. Its own answer stays in the folded talk, as written.
+
+### The user asks one agent about the work of another
+
+3. **Check.** "Codex, check Claude's plan."
+4. **Merge.** "Claude, merge both answers into one."
+5. **Go on with one agent.** After two answers the user talks only with Codex. When Claude is asked
+   again, it first learns what it missed.
+6. **Save to files.** Claude got the prices from Scout. "Claude, save these prices to `prices.md`."
+
+### The user tells agents to talk to each other
+
+7. **Ask another agent.** "Claude, get the prices from Scout and make a table." Claude writes the
+   question itself, gives Scout the parts of the files it needs, and goes on with the answer.
+8. **Work and check, in a loop.** "Claude, write the plan. Let Codex check it, until Codex has no
+   more remarks." Only one of them changes files.
+9. **Debate.** "Claude, discuss this with Codex and give me one answer."
+10. **Alone first, then compare.** "Claude, answer, and ask Codex the same without showing your
+    answer. Then compare the two and sum up."
+
+### While agents work
+
+11. **The user steps in.** Agents are talking to each other. The user stops them, then writes a
+    remark as a new message.
+12. **Another agent, same chat.** One agent works for a long time. The user asks another one in the
+    same chat: "Codex, meanwhile tell me..."
+13. **The user adds to the task.** Claude works for a long time. The user writes to it again:
+    "Claude, also count the cost." Claude does not start over: it takes the message into the
+    answer it writes.
+
+### Open
+
+14. **An agent calls another on its own.** Nobody told it to. Today [design.md](design.md) forbids
+    it: the picked agent asks others only when the user's words tell it to.
+
+## Files
+
+15. **The user sends a file.** The user picks a photo of a bill and writes: "Claude, add this bill
+    to the table." Claude reads the file.
+
+## Sharing a project
+
+16. **Read together.** A user opens the project with health notes to another user, to read. That
+    user sees its chats and files, and cannot write there.
+17. **Work together.** A user opens the trips project to another user with full access. Both write
+    to agents there.
+18. **A shared tablet.** The admin makes a user for the tablet, who may not create projects. Two
+    projects are opened to it, to read. The kids read them and can change nothing.
+19. **Take it back.** A user with full access removes another user from the project. That user no
+    longer sees it.
+
+## Chats
+
+20. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. The user puts it
+    in the trash: it leaves the list, and agents no longer read it. The user can take it back.

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}setup — aiwe{% endblock %}
+{% block content %}
+<h1>Create the admin</h1>
+<p>This app has no users yet. The first one is the admin, who adds the others.</p>
+<form class="stack" method="post" action="/setup">
+  <label>Username <input name="username" required autofocus autocapitalize="none" autocomplete="username"></label>
+  <label>Password <input name="password" type="password" required autocomplete="new-password"></label>
+  <button class="primary">Create the admin</button>
+</form>
+<p class="muted">A username is lowercase letters, digits and dashes.</p>
+{% endblock %}

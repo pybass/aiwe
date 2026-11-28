@@ -1,0 +1,44 @@
+{% extends "admin/base.html" %}
+{% from "model_setting.html" import model_setting_lists %}
+{% block title %}{{ agent.name }} — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1><a href="/admin/agents">Agents</a> <span class="muted">/</span> {{ agent.name }}</h1>
+  <span class="muted">{{ agent.kind }}</span>
+</div>
+<form class="stack" method="post" action="/admin/agents/{{ agent.id }}">
+  <label>Name <input name="name" value="{{ agent.name }}" required autocomplete="off"></label>
+  <label>Settings
+    <textarea name="settings" rows="2" autocapitalize="none" autocomplete="off">
+{% for key, value in agent.settings.items() %}{{ key }}={{ value }}
+{% endfor %}</textarea>
+    <span>One per line, as key=value. A CLI takes one, home_dir=/path/to/folder: the folder of another login. Empty: the login of the server's account.</span>
+  </label>
+  <button class="primary">Save</button>
+</form>
+<h2>Model</h2>
+{% if model_setting.models %}
+<p class="muted">What {{ agent.name }} writes with in every project. A project and a chat may set their own.</p>
+<form class="line" method="post" action="/admin/agents/{{ agent.id }}/model">
+  {{ model_setting_lists(model_setting, agent.name, default=false) }}
+  <button class="primary">Save</button>
+</form>
+<script src="/static/model_setting.js"></script>
+{% else %}
+<p class="muted">Its CLI gave no models, or has not answered yet: the CLI chooses.</p>
+{% endif %}
+<h2>Default</h2>
+{% if agent.is_default %}
+<p class="muted">{{ agent.name }} is the default agent: a new chat starts on it, in every project that names no agent of its own.</p>
+{% else %}
+<form method="post" action="/admin/agents/{{ agent.id }}/default">
+  <button>Make default</button>
+</form>
+<p class="hint">A new chat then starts on {{ agent.name }}, in every project that names no agent of its own.</p>
+{% endif %}
+<h2>Delete</h2>
+<form method="post" action="/admin/agents/{{ agent.id }}/delete" onsubmit="return confirm('Delete this agent?')">
+  <button class="danger">Delete agent</button>
+</form>
+<p class="hint">An agent that wrote in a chat cannot be deleted: its messages name it. Neither can the default agent, while there is another.</p>
+{% endblock %}

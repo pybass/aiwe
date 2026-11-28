@@ -1,0 +1,114 @@
+"""The admin pages: the users, the agents, and the software of the server."""
+
+from fastapi import APIRouter
+from fastapi.requests import Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from aiwe.core.api import Api
+from aiwe.web.form import Form
+from aiwe.web.templating import templates
+
+
+def create_router(api: Api) -> APIRouter:
+    """The router of the admin pages; the routes act for the signed-in user in `request.state.user`."""
+    router = APIRouter(prefix="/admin")
+
+    @router.get("/users", response_class=HTMLResponse)
+    def users_page(request: Request) -> HTMLResponse:
+        """Every user, with the forms that change one and the form for a new user."""
+        return templates.TemplateResponse(request, "admin/users.html", {"users": api.list_users(request.state.user)})
+
+    @router.post("/users")
+    def user_create(request: Request, form: Form) -> RedirectResponse:
+        """Add a user."""
+        # A browser posts a checkbox only when it is checked.
+        api.create_user(request.state.user, form.get("username", ""), form.get("password", ""), "can_create_projects" in form)
+        return RedirectResponse("/admin/users", status_code=303)
+
+    @router.post("/users/{username}/can-create-projects")
+    def user_set_can_create_projects(request: Request, username: str, form: Form) -> RedirectResponse:
+        """Say whether the user may create projects: they may when the checkbox `value` is checked."""
+        api.set_can_create_projects(request.state.user, username, "value" in form)
+        return RedirectResponse("/admin/users", status_code=303)
+
+    @router.post("/users/{username}/password")
+    def user_set_password(request: Request, username: str, form: Form) -> RedirectResponse:
+        """Set the user's password and sign them out everywhere."""
+        api.set_password(request.state.user, username, form.get("password", ""))
+        return RedirectResponse("/admin/users", status_code=303)
+
+    @router.post("/users/{username}/delete")
+    def user_delete(request: Request, username: str) -> RedirectResponse:
+        """Delete the user."""
+        api.delete_user(request.state.user, username)
+        return RedirectResponse("/admin/users", status_code=303)
+
+    @router.get("/agents", response_class=HTMLResponse)
+    def agents_page(request: Request) -> HTMLResponse:
+        """Every agent, with what it writes with in the app."""
+        user = request.state.user
+        agents = api.list_agents(user)
+        context = {"agents": agents, "model_settings": {agent.id: api.get_app_model_setting(user, agent.id) for agent in agents}}
+        return templates.TemplateResponse(request, "admin/agents.html", context)
+
+    @router.get("/agents/new", response_class=HTMLResponse)
+    def agent_new_page(request: Request) -> HTMLResponse:
+        """The form for a new agent."""
+        return templates.TemplateResponse(request, "admin/agent_new.html")
+
+    @router.post("/agents")
+    def agent_create(request: Request, form: Form) -> RedirectResponse:
+        """Add an agent."""
+        api.create_agent(request.state.user, form.get("kind", ""), form.get("name", ""), form.get("settings", ""))
+        return RedirectResponse("/admin/agents", status_code=303)
+
+    @router.get("/agents/{agent_id}", response_class=HTMLResponse)
+    def agent_page(request: Request, agent_id: int) -> HTMLResponse:
+        """The forms that change one agent and set what it writes with, and the buttons that make it the default and delete it."""
+        user = request.state.user
+        context = {"agent": api.get_agent(user, agent_id), "model_setting": api.get_app_model_setting(user, agent_id)}
+        return templates.TemplateResponse(request, "admin/agent.html", context)
+
+    @router.post("/agents/{agent_id}")
+    def agent_update(request: Request, agent_id: int, form: Form) -> RedirectResponse:
+        """Change the agent."""
+        api.update_agent(request.state.user, agent_id, form.get("name", ""), form.get("settings", ""))
+        return RedirectResponse("/admin/agents", status_code=303)
+
+    @router.post("/agents/{agent_id}/model")
+    def agent_set_model(request: Request, agent_id: int, form: Form) -> RedirectResponse:
+        """Set what the agent writes with in the app; the empty `model` leaves it to the choice of its CLI."""
+        api.set_app_model_setting(request.state.user, agent_id, form.get("model"), form.get("effort"))
+        return RedirectResponse(f"/admin/agents/{agent_id}", status_code=303)
+
+    @router.post("/agents/{agent_id}/default")
+    def agent_set_default(request: Request, agent_id: int) -> RedirectResponse:
+        """Make the agent the default agent of the app: a new chat starts on it in a project that names none."""
+        api.set_app_default_agent(request.state.user, agent_id)
+        return RedirectResponse(f"/admin/agents/{agent_id}", status_code=303)
+
+    @router.post("/agents/{agent_id}/delete")
+    def agent_delete(request: Request, agent_id: int) -> RedirectResponse:
+        """Delete the agent."""
+        api.delete_agent(request.state.user, agent_id)
+        return RedirectResponse("/admin/agents", status_code=303)
+
+    @router.post("/agents/{agent_id}/check", response_class=HTMLResponse)
+    def agent_check(request: Request, agent_id: int) -> HTMLResponse:
+        """Check that the agent works and show what the check gave; it may take a minute."""
+        # Rendered here, not after a redirect: the result is stored nowhere.
+        context = {"agent": api.get_agent(request.state.user, agent_id), "check": api.check_agent(request.state.user, agent_id)}
+        return templates.TemplateResponse(request, "admin/agent_check.html", context)
+
+    @router.get("/software", response_class=HTMLResponse)
+    def software_page(request: Request) -> HTMLResponse:
+        """The programs the app and its agents run on the server, which of them are missing, and whether dictation works."""
+        user = request.state.user
+        context = {
+            "software": api.list_software(user),
+            "search_path": api.get_search_path(user),
+            "dictation": api.get_dictation_state(user),
+        }
+        return templates.TemplateResponse(request, "admin/software.html", context)
+
+    return router

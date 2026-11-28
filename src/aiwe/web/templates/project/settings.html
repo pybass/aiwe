@@ -1,0 +1,25 @@
+{#- The frame of every settings page of a project: the settings as a menu at the left, then the page in the
+    `settings` block. A page starts with its head, a `.head` with the title: the head stands in line with the menu. A
+    route gives it `project` and `access`. It shows no files and no chats: the settings are apart from the work in
+    the project. -#}
+{% extends "base.html" %}
+{% block breadcrumb %}
+<span class="muted">/</span>
+<a class="place" href="/projects/{{ project.slug }}">{{ project.name }}</a>
+<span class="muted">/</span>
+<span aria-current="page">Settings</span>
+{% endblock %}
+{% block content %}
+<div class="frame">
+  {# The class of a link is the end of its address: it picks the mark before the link. #}
+  <nav class="side" aria-label="Project settings">
+    {% for page, name in settings_pages %}
+    {% set href = "/projects/" + project.slug + "/settings/" + page %}
+    <a class="{{ page }}" href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </nav>
+  <div class="content">
+{% block settings %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

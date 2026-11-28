@@ -1,0 +1,805 @@
+"""Reference file: the contract of every operation, for a web route or any other client that acts for a user."""
+
+from collections.abc import Collection
+from pathlib import Path
+from typing import BinaryIO
+
+from aiwe.core.core import Core
+from aiwe.core.db.models import AccessLevel, Agent, Answer, Chat, Message, Project, User, UserMessage
+from aiwe.core.errors import ForbiddenError, InvalidOperationError, NotFoundError, UnauthorizedError
+from aiwe.core.features.agent.contract import AgentCheck, AgentStep, ModelSetting
+from aiwe.core.features.agent.software import Software
+from aiwe.core.features.chat.service import ChatMark
+from aiwe.core.features.dictation.state import DictationState
+from aiwe.core.features.file.folder import File, FileEntry
+from aiwe.core.features.project.service import ProjectOverview
+
+
+class Api:
+    """The checked door into Core. Core trusts its caller; Api checks who acts, by the rule stated on each method.
+
+    The rules live here and nowhere else: a client never calls Core for a user.
+
+    - "Anyone may call" means no session is needed. "Any user may call" means the client must hold a `User` from
+      `authenticate`.
+    - A project is open to the users on its access list, each at a level: `read` or `full`. The user who creates it
+      gets `full`. A method marked "read access" needs either level; one marked "full access" needs `full`, and is a
+      ForbiddenError to a user with `read`. To a user with no access, the admin included, the project is a
+      NotFoundError, as if no project had that slug. A chat and a message take the access of their project, and are
+      a NotFoundError or a ForbiddenError in the same way.
+    - The app has one admin: the first user, made by `create_first_admin`. Nobody else becomes one, and the admin
+      cannot be deleted. Only the admin may call the methods marked "admin only": they manage the users and the
+      agents, and show the software of the server and the state of dictation.
+    - Errors: UnauthorizedError from `authenticate` alone; ForbiddenError when the user may not act; NotFoundError
+      for a name that names nothing; InvalidOperationError when the operation would break a rule of the model,
+      listed per method. The web app maps them to a redirect to the sign-in page (401 for a fetch by htmx), 403, 404 and 400.
+    """
+
+    def __init__(self, core: Core) -> None:
+        self._core = core
+
+    # --- Session ---
+
+    def has_users(self) -> bool:
+        """Whether the first admin exists yet; until then the app offers only `create_first_admin`. Anyone may call."""
+        return self._core.services.user.has_users()
+
+    def create_first_admin(self, username: str, password: str) -> None:
+        """Create the first user, the admin, in an app with no users. Anyone may call.
+
+        The one way to make a user without a session, and the one way to make an admin; open only until it is used
+        once. InvalidOperationError once any user exists, for a username not of lowercase letters, digits and dashes,
+        or for an empty password.
+        """
+        self._core.services.user.create_first_admin(username, password)
+
+    def login(self, username: str, password: str) -> str:
+        """Open a session for 30 days and return its token, to pass to `authenticate`. Anyone may call.
+
+        A wrong username or password is an InvalidOperationError, the same for both. After 5 wrong passwords in a row
+        the username waits a minute, the right password included; a restart of the app forgets the count. Deletes
+        the sessions of every user that ran out.
+        """
+        return self._core.services.user.login(username, password)
+
+    def logout(self, token: str) -> None:
+        """End the session that holds *token*. Anyone may call. An unknown token is a no-op."""
+        self._core.services.user.logout(token)
+
+    def authenticate(self, token: str) -> User:
+        """The user of the session that holds *token*. Anyone may call. UnauthorizedError when there is none or it ran out."""
+        user = self._core.services.user.find_session_user(token)
+        if user is None:
+            raise UnauthorizedError("sign in first")
+        return user
+
+    # --- Users ---
+    # A username is lowercase letters, digits and dashes, and names the user in every method here.
+
+    def change_password(self, current_user: User, current_password: str, password: str) -> None:
+        """Set the user's own password and end every session of theirs, the caller's included. Any user may call.
+
+        A client that keeps the user signed in calls `login` with the new password next. InvalidOperationError for a
+        wrong current password or an empty new one.
+        """
+        self._core.services.user.change_password(current_user.username, current_password, password)
+
+    def list_users(self, current_user: User) -> list[User]:
+        """Every user, by username. Admin only."""
+        self._ensure_admin(current_user)
+        return self._core.services.user.list_users()
+
+    def create_user(self, current_user: User, username: str, password: str, can_create_projects: bool) -> None:
+        """Add user *username*, not an admin. Admin only.
+
+        A user added with *can_create_projects* false creates no project: they work only in the projects other users
+        open to them, such as a login for a shared tablet. InvalidOperationError for a taken username, one not of
+        lowercase letters, digits and dashes, or an empty password.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.user.create_user(username, password, can_create_projects)
+
+    def set_can_create_projects(self, current_user: User, username: str, value: bool) -> None:
+        """Say whether user *username* may create projects. Admin only.
+
+        The projects the user has access to stay as they are, the ones they created too. An unknown user is a
+        NotFoundError; the admin, who always may, an InvalidOperationError.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.user.set_can_create_projects(username, value)
+
+    def set_password(self, current_user: User, username: str, password: str) -> None:
+        """Set the password of user *username* without knowing the old one, and end every session of theirs. Admin only.
+
+        The admin who sets their own is signed out everywhere, this session included. An unknown user is a
+        NotFoundError; an empty password an InvalidOperationError.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.user.set_password(username, password)
+
+    def delete_user(self, current_user: User, username: str) -> None:
+        """Delete user *username*, end every session of theirs, and take them off the access list of every project. Admin only.
+
+        The messages they wrote stay in their chats, and no longer keep who wrote them.
+
+        An unknown user is a NotFoundError. The admin's own username is an InvalidOperationError, and so is a user
+        who alone has `full` in a project: nobody could open that project to anyone after. Give another user `full`
+        there first.
+        """
+        self._ensure_admin(current_user)
+        if username == current_user.username:
+            raise InvalidOperationError("the admin cannot be deleted")
+        self._core.services.user.delete_user(username)
+
+    # --- Projects ---
+    # A slug is 1 to 64 lowercase letters, digits and dashes, and names the project in every method here.
+
+    def create_project(self, current_user: User, project_slug: str, name: str) -> None:
+        """Create a project with a folder for its files, and give *current_user* `full` in it. Any user who may create projects.
+
+        *project_slug* names the folder and the URL and never changes; it is unique among the projects of all users.
+        *name* is what people see: any text, not unique, with the spaces around it dropped. The folder starts as a git
+        repository with one commit, `New project`, that holds `README.md` with the name, `MEMORY.md` and `.gitignore`;
+        `AGENTS.md`, the app's rules for agents, is there too, outside the history. ForbiddenError for a user the
+        admin lets create no project. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits and
+        dashes, a taken slug, a folder of that name already in the data dir's `projects/`, or an empty name.
+        """
+        if not current_user.can_create_projects:
+            raise ForbiddenError("you may not create projects")
+        self._core.services.project.create_project(current_user.id, project_slug, name)
+
+    def list_projects(self, current_user: User) -> list[ProjectOverview]:
+        """The projects *current_user* has access to, at either level, each as a list of projects shows it. Any user may call.
+
+        The project where something happened last comes first: `active_at` of a project is that of its `last_chat`,
+        the chat outside the trash where something happened last, as `list_chats` orders them. A project with no
+        such chat has `last_chat` None, and stands by the time it was created. `level` is the level of *current_user*
+        there, so a client shows where they only read. `description` is what `README.md` of the project says the
+        project is: the first paragraph after its title, on one line, read from the disk at every call. It is None
+        when the file is missing, and when what follows the title starts with no letter or digit, such as a list. It
+        is whatever an agent wrote: a client shows it as plain text.
+        """
+        return self._core.services.project.list_projects(current_user.id)
+
+    def get_project(self, current_user: User, project_slug: str) -> Project:
+        """Project *project_slug*. Read access. NotFoundError for a slug no project has."""
+        return self._get_project(current_user, project_slug, AccessLevel.READ)
+
+    def get_access(self, current_user: User, project_slug: str) -> AccessLevel:
+        """The level of *current_user* in project *project_slug*, so a client offers only what they may do. Read access.
+
+        NotFoundError for a slug no project has.
+        """
+        project = self._core.services.project.get_project(project_slug)
+        return self._ensure_access(current_user, project.id, AccessLevel.READ, f"project {project_slug} not found")
+
+    def list_access(self, current_user: User, project_slug: str) -> dict[str, AccessLevel | None]:
+        """Every user of the app, by username, with their level in project *project_slug*. Full access.
+
+        None for a user with no access to the project. The caller is among them. NotFoundError for a slug no project
+        has.
+        """
+        return self._core.services.project.list_access(self._get_project(current_user, project_slug, AccessLevel.FULL).id)
+
+    def set_access(self, current_user: User, project_slug: str, username: str, level: str | None) -> None:
+        """Give user *username* the level *level* in project *project_slug*; None takes their access away. Full access.
+
+        *level* is `read` or `full`. A user with `read` sees the chats and the files of the project; one with `full`
+        also creates chats, writes to agents, stops them, and changes this list. The change holds from the user's
+        next request. Nobody changes their own level, so a project always keeps a user with `full`. NotFoundError for
+        a slug no project has, or an unknown user; InvalidOperationError for the caller's own username, or any other
+        level.
+        """
+        project = self._get_project(current_user, project_slug, AccessLevel.FULL)
+        if username == current_user.username:
+            raise InvalidOperationError("you cannot change your own access")
+        self._core.services.project.set_access(project.id, username, level)
+
+    # --- Files ---
+    # A file is named by its path from the project folder, with `/` between the parts, such as `recipes/menu.md`.
+    # Every method here takes the slug of the project and needs read access. The files are read from the disk at every
+    # call, so a change an agent made shows at once. A `.git` folder is never listed or read. `.aiwe`, the app's own
+    # place in the folder, is listed and read like any other folder: the chats as text, the files users sent, and the
+    # drafts and working files of agents.
+
+    def list_files(self, current_user: User, project_slug: str, open_paths: Collection[str] = ()) -> list[FileEntry]:
+        """The files and folders of project *project_slug*, as a tree. Read access.
+
+        The tree holds the entries of the project folder: its folders first, then its files, both by name, and
+        `.aiwe` last. A folder comes with its own entries, in the same order, only when *open_paths* names it and
+        every folder above it, each by its path from the project folder: a client names the folders its user opened,
+        so a folder with thousands of files is read only then. A path that names no folder is passed over. A folder
+        that is a symlink comes without entries, and a symlink that leads nowhere is left out. The tree is empty when
+        the folder of the project is gone from the disk. NotFoundError for a slug no project has.
+        """
+        project_slug = self._get_project(current_user, project_slug, AccessLevel.READ).slug
+        return self._core.services.file.list_files(project_slug, open_paths)
+
+    def get_file(self, current_user: User, project_slug: str, path: str) -> File:
+        """The file *path* of project *project_slug*: how to show it, its size, and its text when shown as text. Read access.
+
+        The end of the name gives the kind: `.md` is `markdown`; `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` and `.svg`
+        are `image`; `.pdf` is `pdf`; any other is `text`. Only `markdown` and `text` come with the text. Such a
+        file over 2 MB, or one that is not UTF-8, is `binary` and has no text: a client can only hand it over through
+        `get_file_path`. The text is whatever an agent wrote: a client that shows it must not let it run as HTML.
+        NotFoundError for a slug no project has, and for a path that names no file: nothing is there, it is a
+        folder, it is in a `.git` folder, or it leads out of the project folder, by `..` or by a symlink.
+        """
+        return self._core.services.file.get_file(self._get_project(current_user, project_slug, AccessLevel.READ).slug, path)
+
+    def get_file_path(self, current_user: User, project_slug: str, path: str) -> Path:
+        """Where the file *path* of project *project_slug* is on the disk, for a client that hands over its bytes. Read access.
+
+        The path is absolute, has every `..` and symlink resolved, and is inside the project folder. The file may
+        hold anything an agent wrote, a page with scripts included: a client that gives it to a browser must keep it
+        from running them. NotFoundError for a slug no project has, and for a path that names no file: nothing is
+        there, it is a folder, it is in a `.git` folder, or it leads out of the project folder, by `..` or by a
+        symlink.
+        """
+        return self._core.services.file.get_file_path(self._get_project(current_user, project_slug, AccessLevel.READ).slug, path)
+
+    # --- Chats ---
+    # A chat is in one project, and its id is unique in the whole app. A method names a chat that exists by *chat_id*
+    # alone, never with the slug of its project.
+
+    def create_chat(self, current_user: User, project_slug: str) -> Chat:
+        """Add a chat to project *project_slug* and return it. Full access.
+
+        The chat starts with no title: its `title` is empty, and its `shown_title` stands in for it. The agent that
+        answers the user there names it, through `name_chat`, and the user may name it at any time, through
+        `rename_chat`. NotFoundError for a slug no project has.
+        """
+        return self._core.services.chat.create_chat(self._get_project(current_user, project_slug, AccessLevel.FULL).id)
+
+    def rename_chat(self, current_user: User, chat_id: int, title: str) -> None:
+        """Give chat *chat_id* the title *title*, whatever title it has. Full access.
+
+        *title* is what people see in the list of chats: any text, not unique. It is stored on one line: every run of
+        spaces and line breaks becomes one space, and those at the ends are dropped. Allowed while an agent writes in
+        the chat. The app writes the text file of the chat again, with the new title in its first line; the commits
+        made before keep the old one. Once a chat has a title, no agent changes it. NotFoundError for an id no chat
+        has; InvalidOperationError for an empty title.
+        """
+        self._core.services.chat.rename_chat(self._get_chat(current_user, chat_id, AccessLevel.FULL).id, title)
+
+    def trash_chat(self, current_user: User, chat_id: int) -> None:
+        """Put chat *chat_id* in the trash: out of the way, and closed until `restore_chat` takes it back. Full access.
+
+        For a chat nobody needs, such as a test or one that went wrong. Its `in_trash` is then true, and a client
+        lists it apart from the other chats. Nothing of it is deleted: its messages are read as before. `send_message`
+        refuses it. The app moves its text file from `.aiwe/chats/` to `.aiwe/trash/chats/<chat_id>.txt` of the
+        project folder, and keeps it up to date there. The search of an agent skips that folder, so agents no longer
+        find the chat when they search the others; one may still read the file by its path, and an agent that read
+        the chat before still remembers it. The chat loses its `new` or `failed` mark, and gets none while it is in
+        the trash. Its folder in `.aiwe/scratch/` and the files sent with its messages stay. A chat already in the
+        trash stays there. NotFoundError for an id no chat has; InvalidOperationError while an agent writes in the
+        chat: wait for it, or stop it with `stop_message`.
+        """
+        self._core.services.chat.trash_chat(self._get_chat(current_user, chat_id, AccessLevel.FULL).id)
+
+    def restore_chat(self, current_user: User, chat_id: int) -> None:
+        """Take chat *chat_id* out of the trash: it is a chat like any other again. Full access.
+
+        Its `in_trash` is then false, `send_message` takes it, and the app moves its text file back to
+        `.aiwe/chats/`, where agents find it. Each agent still has the session it had there. A chat that is not in
+        the trash stays as it is. NotFoundError for an id no chat has.
+        """
+        self._core.services.chat.restore_chat(self._get_chat(current_user, chat_id, AccessLevel.FULL).id)
+
+    def name_chat(self, token: str, title: str) -> None:
+        """Give the chat of the agent that holds *token* its first title, *title*. No user acts: *token* is the check.
+
+        For `aiwe title` in the shell of an agent. *token* is the one `ask` takes: `AIWE_TOKEN` of a run that writes
+        an answer to the user, good until the agent is gone or is being stopped. An agent that starts an answer to
+        the user in a chat with no title is told so. It names a chat once: after that only the user
+        changes the title, through `rename_chat`. *title* is stored as `rename_chat` stores it. The text file of the
+        chat gets the title when the answer of the agent ends. InvalidOperationError for a token no agent that may
+        still act holds, an empty title, or a chat that has a title.
+        """
+        self._core.services.message.name_chat(token, title)
+
+    def list_chats(self, current_user: User, project_slug: str) -> list[Chat]:
+        """The chats of project *project_slug*, the one where something happened last first. Read access.
+
+        What happens in a chat: a message is sent there, or an answer ends, an answer to a question of an agent too.
+        A chat with no message stands by the time it was created. `active_at` of a chat is that time. The chats in
+        the trash are among them, each with `in_trash` true: a client lists them apart. NotFoundError for a slug no
+        project has.
+        """
+        return self._core.services.chat.list_chats(self._get_project(current_user, project_slug, AccessLevel.READ).id)
+
+    def list_chat_marks(self, current_user: User, project_slug: str) -> dict[int, ChatMark]:
+        """The mark of each chat of project *project_slug* that has one, by chat id, for a list of the chats. Read access.
+
+        `working`: an agent writes an answer in the chat now. `new`: an answer to the user ended there, and
+        `mark_chat_read` has not cleared the chat since. `failed`: the same, and the answer that ended last there
+        failed or was stopped. A chat where an agent writes is `working`, whatever ended there before. A chat with
+        none of these is not in the result. The mark is the chat's, the same for every user. The app keeps the chats
+        to mark `new` or `failed` in memory: after a restart no chat has such a mark, the chats whose answers the
+        restart cut included. NotFoundError for a slug no project has.
+        """
+        return self._core.services.chat.list_marks(self._get_project(current_user, project_slug, AccessLevel.READ).id)
+
+    def mark_chat_read(self, current_user: User, chat_id: int) -> None:
+        """Record that the user saw the answers of chat *chat_id*. Read access, but only full access changes anything.
+
+        For a client that shows the chat: it calls this when it shows the chat, and when it shows an answer that has
+        just ended. The chat then has no `new` or `failed` mark in `list_chat_marks`, for every user, until another
+        answer to the user ends there. For a user with `read` the call does nothing: such a user changes nothing in
+        a project. NotFoundError for an id no chat has.
+        """
+        chat = self._core.services.chat.get_chat(chat_id)
+        level = self._ensure_access(current_user, chat.project_id, AccessLevel.READ, f"chat {chat_id} not found")
+        if level == AccessLevel.FULL:
+            self._core.services.chat.mark_read(chat_id)
+
+    def get_chat(self, current_user: User, chat_id: int) -> Chat:
+        """Chat *chat_id*; its `project_slug` names the project it is in. Read access. NotFoundError for an id no chat has."""
+        return self._get_chat(current_user, chat_id, AccessLevel.READ)
+
+    # --- Messages ---
+    # A message is one text in a chat, and its id is unique in the whole app. It is of one of two kinds, each a
+    # class: `UserMessage`, what the user wrote to an agent; `Answer`, what an agent wrote back, to the user or to an
+    # agent that asked it. An answer to an agent holds the question in `question`. A method names a message that
+    # exists by *message_id* alone, never with its chat.
+
+    def send_message(self, current_user: User, chat_id: int, agent_id: int, text: str, files: list[tuple[str, BinaryIO]]) -> None:
+        """Add the user's message to chat *chat_id*; agent *agent_id* answers it. Full access.
+
+        *files* are the files sent with the message, each as its name and its open file, which is read from where it
+        stands to its end and left open. Each is saved as a new file in `.aiwe/uploads/` of the project of the chat,
+        under the last part of its name: a name with folders in it, as some browsers send, loses them. A file there is
+        never overwritten: when the name is taken, `-2`, `-3` and so on come before its suffix. The uploads are outside
+        the history of the project, and the app never deletes one. The size has no limit. The message keeps the paths
+        of its files from the project folder, such as `.aiwe/uploads/scan.pdf`, in `attachments`, and the agent gets
+        them as a list after the text, so it can read the files. An agent that missed the message gets the list too,
+        with the message. The agent may move a file into the project: the message still names the old path. A message
+        refused once a file is saved leaves it in the uploads: for a later file with a bad name, an agent that takes
+        no message now, or an app that is stopping. Sending it again saves the files once more.
+
+        An agent that still writes an answer to the user in this chat starts no second one. It gets the message while
+        it works, at its next step, and the answer it writes covers this message too. The message then names that
+        answer in
+        `added_to_id`. A message that comes when the agent has no step left
+        is answered right after, in the same answer: the answer then fails if the agent fails on either. If that
+        answer fails, the agent may not have read the message: it gets it again with the next message sent to it in
+        the chat. For a moment such a message is refused: while
+        the agent is being stopped, and once it gave its answer; send it again then. The rest is about a message to
+        an agent that does not write in the chat.
+
+        *text* is stored as given. The message keeps *current_user* as the user who wrote it; no method gives that
+        user back yet. The answer comes right after the user's message: `writing` at first,
+        then `done` with the text, or `failed` with the reason and the part of the answer the agent finished, if any.
+        The call does not wait for it: read the messages again to follow it. The agent works in the project folder
+        and may change its files. The commands it runs, and those of the agents it asks, get the folder
+        `.aiwe/scratch/<chat_id>/` of the project folder as their temp folder: the app makes it and never cleans it.
+        The app also makes `.aiwe/drafts/`, where agents put the files the user may look at before they are worth
+        keeping. It remembers its earlier work in the chat. With the message it gets what others
+        wrote there since. If its last answer in the chat did not finish, it is told why, unless its CLI never
+        started or the app itself was killed meanwhile. While it writes, the agent may ask other agents, through
+        `ask`, and name a chat that has no title, through `name_chat`. The agent writes with the model and the effort
+        set for it in the chat when the message is sent: what `get_chat_model_setting` gives as `used`. The answer
+        keeps both, and a setting changed later does not reach it. They may differ from answer to answer: the agent
+        still remembers the chat. An agent whose CLI gave no list of models is given neither: its CLI chooses, and
+        with it what that CLI does in a chat it already wrote in: it may keep the model of its last message or go
+        back to its own. The
+        agent runs with its login and the right to do anything the server's account may. A `claude-cli` agent gets
+        none of the settings of that account; a `codex-cli` agent gets the settings of its home folder, which are
+        those of that account when it has no folder of its own. An agent that writes when the app stops
+        fails, and is not started again.
+
+        The app commits the project folder around the answer. Before the agent starts it commits what changed
+        outside any message, such as a file the user edited by hand, as `Changes outside a chat`; not while another
+        agent writes in the project. If git fails then, the agent does not start, and the answer is `failed` with
+        git's reason. When the answer is final, a failed or stopped one too, the app commits all that changed
+        meanwhile, by the agents it asked too: the subject is the first line of *text*, cut to 72 characters, and the
+        body names the chat, the agent and the answer. No change makes no commit. A commit may hold what another
+        agent wrote at the same time. The answer keeps the files of this commit as `changed_files`: new, changed and
+        deleted, a moved file as a deleted one and a new one. If git fails then, the answer stays as it is with no
+        such files, and the next commit takes the changes.
+
+        When the answer is final, the app also writes the whole chat as text to `.aiwe/chats/<chat_id>.txt` of the
+        project folder, over the file that is there: every message with its author and whom it is for, the questions
+        of the agents and the answers to them included. Agents search these files; no client reads them.
+
+        NotFoundError for an id no chat has, or an id no agent has;
+        InvalidOperationError for an empty text or one of whitespace only, a chat in the trash, which `restore_chat`
+        takes back first, a file whose name has no file name in it
+        or has a control character, an app that is stopping, an agent that writes in this chat and takes no more into
+        its answer, or an
+        agent that answers a question of another agent in this chat: send the message again when it has finished.
+        """
+        chat_id = self._get_chat(current_user, chat_id, AccessLevel.FULL).id
+        self._core.services.message.send_message(chat_id, current_user.id, agent_id, text, files)
+
+    def list_messages(self, current_user: User, chat_id: int) -> list[UserMessage | Answer]:
+        """The messages of the user in chat *chat_id* and the answers to them, in the order of the chat. Read access.
+
+        An answer comes right after the user's message it answers, and names it in `reply_to_id`. A message the user
+        added to an answer while its agent wrote comes later, and names the answer in `added_to_id`. What the agents
+        asked each other is not here: `list_talk` gives it for each answer. NotFoundError for an id no chat has.
+        """
+        return self._core.services.message.list_messages(self._get_chat(current_user, chat_id, AccessLevel.READ).id)
+
+    def list_talk(self, current_user: User, message_id: int) -> list[Answer]:
+        """The answers to what the agent of answer *message_id* asked other agents while it wrote that answer. Read access.
+
+        They come in the order the questions were asked. Each holds its question in `question` and names *message_id*
+        in `parent_answer_id`. The agent of *message_id* asked every question; the agent of each answer here is the
+        one that was asked. Such an answer is followed like any other: by `get_message` and `list_steps`. The list is
+        empty for an answer whose agent asked no one, and for a message that is not an answer to the user.
+        NotFoundError for an id no message has.
+        """
+        return self._core.services.message.list_talk(self._get_message(current_user, message_id, AccessLevel.READ).id)
+
+    def get_message(self, current_user: User, message_id: int) -> Message:
+        """Message *message_id*, of any kind; its `chat_id` names the chat it is in. Read access.
+
+        Read an answer again to follow it: `writing` turns `done` with the text, or `failed` with the reason
+        and the part of the answer the agent finished, if any. `list_steps` tells what the agent does meanwhile.
+        NotFoundError for an id no message has.
+        """
+        return self._get_message(current_user, message_id, AccessLevel.READ)
+
+    def list_steps(self, current_user: User, message_id: int) -> list[AgentStep]:
+        """What the agent has done so far to write answer *message_id*. Read access.
+
+        For showing the work while it goes on. The steps come in the order the agent took them: each finished piece
+        of its text, and each call of a tool with what the call is about, cut to one line, without the path of the
+        project folder at its start: the tool's first text argument for a `claude-cli` agent; the command, the
+        changed files or the search query for a `codex-cli` agent. Only the last step may have `done` false: what the
+        agent is on now, which its next step replaces. That is the text it has written so far; and, for a `claude-cli`
+        agent only, a tool call whose arguments it still writes, with an empty text, or the tool `thinking`. A
+        `codex-cli` agent gives no step while it thinks or prepares a call. The app keeps them in memory, and only while the
+        agent writes: the list is empty for an answer that is `done` or `failed`, and for a message that is not an
+        answer. NotFoundError for an id no message has.
+        """
+        return self._core.services.message.list_steps(self._get_message(current_user, message_id, AccessLevel.READ).id)
+
+    def stop_message(self, current_user: User, message_id: int) -> None:
+        """Stop the agent that writes answer *message_id*, and the agents it asked that still write. Full access.
+
+        The call does not wait: each agent is asked to end, and killed if it has not within seconds. Its answer is
+        `writing` until the agent is gone, then `failed` with the reason `stopped by the user`: read it again to
+        follow. Nothing is undone: the files the agents changed stay, and each agent remembers the work it did. With
+        its next message in the chat an agent learns that it was stopped, unless the stop came before its CLI
+        started. Nothing happens to a message no agent writes now: an answer that is `done` or `failed`, or a
+        message that is not an answer. NotFoundError for an id no message has.
+        """
+        self._core.services.message.stop_message(self._get_message(current_user, message_id, AccessLevel.FULL).id)
+
+    # --- Dictation ---
+    # A user may say a message in place of typing it. voxo, a speech-to-text service, turns the sound into text. A core
+    # built with a `Voxo` reaches voxo at that address, with that token. In any other core voxo is not set, and no
+    # dictation can start. The app stores nothing of a dictation, and a dictation belongs to no project and no chat.
+    # The methods any user may call take the user and check nothing of them: that the client holds a `User` is the
+    # check.
+
+    def get_dictation_state(self, current_user: User) -> DictationState:
+        """Whether a dictation can start now, and why not when none can. Admin only.
+
+        The state has the address of voxo the app was given, None while voxo is not set; the speech models a
+        dictation can use now; and the `problem`: why no dictation can start, in words for the admin. The problem is
+        None when one can start, and then there is at least one model. It tells that voxo is not set, does not answer
+        at its address, refuses the app, or has no model downloaded. The token of voxo is not in the state. Each call
+        asks voxo, which may take seconds.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.dictation.get_state()
+
+    def list_speech_models(self, current_user: User) -> list[str]:  # noqa: ARG002 -- holding a user is the check
+        """The speech models a dictation can use now, by the name voxo gives each. Any user may call.
+
+        Empty while a dictation cannot start: voxo is not set, does not answer, has no model downloaded, or refuses
+        the app. Each call asks voxo, so a model downloaded meanwhile shows at once.
+        """
+        return self._core.services.dictation.get_state().models
+
+    def get_dictation_script(self, current_user: User) -> bytes:  # noqa: ARG002 -- holding a user is the check
+        """The page script of voxo: a JavaScript module, as voxo gives it. Any user may call.
+
+        Its `dictate` takes the sound of the microphone and posts it, piece by piece, to `dictations` beside the
+        address the page got the script from; a client passes each such request to `dictate` here.
+        InvalidOperationError when voxo is not set or does not answer.
+        """
+        return self._core.services.dictation.get_script()
+
+    def dictate(self, current_user: User, query: str, sound: bytes) -> bytes:  # noqa: ARG002 -- holding a user is the check
+        """Pass a request of the page script to voxo, and return its answer as it is, for the script. Any user may call.
+
+        *query* is the query string of the request and *sound* its body: a piece of the sound of one dictation, with
+        a model of `list_speech_models` named in the query. The answer is JSON: the text the piece changed. The first
+        piece of a dictation may take seconds, while voxo loads the model. InvalidOperationError, with the reason for
+        the user, when voxo is not set, does not answer, or refuses the request, as it does for a model it does not
+        have.
+        """
+        return self._core.services.dictation.dictate(query, sound)
+
+    # --- Model settings ---
+    # The model and the effort an agent writes with are set at three levels: for the app, for a project, and for a
+    # chat. An agent that writes in a chat, picked by the user or asked by another agent, takes the setting of the
+    # chat, else of its project, else of the app, else the choice of its CLI: the model the CLI names as its own, or
+    # the first of its list, at that model's own effort level, else `medium`, else its first. A level stores only its
+    # own setting, never a copy of the one above: a change of a default holds at once in every chat that sets nothing
+    # itself. The settings are of the app, a project or a chat, the same for every user.
+    #
+    # A `ModelSetting` is one agent at one level. `models` is what the agent's CLI offers its login, in the order the
+    # CLI gave them, each with its effort levels. `id` of a model is its exact name, such as `claude-opus-5-5`, never
+    # an alias the CLI moves to a newer model: a setting and an answer keep that id, and `name` is what people read.
+    # The app asks a CLI when it starts and when the agent gets a login,
+    # and keeps the answer in memory, so a model that came later shows after a restart. The list is empty until the
+    # CLI answers, which takes seconds, when the CLI gave none, and for an id no agent has: nothing can be set then,
+    # and the CLI chooses. `model` and `effort` are what the level sets itself, None when it sets nothing.
+    # `default_model` and `default_effort` are what holds while it sets nothing, from the levels above. `used` gives
+    # the pair the agent writes with at the level. A stored setting that names a model or an effort the CLI no longer
+    # offers is passed over at every level, as if it were not set.
+    #
+    # Every `set_` method takes *model*, the id of one of `models`, and *effort*, one of that model's levels, or None
+    # for a model that has none. None for *model* takes the setting of the level away, and *effort* is then not used.
+    # A change holds from the next answer the agent starts: an answer being written goes on as it started.
+    # InvalidOperationError for a model the agent's CLI does not offer, and for an effort that is not a level of the
+    # model. NotFoundError for an id no agent has.
+
+    def get_app_model_setting(self, current_user: User, agent_id: int) -> ModelSetting:
+        """What agent *agent_id* writes with in the app, where no project and no chat sets it. Admin only.
+
+        Its default is the choice of the agent's CLI.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.agent.get_model_setting(agent_id)
+
+    def set_app_model_setting(self, current_user: User, agent_id: int, model: str | None, effort: str | None) -> None:
+        """Set what agent *agent_id* writes with in every project that sets nothing itself. Admin only."""
+        self._ensure_admin(current_user)
+        self._core.services.agent.set_model_setting(agent_id, None, None, model, effort)
+
+    def get_project_model_setting(self, current_user: User, project_slug: str, agent_id: int) -> ModelSetting:
+        """What agent *agent_id* writes with in project *project_slug*, where a chat does not set it. Full access.
+
+        For a page that sets it. Its default is the setting of the app. NotFoundError for a slug no project has.
+        """
+        project_id = self._get_project(current_user, project_slug, AccessLevel.FULL).id
+        return self._core.services.agent.get_model_setting(agent_id, project_id=project_id)
+
+    def set_project_model_setting(
+        self, current_user: User, project_slug: str, agent_id: int, model: str | None, effort: str | None
+    ) -> None:
+        """Set what agent *agent_id* writes with in every chat of project *project_slug* that sets nothing itself. Full access.
+
+        NotFoundError for a slug no project has.
+        """
+        project_id = self._get_project(current_user, project_slug, AccessLevel.FULL).id
+        self._core.services.agent.set_model_setting(agent_id, project_id, None, model, effort)
+
+    def get_chat_model_setting(self, current_user: User, chat_id: int, agent_id: int) -> ModelSetting:
+        """What agent *agent_id* writes with in chat *chat_id*. Read access.
+
+        Its default is the setting of the project of the chat. A form that sends a message shows it for each agent:
+        `send_message` and `ask` start an answer with its `used`. NotFoundError for an id no chat has.
+        """
+        chat_id = self._get_chat(current_user, chat_id, AccessLevel.READ).id
+        return self._core.services.agent.get_model_setting(agent_id, chat_id=chat_id)
+
+    def set_chat_model_setting(
+        self, current_user: User, chat_id: int, agent_id: int, model: str | None, effort: str | None
+    ) -> None:
+        """Set what agent *agent_id* writes with in chat *chat_id*, picked or asked. Full access.
+
+        Also for an agent that never wrote in the chat, such as one that another agent will ask there. NotFoundError
+        for an id no chat has.
+        """
+        chat_id = self._get_chat(current_user, chat_id, AccessLevel.FULL).id
+        self._core.services.agent.set_model_setting(agent_id, None, chat_id, model, effort)
+
+    # --- Questions between agents ---
+    # The agent the user wrote to may ask other agents while it writes its answer. It does so through `aiwe ask` in
+    # its shell, a client of the three methods here. No user acts in them: *token* is the check. The app gives a
+    # token to each run of an agent that writes an answer to the user, as `AIWE_TOKEN` in its environment, and the
+    # token names that answer until the agent is gone or is being stopped. An agent that answers a question gets no
+    # token, so it asks no one. `name_chat` takes the same token.
+
+    def ask(self, token: str, agent_name: str, text: str) -> Answer:
+        """Ask agent *agent_name* the question *text*, for the agent that holds *token*; return the answer, `writing`.
+
+        The call does not wait: follow the answer with `get_asked_answer`. The answer holds the question in `question`
+        and belongs to the answer the asking agent writes: `list_talk` gives it, and it is in no `list_messages`.
+        *agent_name* is the name of an agent, matched without regard to case; *text* is stored as given.
+
+        The asked agent writes the answer as it writes any answer in the chat: in the project folder, whose files it
+        may change, in the one session it has in the chat, and after the messages of the user and the answers to them
+        that it has not seen. It sees no answer that is still being written, the asking agent's included, and none of
+        the questions other agents asked. It writes with the model and the effort set for it in the chat: `used` of
+        `get_chat_model_setting`. The app makes no
+        commit around it: what it changes is in the commit of the answer it was asked for. It is stopped when that
+        answer is stopped, and when that answer ends before it. When its answer is final, the app writes the chat to
+        its text file, as `send_message` says.
+
+        InvalidOperationError for a token no agent that may still ask holds, an empty text or one of whitespace only,
+        a name no agent has, the asking agent itself, an agent that writes in the chat now, or an app that is
+        stopping.
+        """
+        return self._core.services.message.ask(token, agent_name, text)
+
+    def get_asked_answer(self, token: str, message_id: int) -> Answer:
+        """Answer *message_id* to a question of the agent that holds *token*, to follow it after `ask`.
+
+        `writing` turns `done` with the text, or `failed` with the reason and the part of the answer the asked agent
+        finished, if any. InvalidOperationError for a token no agent that may still ask holds: the asking agent is
+        gone or is being stopped. NotFoundError for an id that is not an answer to a question of that agent.
+        """
+        return self._core.services.message.get_asked_answer(token, message_id)
+
+    def drop_ask(self, token: str, message_id: int) -> None:
+        """Stop the agent that writes answer *message_id* to a question of the agent that holds *token*.
+
+        For a client whose asking agent no longer waits for the answer: nobody would read it, and the asked agent may
+        still change files. The call does not wait: the answer is `writing` until the asked agent is gone, then
+        `failed` with that as the reason. Nothing happens to an answer that is `done` or `failed`.
+        InvalidOperationError for a token no agent that may still ask holds: the asking agent is gone or is being
+        stopped. NotFoundError for an id that is not an answer to a question of that agent.
+        """
+        self._core.services.message.drop_ask(token, message_id)
+
+    # --- Agents of a project ---
+    # The agents a form that sends a message offers, and the one it starts on. Every method here takes the slug of
+    # the project.
+
+    def list_project_agents(self, current_user: User, project_slug: str) -> list[Agent]:
+        """The agents the user may write to in project *project_slug*: every agent, by name. Read access.
+
+        Each comes with its settings. NotFoundError for a slug no project has.
+        """
+        self._get_project(current_user, project_slug, AccessLevel.READ)
+        return self._core.services.agent.list_agents()
+
+    def set_default_agent(self, current_user: User, project_slug: str, agent_id: int | None) -> None:
+        """Name agent *agent_id* as the default agent of project *project_slug*; None names none. Full access.
+
+        The project then gives it as `default_agent_id`. A form that sends a message starts on it in a chat with no
+        message yet, and on the default agent of the app, the one of `list_project_agents` with `is_default`, when the
+        project names none; a client picks the agent of each message, so the default binds nothing. The project names
+        none again when the admin deletes the agent.
+        NotFoundError for a slug no project has, or an id no agent has.
+        """
+        project_id = self._get_project(current_user, project_slug, AccessLevel.FULL).id
+        self._core.services.project.set_default_agent(project_id, agent_id)
+
+    # --- Agents ---
+    # An agent is one login to an AI source. Its kind is `claude-cli` or `codex-cli`.
+
+    def list_agents(self, current_user: User) -> list[Agent]:
+        """Every agent, by name, each with its settings. Admin only."""
+        self._ensure_admin(current_user)
+        return self._core.services.agent.list_agents()
+
+    def create_agent(self, current_user: User, kind: str, name: str, settings: str) -> None:
+        """Add an agent of *kind*. Admin only.
+
+        *name* is what people see, and what an agent asks another agent by: any text, without the spaces around it.
+        No two agents have the same name, whatever the case of its letters. The first agent of the app becomes its
+        default agent, as `set_app_default_agent` says.
+
+        *settings* is what the kind takes, one setting per line as `key=value`; the spaces around a key and a value
+        are dropped, and so are empty lines. A value may hold any character but a line break. Both kinds take one
+        setting, `home_dir`: the absolute path of an existing folder, the CLI's home where the admin signed the CLI in
+        to another account. With no `home_dir` the agent uses the login the server's account already has, and a
+        `codex-cli` agent the Codex settings of that account too. The app never reads a login and does not check that
+        it is there.
+
+        InvalidOperationError for an unknown kind, an empty name, a name another agent has, a line with no `=` or no
+        key, a key given twice, a key the kind does not take, or a `home_dir` that is not such a path.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.agent.create_agent(kind, name, settings)
+
+    def get_agent(self, current_user: User, agent_id: int) -> Agent:
+        """Agent *agent_id*, with its settings. Admin only. NotFoundError for an id no agent has."""
+        self._ensure_admin(current_user)
+        return self._core.services.agent.get_agent(agent_id)
+
+    def update_agent(self, current_user: User, agent_id: int, name: str, settings: str) -> None:
+        """Set the name and the settings of agent *agent_id*; its kind never changes. Admin only.
+
+        Both values follow the rules of `create_agent`. *settings* takes the place of all the settings the agent has:
+        a setting left out is gone, so an empty text moves the agent to the login the server's account already has.
+        NotFoundError for an id no agent has; InvalidOperationError for an empty name, a name another agent has, a
+        line with no `=` or no key, a key given twice, a key the kind does not take, or a `home_dir` that is not the
+        absolute path of an existing folder.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.agent.update_agent(agent_id, name, settings)
+
+    def set_app_default_agent(self, current_user: User, agent_id: int) -> None:
+        """Make agent *agent_id* the default agent of the app, in place of the one that was. Admin only.
+
+        The agent then has `is_default`. While the app has agents, exactly one has it: the first agent added, until
+        this call names another. A form that sends a message starts on it in a chat with no message yet, in every
+        project that names no default agent of its own with `set_default_agent`. NotFoundError for an id no agent has.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.agent.set_default_agent(agent_id)
+
+    def delete_agent(self, current_user: User, agent_id: int) -> None:
+        """Delete agent *agent_id*. Admin only.
+
+        Only the app's record goes, and with it the model settings of the agent at every level: the folder and the
+        login of a CLI agent stay on the server. A project that named it as its default agent names none.
+        NotFoundError for an id no agent has; InvalidOperationError for an agent with a message in a chat, and for
+        the default agent of the app while it has another agent: `set_app_default_agent` first names another.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.agent.delete_agent(agent_id)
+
+    def check_agent(self, current_user: User, agent_id: int) -> AgentCheck:
+        """Check that agent *agent_id* works, and return what the check gave; nothing is stored. Admin only.
+
+        The call may take up to 2 minutes. The agent answers one short prompt, in an empty folder, with its login
+        and the settings it gets when it writes a message: a real run, which spends a little of the account's limit.
+        A check that fails is a result with `ok` false and the reason as its output: the CLI missing, no login, no
+        answer in time. NotFoundError for an id no agent has.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.agent.check_agent(agent_id)
+
+    # --- Software ---
+    # The programs of the server that the app and its agents run. The app installs none and stores nothing of them.
+
+    def list_software(self, current_user: User) -> list[Software]:
+        """Every package the app or its agents run on the server, and which of its commands are there. Admin only.
+
+        A package comes with what does not work without it, and with each of its commands: the path the command has
+        in the `PATH` of the app, or None for a missing one. An agent looks in the same `PATH`. The list is fixed:
+        `git`, the `claude` and `codex` CLIs, `uv` and `poppler`. Each call looks again, so a program installed
+        meanwhile shows at once, unless its folder is not in the `PATH` the app started with.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.agent.list_software()
+
+    def get_search_path(self, current_user: User) -> list[str]:
+        """The folders `list_software` looks in, in order: the `PATH` of the app's process. Admin only.
+
+        It is set when the app starts: a folder added to the `PATH` later is there only after a restart of the app
+        from a shell that has it.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.agent.get_search_path()
+
+    # --- Access rules ---
+
+    @staticmethod
+    def _ensure_admin(current_user: User) -> None:
+        """ForbiddenError unless *current_user* is the admin."""
+        if not current_user.is_admin:
+            raise ForbiddenError("only the admin may do this")
+
+    def _ensure_access(self, current_user: User, project_id: int, need: AccessLevel, not_found: str) -> AccessLevel:
+        """The level of *current_user* in the project, when it is enough for *need*.
+
+        NotFoundError with the text *not_found* for a user with no access: the text of a thing that does not exist,
+        so the answer does not tell that it does. ForbiddenError for a user with `read` when *need* is `full`.
+        """
+        level = self._core.services.project.get_access(project_id, current_user.id)
+        if level is None:
+            raise NotFoundError(not_found)
+        if need == AccessLevel.FULL and level != AccessLevel.FULL:
+            raise ForbiddenError("you may only read this project")
+        return level
+
+    def _get_project(self, current_user: User, project_slug: str, need: AccessLevel) -> Project:
+        """The project *project_slug*, when *current_user* has the level *need* in it; the errors of `_ensure_access`."""
+        project = self._core.services.project.get_project(project_slug)
+        self._ensure_access(current_user, project.id, need, f"project {project_slug} not found")
+        return project
+
+    def _get_chat(self, current_user: User, chat_id: int, need: AccessLevel) -> Chat:
+        """The chat *chat_id*, when *current_user* has the level *need* in its project; the errors of `_ensure_access`."""
+        chat = self._core.services.chat.get_chat(chat_id)
+        self._ensure_access(current_user, chat.project_id, need, f"chat {chat_id} not found")
+        return chat
+
+    def _get_message(self, current_user: User, message_id: int, need: AccessLevel) -> Message:
+        """The message *message_id*, when *current_user* has the level *need* in its project; the errors of `_ensure_access`."""
+        message = self._core.services.message.get_message(message_id)
+        chat = self._core.services.chat.get_chat(message.chat_id)
+        self._ensure_access(current_user, chat.project_id, need, f"message {message_id} not found")
+        return message

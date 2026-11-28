@@ -1,0 +1,111 @@
+# Project folder
+
+What the app keeps in a project folder, who may change it, and how the app shows its files. What
+aiwe should be is in [design.md](design.md).
+
+## Files
+
+- `README.md`: what the project is, its rules, where its files are. The user and agents edit it.
+  Agents read it at the start of every run. Created as `# <name>`.
+- `MEMORY.md`: what agents learned from the user. Agents write it; the user may change or delete
+  any line. Agents read it at the start of every run. Created with one header line.
+- `AGENTS.md`: the app's rules for agents. The app rewrites it at every start; nobody else edits
+  it. It is not in the history.
+- `.gitignore`: created with `/AGENTS.md` and `.DS_Store`; after that it is the project's file.
+
+The rules for agents live in the template of `AGENTS.md`,
+[AGENTS.template.md](../src/aiwe/core/features/project/AGENTS.template.md). A rule that holds only at
+times comes with the message it holds for, and is not in the template: how to name a chat, and how to
+answer another agent.
+
+## `.aiwe`
+
+`.aiwe/` is the app's own place in a project folder. The app makes it with the first upload or the
+first chat file.
+
+- It is outside the history. A `.gitignore` inside it says so, not a line in the `.gitignore` of the
+  project: that file is the project's, and may lose the line.
+- `chats/`: a copy of every chat outside the trash as text, one file per chat, `<chat id>.txt`. The
+  app writes it from the database; agents only read it. With it a copied folder holds its chats, and
+  an agent started there needs no app to read them.
+- A chat file is made for an agent that searches: plain text, the title first, then each message as
+  written, under a line that says who wrote it, to whom, and what it answers. The questions of the
+  agents and the answers to them are in it.
+- The app writes a chat file whole when an answer in the chat ends or the user renames the chat, and
+  every file at a start. It never reads one back. While an agent writes, the file lacks the last
+  messages.
+- A `.ignore` in `.aiwe` lets search tools into `chats/`. ripgrep and the search of the Claude CLI
+  skip what git ignores, a folder given by name too; git does not read `.ignore`.
+- `trash/chats/`: the files of the chats in the trash, in the same form. The app moves a file there
+  when its chat goes to the trash, and back when the chat is taken out. So a copied folder holds these
+  chats too. More on the trash in [chats.md](chats.md).
+- The `.ignore` does not open `trash/`, so those tools skip it: an agent that searches the chats finds
+  no chat of the trash. It may still read a file there by its path.
+- `uploads/`: the files a user sent with a message. Only the app adds a file, under the name the user
+  gave; a taken name gets `-2`, `-3` before its suffix. The app never overwrites or deletes one: it
+  may be the user's only copy.
+- A message keeps the paths of its files. An agent gets them after the text of the message.
+- An agent moves a file the project will keep into the project. The message still names the old path.
+- `drafts/`: previews, test conversions, variants to choose from, and big files built again and again,
+  which agents make for the user to look at. The app makes the folder before an agent starts.
+- All chats share `drafts/`, as they share the project. An agent links a draft in its answer, and moves
+  it into the project when the user takes it.
+- Work the user asked for is not a draft, even while it still changes: it goes into the project, where
+  the history keeps its versions. Of the rest, a file beyond the request goes into `drafts/`, and so
+  does a change the user wants to see before it is made.
+- `scratch/`: the working files of agents, one folder per chat, `<chat id>/`. The app makes the folder
+  before an agent starts. The agents of one chat share it.
+- An agent gets the folder as `TMPDIR`, so the temporary files of the commands it runs land there, not
+  in the temp folder of the system. The CLI of an agent still keeps its own temporary files where it
+  likes.
+- The app never cleans `drafts/` or `scratch/` by itself. An agent deletes what it no longer needs, and
+  a draft only once the user needs it no more.
+
+## History
+
+- Each folder is a local git repository, made with the project. The first commit is `New project`.
+- Only the app commits. Agents may read the history, never change it.
+- The app ignores the git config of the server's account and commits under its own name.
+- There is no remote: the history is not a backup.
+- The app commits the folder twice for every answer of an agent to the user: before the agent starts,
+  and when the answer is final, a failed or stopped one too. What an agent it asked changed is in the
+  second commit.
+- The first commit holds what changed outside a message, such as a file the user edited by hand. It
+  is named `Changes outside a chat`. The app skips it while another agent writes in the project: it
+  would hold half of that agent's work.
+- The second commit holds all that changed while the agent wrote. Its subject is the first line of
+  the user's message; its body names the chat, the agent and the message. So an agent finds a
+  version by what the user asked.
+- With no change there is no commit.
+- A commit may hold what another agent wrote at the same time. The history cannot tell who wrote a
+  change.
+- A git error before the agent starts fails the message, and the agent does not start: it must not
+  change files while the history does not work.
+- A git error after the agent ended leaves the message as it is. The app prints the error to its
+  output, and the next commit takes the changes.
+
+## Showing files
+
+- The list of projects shows each with what its `README.md` says it is: the first paragraph after the
+  title. Beside it stands the chat outside the trash where something happened last. The project of the
+  latest such chat comes first; a project with no chat stands by its creation.
+- A project where the user only reads is marked so in the list.
+- A project opens at its `README.md`.
+- The files of a project are read from the disk at every request: agents change them at any time.
+- The tree of files on a page is read again when the user sends a message, when an answer ends, and
+  when the user asks for it. It is not read while an agent writes: that would walk the folder every
+  second.
+- The tree reads a folder only once the user opened it: a folder may hold thousands of files. It starts
+  with the folders on the way to the shown file open.
+- Under an answer to the user the chat lists the files of the commit made when the answer ended: new,
+  changed and deleted. A new or changed file has a link. A moved file is a deleted one and a new one.
+- The list is kept with the answer, so a page asks git nothing. It holds what the commit holds: the
+  work of another agent may be in it, and after a git error it is empty.
+- A path from a client must stay inside the project folder after every `..` and symlink is resolved.
+  A `.git` folder is never listed or served.
+- `.aiwe` is shown whole, as the last folder of the tree: it is made for the user, who may look at all
+  of it.
+- A project file may come from a tricked agent. Markdown is shown with its raw HTML as text, and a
+  file opened by itself is served in a sandbox, so that neither runs a script.
+- A page loads images only from the app. An image from another site could carry the user's data
+  away in its address.

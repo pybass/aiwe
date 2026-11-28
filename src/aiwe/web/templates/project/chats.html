@@ -1,0 +1,83 @@
+{#- The chats of a project as the chats pane lists them, from `project`, `chats`, `marks`, `access` and
+    `current_chat_id`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
+    id: the mark before the title, for a chat that has one. A chat with no title yet is muted. After the title stands
+    how long ago something last happened in the chat. At `full` each chat has a menu. The menu and the field that
+    renames the chat are placed by the row of the chat, which gives them an anchor name of its own.
+
+    The chats in the trash stand under the rest, folded away with their count; the fold is there only while the
+    trash holds a chat. It starts open on a page that shows a chat of the trash. After that the morph leaves it as the
+    user left it: `open` is on the `morphIgnore` list of htmx.
+
+    The list fetches itself again when `chats` fires on it: the answer to a request that changed a title, a mark or
+    the trash fires it. It also fetches itself every second while an agent works in the project, and stops when the
+    server gives it without `every`. An agent started from another window while none worked shows only when the page
+    is loaded again. The morph changes only what differs, so an open menu or field stays. Of the fetches asked for
+    while one is on its way only the last is sent: an older answer never lands over a newer one. -#}
+{% set mark_texts = {"working": "An agent works here", "new": "A new answer", "failed": "The answer failed or was stopped"} %}
+
+{#- The attributes of a form in the menu of `chat` that posts `action`: `trash` or `restore`. For the chat the page
+    shows it is a plain form: the page it shows changes, so the answer is a redirect. For any other chat htmx posts it
+    and the page stays. The answer then has no body: it fires `chats`, and the list comes anew. The menu is deleted,
+    not left to the morph, which would keep it open; the list brings a closed one. -#}
+{% macro posts(chat, action) -%}
+{% if chat.id == current_chat_id %}method="post" action="/chats/{{ chat.id }}/{{ action }}"{% else %}hx-post="/chats/{{ chat.id }}/{{ action }}" hx-target="closest .menu" hx-swap="delete"{% endif %}
+{%- endmacro %}
+
+{#- The row of `chat` in the list. -#}
+{% macro row(chat) %}
+{% set mark = marks.get(chat.id) %}
+<li id="chat-{{ chat.id }}" style="anchor-name: --chat-{{ chat.id }}">
+  <a href="/chats/{{ chat.id }}"{% if not chat.title %} class="muted"{% endif %}{% if chat.id == current_chat_id %} aria-current="page"{% endif %} title="{{ chat.shown_title }}">
+    {%- if mark %}<span class="mark {{ mark }}" role="img" title="{{ mark_texts[mark] }}" aria-label="{{ mark_texts[mark] }}"></span>{% endif -%}
+    {{ chat.shown_title }}</a>
+  <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
+  {% if access == "full" %}
+  <button type="button" class="more" popovertarget="chat-menu-{{ chat.id }}" aria-label="Menu of the chat">⋯</button>
+  <div class="menu" id="chat-menu-{{ chat.id }}" popover style="position-anchor: --chat-{{ chat.id }}">
+    <div>
+      {% if chat.in_trash %}
+      <form {{ posts(chat, "restore") }}><button class="link">Restore</button></form>
+      {% else %}
+      {# The browser closes the menu when it opens the field. #}
+      <button type="button" class="link" commandfor="chat-rename-{{ chat.id }}" command="show-modal">Rename</button>
+      {# The app refuses a chat where an agent writes. #}
+      <form {{ posts(chat, "trash") }}><button class="link"{% if mark == "working" %} disabled title="An agent works here"{% endif %}>Move to trash</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% if not chat.in_trash %}
+  <dialog class="rename" id="chat-rename-{{ chat.id }}" closedby="any" style="position-anchor: --chat-{{ chat.id }}" aria-label="Rename the chat">
+    {# The answer has no body: it fires `chats`, and the list comes anew. The field is deleted, not left to the
+       morph, which would keep it open; the list brings a closed one. #}
+    <form class="line" hx-post="/chats/{{ chat.id }}/title" hx-target="closest dialog" hx-swap="delete">
+      <input name="title" value="{{ chat.title }}" required autofocus autocomplete="off" aria-label="Title of the chat">
+      <button>Rename</button>
+    </form>
+  </dialog>
+  {% endif %}
+  {% endif %}
+</li>
+{% endmacro %}
+
+{% set trash = chats | selectattr("in_trash") | list %}
+<div id="chats" hx-get="/projects/{{ project.slug }}/chats{% if current_chat_id %}?current={{ current_chat_id }}{% endif %}" hx-trigger="chats{% if "working" in marks.values() %}, every 1s{% endif %}" hx-swap="outerMorph" hx-sync="queue last">
+  {% if chats | length > trash | length %}
+  <ul class="chats">
+    {% for chat in chats | rejectattr("in_trash") %}
+    {{ row(chat) }}
+    {% endfor %}
+  </ul>
+  {% elif not trash %}
+  <p class="muted">No chats yet.</p>
+  {% endif %}
+  {% if trash %}
+  <details class="trash"{% if trash | selectattr("id", "equalto", current_chat_id) | list %} open{% endif %}>
+    <summary class="muted">Trash {{ trash | length }}</summary>
+    <ul class="chats">
+      {% for chat in trash %}
+      {{ row(chat) }}
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>

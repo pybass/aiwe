@@ -1,0 +1,1361 @@
+/* Variables */
+
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f3f6f4, #131816);
+  --surface: light-dark(#ffffff, #1b211e);
+  --ink: light-dark(#18211d, #e3e9e5);
+  --muted: light-dark(#5b6962, #94a29b);
+  --line: light-dark(#d3dcd7, #2c3530);
+  --accent: light-dark(#1d6b47, #74cf9d);
+  --on-accent: light-dark(#ffffff, #0f1512);
+  --danger: light-dark(#a8281e, #ff8f85);
+  /* Fonts the devices already have: the app loads nothing from other sites. */
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  /* The most a page takes of a wide window: two panes, the form of a chat between them, and a little room. A wider
+     page would only move the panes away from the text. */
+  --wide: 96rem;
+}
+
+/* Base tags */
+
+* {
+  box-sizing: border-box;
+}
+
+/* A column as tall as the window: main takes the spare height, so the footer stands at the bottom of a short page. */
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+/* A page is a column in the middle of the window, under a header as wide as the window. Its width is set: with an
+   auto margin alone it would shrink to its content. */
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1 {
+  margin: 1.75rem 0 1rem;
+  font: 600 1.75rem/1.2 var(--serif);
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  margin: 2.25rem 0 .75rem;
+  font: 600 1.2rem/1.3 var(--serif);
+}
+
+p {
+  max-width: 42rem;
+}
+
+pre {
+  margin: 0 0 .75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+/* Page frame: the header and the footer */
+
+/* Their lines run across the window. What they hold stays in line with the widest page between them. */
+.top,
+.bottom {
+  padding: .7rem calc(max(0px, (100% - var(--wide)) / 2) + 1.5rem);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: baseline;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The footer names the version of the app at the left, and links to its source at the right. A page inside a project
+   has none. */
+.bottom {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+/* The word sets the baseline, so it stays in line with the links of the header; the mark is centred beside it.
+   The margin sets the breadcrumb a little apart. */
+.brand {
+  display: inline-flex;
+  gap: .55rem;
+  align-items: baseline;
+  margin-right: .4rem;
+  color: var(--ink);
+  font: 700 1.375rem/1 var(--serif);
+}
+
+.brand svg {
+  align-self: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  fill: var(--on-accent);
+}
+
+.brand rect {
+  fill: var(--accent);
+}
+
+/* The slashes of the breadcrumb. */
+.top > .muted {
+  font-size: 1.125rem;
+}
+
+/* The first name of the breadcrumb says where the page is, a project or the admin area. It is set as a heading,
+   in the colour of the text even where it is a link. */
+.place {
+  color: var(--ink);
+  font: 600 1.2rem/1 var(--serif);
+}
+
+/* The page the breadcrumb ends with. It takes the room the header has left, and a longer name is cut short. */
+.top > [aria-current] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1.1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The auto margin keeps the button at the right end, after the breadcrumb. */
+.account {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  anchor-name: --account;
+}
+
+/* A person before the name: a head and shoulders, in the colour of the name. It sits a little below the baseline,
+   so it is centred on the letters. */
+.account svg {
+  width: .95rem;
+  height: .95rem;
+  margin-right: .4rem;
+  fill: currentColor;
+  vertical-align: -.12rem;
+}
+
+/* Never set `display` on the menu itself: that would show it while it is closed. */
+.menu {
+  min-width: 11rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+}
+
+/* Under the button, right edges in line. A browser that cannot do this keeps the menu in the middle of the window. */
+@supports (position-area: block-end) {
+  .menu {
+    inset: auto;
+    margin: .4rem 0 0;
+    position-anchor: --account;
+    position-area: block-end span-inline-start;
+  }
+}
+
+.menu div {
+  display: grid;
+  gap: .5rem;
+  justify-items: start;
+  padding: .7rem 1rem;
+}
+
+.menu div + div {
+  border-top: 1px solid var(--line);
+}
+
+.menu [aria-current],
+.pane [aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Menu frame, of the admin area and of the settings of a project: the sections stand at the left edge, where a
+   project keeps its files, and the page beside them. */
+
+main:has(> .frame) {
+  max-width: var(--wide);
+}
+
+.frame {
+  display: flex;
+  gap: 2.5rem;
+  padding-top: 1.5rem;
+}
+
+/* A link reaches past its text into the margin, so the marks stand in line with the mark of the app. */
+.side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 12.5rem;
+  margin-left: -.6rem;
+}
+
+.side a {
+  display: flex;
+  gap: .7rem;
+  align-items: center;
+  padding: .45rem .6rem;
+  border-radius: .4rem;
+  color: var(--ink);
+}
+
+.side a:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  text-decoration: none;
+}
+
+.side a[aria-current] {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  font-weight: 600;
+}
+
+/* The mark before a section, in a shape of the mark of the app: a dot for people, a diamond for agents, a tile for
+   the programs of the server. */
+.side a::before {
+  flex: none;
+  width: .55rem;
+  height: .55rem;
+  background: var(--muted);
+  content: "";
+}
+
+.side a[aria-current]::before {
+  background: var(--accent);
+}
+
+.side .users::before,
+.side .access::before {
+  border-radius: 50%;
+}
+
+.side .agents::before {
+  border-radius: 1px;
+  rotate: 45deg;
+  scale: .9;
+}
+
+.side .software::before {
+  border-radius: .15rem;
+}
+
+/* The page is as wide as its widest part needs: a table with long lines takes the whole frame, a short list does
+   not. It is never under 42rem, the width of a paragraph, unless the window has less: 15rem is the menu and the gap
+   beside it. */
+.content {
+  flex: 0 1 auto;
+  min-width: min(42rem, 100% - 15rem);
+}
+
+/* The head of a page: its title, and at the right its main action or a note. It is as tall as a primary button, so
+   a title stands at one height with a button beside it or without. */
+.head {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.6rem;
+  margin-bottom: 1rem;
+}
+
+.head h1 {
+  margin: 0;
+}
+
+/* The slash in a title that starts with a link to the list the page belongs to. */
+.head h1 .muted {
+  font: 400 1.3rem/1 system-ui, sans-serif;
+}
+
+/* The line under the head says what the page lists. */
+.head + p {
+  margin: -.5rem 0 1rem;
+}
+
+/* A sheet: a white box that holds a list or a table of a page. */
+.sheet {
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--surface);
+}
+
+/* A long line in a sheet never makes the page wider: it is broken at the width the rest of the page needs. */
+pre.sheet {
+  padding: .7rem 1rem;
+  font-size: .85rem;
+  contain: inline-size;
+}
+
+/* Lists and tables */
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  border-bottom: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: .55rem 0;
+}
+
+summary.row {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.row::-webkit-details-marker {
+  display: none;
+}
+
+/* In a sheet a row keeps room at both sides, and the last one has no line under it. */
+.sheet .rows > li:last-child {
+  border-bottom: 0;
+}
+
+.sheet .row {
+  align-items: center;
+  min-height: 3.1rem;
+  padding: .45rem 1rem;
+}
+
+.row b,
+.projects b {
+  font-weight: 600;
+}
+
+/* In a list of agents the two lists of a model setting keep one width each, so they stand in columns. */
+.sheet .model {
+  width: 15rem;
+}
+
+.sheet .effort {
+  width: 6.5rem;
+}
+
+/* What unfolds the panel of a row looks like a small button. Its arrow turns while the panel is open. */
+summary.row .manage {
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+}
+
+summary.row:hover .manage {
+  border-color: var(--muted);
+}
+
+summary.row .manage::after {
+  color: var(--muted);
+  content: " ▾";
+}
+
+details[open] > summary .manage::after {
+  content: " ▴";
+}
+
+/* The panel a row unfolds: two columns, what a line is about and its form. */
+.panel {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: .6rem 1rem;
+  align-items: baseline;
+  padding: .9rem 1rem 1.1rem;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 50%, var(--surface));
+}
+
+.sheet li:last-child .panel {
+  border-radius: 0 0 .5rem .5rem;
+}
+
+.panel > .muted {
+  font-size: .9rem;
+}
+
+.panel .line {
+  align-items: center;
+}
+
+/* A table stands in a sheet: its cells keep room at both sides, and its last row has no line under it. */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: .7rem 1rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* A heading is never broken: its column is at least as wide as its word. */
+th {
+  padding-block: .5rem;
+  color: var(--muted);
+  font-size: .9rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* The cell that holds the action of a row, at the right end. */
+td.end {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The page of the projects is a narrow column in the middle of the window: its title, and the list in a sheet. */
+.projects {
+  max-width: 46rem;
+  margin: 1.5rem auto 0;
+}
+
+/* A project, its last chat, and when something last happened there. The chats start in one column. */
+.projects li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14rem 2.5rem;
+  gap: 1rem;
+  align-items: baseline;
+  padding: .75rem 1rem;
+}
+
+/* What a project is, under its name. */
+.projects .about {
+  font-size: .9rem;
+}
+
+/* The title of the last chat. A long one is cut short. */
+.projects li > a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projects time {
+  font-size: .8rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A path or a setting in a table. Its column is as wide as it needs: the text beside it is broken first. */
+td code {
+  font-size: .85rem;
+  overflow-wrap: break-word;
+}
+
+/* Forms */
+
+form {
+  margin: 0;
+}
+
+label {
+  display: grid;
+  gap: .25rem;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+/* A field under its label keeps the size of the text of the page, so it is as tall as a button beside it. */
+label input,
+label select,
+label textarea {
+  font-size: 1rem;
+}
+
+/* A line under a form or a button that explains it. */
+.hint {
+  margin: .4rem 0 0;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+/* The two lists of a model setting stand in the line of the form around them, as if it held them itself. */
+.model-setting {
+  display: contents;
+}
+
+/* A list is as tall as a field or a button beside it: a browser sets the height of its line by itself. */
+select {
+  min-height: calc(2.4rem + 2px);
+}
+
+/* A list that only shows what holds, such as the effort of a default model. */
+select:disabled {
+  background: var(--paper);
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* The label of a checkbox is one line, as tall as a field beside it. */
+label:has([type="checkbox"]) {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  min-height: 2.4rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+input,
+select,
+textarea {
+  min-width: 0;
+  padding: .45rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+button {
+  padding: .45rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+button.primary,
+a.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* A link to the page of an action, set as a primary button. */
+a.primary {
+  padding: .45rem .85rem;
+  border: 1px solid var(--accent);
+  border-radius: .4rem;
+}
+
+a.primary:hover {
+  text-decoration: none;
+}
+
+button.small,
+summary.row .manage {
+  padding: .15rem .6rem;
+  font-size: .9rem;
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+button.link:enabled:hover {
+  text-decoration: underline;
+}
+
+.stack {
+  display: grid;
+  gap: .9rem;
+  max-width: 22rem;
+}
+
+.stack button {
+  justify-self: start;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: end;
+}
+
+/* Project frame: a page inside a project fills the height of the window, and its width up to `--wide`. The page and
+   the two panes scroll, each by itself. */
+
+body:has(.shell) {
+  height: 100dvh;
+}
+
+/* A flex item is never shorter than its content unless told so: a long chat would push the window taller. */
+body:has(.shell) main {
+  max-width: var(--wide);
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.shell {
+  display: grid;
+  /* A pane, a handle, the page, a handle, a pane. A pane is as wide as the user dragged it, 16 and 18rem before any
+     drag. It is never under 10rem. It is no wider than half of what the frame has beyond the 42rem of the text and
+     the room around it, so two panes at that width leave the text whole; a narrow window still lets it be as wide as
+     before any drag. The frame is as wide as the window, up to `--wide`. */
+  grid-template-columns:
+    clamp(10rem, var(--files-width, 16rem), max(16rem, min(50vw, var(--wide) / 2) - 24rem))
+    1.5rem
+    minmax(0, 1fr)
+    1.5rem
+    clamp(10rem, var(--chats-width, 18rem), max(18rem, min(50vw, var(--wide) / 2) - 24rem));
+  /* Without the zero minimum a long chat makes the row taller than the window. */
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  /* Takes back the room the outer panes keep at their sides: their text stays in line with the header. */
+  margin-inline: -.6rem;
+}
+
+.page,
+.pane {
+  /* Room for the focus ring of a field at the edge: a scrolling box cuts off what sticks out of it. */
+  padding: 0 .25rem;
+  overflow-y: auto;
+}
+
+/* A pane keeps more room: the fill of a row of the chats reaches past its text into it. */
+.pane {
+  padding-inline: .6rem;
+}
+
+/* The strip between a pane and the page: a drag on it changes the width of the pane. No selection starts on it, so
+   the drag marks no text. */
+.handle {
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+/* A line down its middle, while the pointer is on it or drags it. */
+.handle:hover,
+.handle:active {
+  background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat;
+}
+
+/* The page and the panes start at one height, a little below the header, whatever they begin with. A chat keeps
+   the same room inside its scrolling box. */
+.pane > h2,
+.page > :first-child:not(.messages),
+.page > .markdown > :first-child {
+  margin-top: 1rem;
+}
+
+/* The heading of a pane and its button share a line. The button stands at the right end, but for the one of the
+   files. */
+.pane h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* The button that refreshes the files stays quiet, right after the heading: the files refresh by themselves after
+   an answer, so it is seldom needed. The auto margin keeps it from the right end. */
+.pane h2 .refresh {
+  margin: 0 auto 0 .5rem;
+  color: var(--muted);
+  font: 1.1rem/1 system-ui, sans-serif;
+}
+
+.pane h2 .refresh:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* The button that adds a chat is plain text beside the heading, not set as a heading. */
+.pane h2 .add {
+  font: .95rem/1.5 system-ui, sans-serif;
+}
+
+/* A zero basis: the field shrinks to leave the button on its line. */
+.pane input {
+  flex: 1;
+}
+
+/* The chats of the pane, one line each. A row reaches past its text into the room the pane keeps at its sides: the
+   titles stay in line with the heading, and the fill of a row has room around its text. */
+.chats {
+  display: grid;
+  /* Without the zero minimum a long title makes the list wider than the pane. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0 -.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.chats li {
+  display: flex;
+  align-items: center;
+  padding-right: .6rem;
+  border-radius: .4rem;
+}
+
+.chats li:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+/* The chat the page shows. */
+.chats li:has([aria-current]) {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+/* A long title is cut short. */
+.chats a {
+  flex: 1;
+  min-width: 0;
+  padding: .4rem .6rem;
+  overflow: hidden;
+  border-radius: .4rem;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chats a:hover {
+  text-decoration: none;
+}
+
+.chats a.muted {
+  color: var(--muted);
+}
+
+/* The ring is drawn inside the row: the pane cuts off what sticks out of it. */
+.chats a:focus-visible {
+  outline-offset: -2px;
+}
+
+.chats time {
+  font-size: .8rem;
+  white-space: nowrap;
+}
+
+/* With a pointer the button that opens the menu of a chat shows only on the row in use, in place of the time. A
+   touch screen has no hover: there the button always shows. */
+@media (hover: hover) {
+  .chats li:not(:hover, :focus-within, :has(:popover-open)) .more {
+    display: none;
+  }
+
+  .chats li:is(:hover, :focus-within, :has(:popover-open)) time:has(+ .more) {
+    display: none;
+  }
+}
+
+/* The mark before the title of a chat. A ring that pulses: an agent works there. A dot: an answer nobody has opened
+   yet, red when it failed or was stopped. */
+.mark {
+  display: inline-block;
+  width: .55rem;
+  height: .55rem;
+  margin-right: .4rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+
+.mark.working {
+  animation: working 1.4s ease-in-out infinite;
+}
+
+.mark.new {
+  background: var(--accent);
+}
+
+.mark.failed {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+@keyframes working {
+  50% {
+    opacity: .25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark.working {
+    animation: none;
+  }
+}
+
+/* The button that opens the menu of a chat stays quiet beside the title. */
+.more {
+  padding: 0 .25rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.more:hover {
+  color: var(--ink);
+}
+
+/* The field that renames a chat. A browser that cannot place it shows it in the middle of the window. */
+.rename {
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+}
+
+.rename::backdrop {
+  background: none;
+}
+
+/* The field lies over the row of its chat, as wide as the row: the title is changed where it stands. */
+@supports (position-area: block-end) {
+  .rename {
+    inset: anchor(top) auto auto anchor(left);
+    width: anchor-size(width);
+    margin: 0;
+    padding: .15rem 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--paper);
+  }
+}
+
+/* The chats in the trash, folded away under the list. */
+.trash {
+  margin-top: 1rem;
+}
+
+.trash summary {
+  margin-bottom: .25rem;
+  cursor: pointer;
+  font-size: .9rem;
+}
+
+/* Files */
+
+.tree,
+.tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree ul {
+  padding-left: 1rem;
+}
+
+.tree li {
+  padding: .15rem 0;
+  overflow-wrap: anywhere;
+}
+
+.tree summary {
+  cursor: pointer;
+}
+
+/* The text of a file sits in the middle of the page, in line with a chat, and so does the last line under it. */
+.markdown,
+.page > pre,
+.markdown ~ .file-end,
+.page > pre ~ .file-end {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+/* The last line of a file page, under a rule: the link that downloads the file, and its size. */
+.file-end {
+  display: flex;
+  gap: .75rem;
+  margin-block: 1.5rem 1rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
+}
+
+.page img {
+  max-width: 100%;
+}
+
+/* A PDF takes the height of the page. */
+.page:has(> iframe) {
+  display: flex;
+  flex-direction: column;
+}
+
+.page > iframe {
+  flex: 1;
+  border: 1px solid var(--line);
+}
+
+/* Chat */
+
+/* A chat page is a column: the messages take the height the form leaves, so the form stays at the bottom of the
+   window. */
+.page:has(> .messages) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Reversed, so the box opens at its last message and stays there while an agent writes. The gutter on both sides
+   keeps the messages in line with the form when the scrollbar takes room. */
+.messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+}
+
+/* The auto margin below keeps a short chat at the top of the reversed box. */
+.messages > * {
+  width: 100%;
+  max-width: 42rem;
+  margin: 1rem auto auto;
+}
+
+.messages ul {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.message {
+  overflow-wrap: anywhere;
+}
+
+/* A message of the user is a box at the right; the text of an agent has none. */
+.message.mine {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: .55rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+}
+
+.message > * + * {
+  margin-top: .25rem;
+}
+
+.message .meta {
+  font-size: .9rem;
+}
+
+.message .text {
+  white-space: pre-wrap;
+}
+
+.message .markdown > :first-child {
+  margin-top: 0;
+}
+
+.message .markdown > :last-child {
+  margin-bottom: 0;
+}
+
+/* A tool call takes one line, however long its argument is. */
+.message .step {
+  overflow: hidden;
+  font-size: .9rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* What the agent of an answer asked other agents, under the answer: a line at the left sets it off. */
+.talk {
+  padding-left: .85rem;
+  border-left: 2px solid var(--line);
+}
+
+.talk > * + * {
+  margin-top: .25rem;
+}
+
+/* The files that changed while an agent wrote, under its answer: a line above sets them off from the answer. */
+.message > .changes {
+  margin-top: .75rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--line);
+  font-size: .9rem;
+}
+
+.changes summary {
+  cursor: pointer;
+}
+
+/* A plain block: the rule for the list of messages reaches every list inside it, and would space the files wide. */
+.changes ul {
+  display: block;
+  margin: .25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The mark of a new file is not a link: smaller, and bold to stand apart from the name beside it. */
+.changes .new {
+  color: var(--accent);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+/* A line over the form: the page cannot reach the server, the sign-in is gone, or a message was refused. */
+.notice {
+  width: 100%;
+  margin: .75rem auto 0;
+  padding: .45rem .75rem;
+  border: 1px solid var(--danger);
+  border-radius: .4rem;
+  color: var(--danger);
+  font-size: .9rem;
+}
+
+/* The line that stands in place of the form in a chat of the trash, as wide as the messages. */
+.in-trash {
+  align-items: center;
+  width: 100%;
+  max-width: 42rem;
+  margin: .75rem auto 1rem;
+}
+
+/* The form is one box: the message, the files to send with it, and the line that picks who answers. It is wider
+   than the messages over it, on purpose. */
+.compose {
+  display: grid;
+  gap: .6rem;
+  width: 100%;
+  max-width: 52rem;
+  margin: .75rem auto;
+  padding: .7rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--surface);
+}
+
+/* The box shows the focus of the message in its border: the message has no border of its own. A dictation writes
+   the message too. */
+.compose:has(textarea:focus),
+.compose.listening {
+  border-color: var(--accent);
+}
+
+/* The form is one line while it is out of focus and holds nothing to send, so the messages get its height: only the
+   message and the picked agent show. A box open over the form keeps it unfolded: the box stands after the form, and
+   the focus is in it. So does a dictation: the microphone that stops it is in the form. */
+.compose:not(:focus-within, .listening, :has(~ :popover-open)):has(textarea:placeholder-shown):has(.files:empty) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+
+  /* important: a height the user dragged is set on the tag itself. */
+  textarea {
+    height: 1.5rem !important;
+    overflow: hidden;
+    white-space: nowrap;
+    resize: none;
+  }
+
+  .line > :not(.pick),
+  .pick label:not(:has(:checked)) {
+    display: none;
+  }
+}
+
+/* While files are dragged over the page. */
+.compose.drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+.compose textarea {
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  resize: vertical;
+}
+
+/* While the message is on its way. A dictation locks the message too, and keeps its colour: its text is being written. */
+.compose:not(.listening) textarea:read-only {
+  color: var(--muted);
+}
+
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: .9rem;
+}
+
+.files:empty {
+  display: none;
+}
+
+.files li {
+  display: flex;
+  align-items: center;
+  padding-left: .55rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  overflow-wrap: anywhere;
+}
+
+.files button {
+  padding: 0 .5rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.files button:hover {
+  color: var(--danger);
+}
+
+.compose .line {
+  align-items: center;
+}
+
+.pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.pick label {
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.pick label:has(:checked) {
+  color: var(--ink);
+}
+
+/* The radio of an agent is the diamond that stands for an agent in the mark of the app: filled for the picked one. */
+.pick input {
+  appearance: none;
+  width: .6rem;
+  height: .6rem;
+  margin: 0 .1rem;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 1px;
+  background: none;
+  rotate: 45deg;
+}
+
+.pick input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* The two buttons sit at the right end of the line, after the microphone when the form has one. */
+.compose .speech,
+.compose :not(.speech) + .attach {
+  margin-left: auto;
+}
+
+/* The microphone and the arrow that opens the speech models are one control, as tall as the buttons beside it. */
+.speech {
+  display: flex;
+  anchor-name: --speech;
+}
+
+.speech button {
+  min-height: calc(2.4rem + 2px);
+  padding: 0 .6rem;
+  color: var(--muted);
+}
+
+.speech button:enabled:not(.on):hover {
+  color: var(--ink);
+}
+
+.speech svg {
+  display: block;
+}
+
+.speech .mic:not(:last-child) {
+  border-radius: .4rem 0 0 .4rem;
+}
+
+.speech .which {
+  margin-left: -1px;
+  padding: 0 .3rem;
+  border-radius: 0 .4rem .4rem 0;
+  font-size: .8rem;
+}
+
+/* While the microphone is on, it is red and filled, and a ring beats around it. It stands over the arrow, so its
+   border shows whole. */
+.speech .mic.on {
+  z-index: 1;
+  border-color: var(--danger);
+  color: var(--danger);
+  animation: listening 1.4s ease-in-out infinite;
+}
+
+.mic.on rect {
+  fill: currentColor;
+}
+
+@keyframes listening {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speech .mic.on {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+    animation: none;
+  }
+}
+
+/* The button of the form that names what the picked agent writes with, and opens the lists of every agent. */
+.compose .held {
+  color: var(--muted);
+  anchor-name: --models;
+}
+
+.compose .held::after {
+  content: " ▾";
+}
+
+/* What the agents write with in the chat: a box of lists that opens over the form. Never set `display` on it: that
+   would show it while it is closed. A browser gives such a box a colour of its own, not that of the page. The
+   shadow sets it off from a message it covers. */
+.models {
+  padding: 0;
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .14);
+}
+
+/* Over the button, left edges in line. A browser that cannot do this keeps the box in the middle of the window. */
+@supports (position-area: block-start) {
+  .models {
+    inset: auto;
+    margin: 0 0 .6rem;
+    position-anchor: --models;
+    position-area: block-start span-inline-end;
+  }
+}
+
+/* The speech models of a dictation: a small box that opens over the microphone, right edges in line. Never set
+   `display` on it: that would show it while it is closed. */
+.speech-models {
+  padding: .55rem .85rem .65rem;
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .14);
+}
+
+@supports (position-area: block-start) {
+  .speech-models {
+    inset: auto;
+    margin: 0 0 .6rem;
+    position-anchor: --speech;
+    position-area: block-start span-inline-start;
+  }
+}
+
+.speech-models p {
+  margin: 0 0 .3rem;
+  font-size: .8rem;
+}
+
+.speech-models label {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  color: var(--ink);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.speech-models input {
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+/* The line under the lists is broken at the width the lists need: it never makes the box wider. */
+.models .hint {
+  margin: 0;
+  padding: .6rem 1rem .7rem;
+  border-top: 1px solid var(--line);
+  contain: inline-size;
+}

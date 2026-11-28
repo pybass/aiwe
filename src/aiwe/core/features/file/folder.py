@@ -1,0 +1,170 @@
+"""A project folder as the app shows it: its files as a tree, and one file with its text. Also the files a user uploads there.
+
+`.aiwe` in a project folder is the app's own place, outside the history. The app shows it like any other folder.
+"""
+
+import shutil
+from collections.abc import Collection
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import BinaryIO
+
+from aiwe.core.errors import InvalidOperationError, NotFoundError
+
+UPLOADS_DIR = ".aiwe/uploads"  # from the project folder: the files users sent with their messages
+
+
+@dataclass(frozen=True)
+class FileEntry:
+    """One file or folder of a project, as a tree of the folder lists it."""
+
+    name: str
+    path: str  # from the project folder, with `/` between the parts: `recipes/menu.md`
+    is_dir: bool
+    children: list[FileEntry]  # the entries of an open folder; empty for a file, a closed folder, and a symlinked one
+
+    @staticmethod
+    def tree(root: Path, open_paths: Collection[str]) -> list[FileEntry]:
+        """The project folder *root* as a tree; empty when *root* is gone.
+
+        A folder comes with its entries only when *open_paths* names it and every folder above it, each by its path
+        from *root*: a folder may hold thousands of files, and only what the user opened is read. No `.git` folder is
+        in the tree.
+        """
+        if not root.is_dir():
+            return []
+        return FileEntry._entries(root, root, open_paths)
+
+    @staticmethod
+    def _entries(root: Path, folder: Path, open_paths: Collection[str]) -> list[FileEntry]:
+        """The entries of *folder*: folders first, then files, both by name. `.aiwe` of *root* comes last."""
+        entries = []
+        for path in sorted(folder.iterdir(), key=lambda p: (p == root / ".aiwe", not p.is_dir(), p.name.casefold())):
+            # A symlink that leads nowhere does not exist.
+            if path.name == ".git" or not path.exists():
+                continue
+            is_dir = path.is_dir()
+            rel = path.relative_to(root).as_posix()
+            # A symlinked folder is not entered: it may lead out of the project, or back to a parent and never end.
+            entered = is_dir and not path.is_symlink() and rel in open_paths
+            children = FileEntry._entries(root, path, open_paths) if entered else []
+            entries.append(FileEntry(name=path.name, path=rel, is_dir=is_dir, children=children))
+        return entries
+
+
+class FileKind(StrEnum):
+    """How a file is shown to the user."""
+
+    MARKDOWN = "markdown"
+    IMAGE = "image"
+    PDF = "pdf"
+    TEXT = "text"
+    BINARY = "binary"  # no way to show it: the user may only download it
+
+
+@dataclass(frozen=True)
+class File:
+    """One file of a project, with its text when it is shown as text."""
+
+    path: str  # from the project folder, with `/` between the parts, every `..` and symlink resolved
+    kind: FileKind
+    size: int  # in bytes
+    text: str | None  # the content of a MARKDOWN or TEXT file; None for any other kind
+
+    @staticmethod
+    def read(root: Path, path: str) -> File:
+        """The file *path* of the project folder *root*; a Markdown or text file that cannot be shown as text is BINARY.
+
+        NotFoundError for a path that names no file the app shows, such as a folder or a path that leads out of *root*.
+        """
+        full = resolve_inside(root, path)
+        kind = _KIND_BY_SUFFIX.get(full.suffix.lower(), FileKind.TEXT)
+        size = full.stat().st_size
+        text = None
+        if kind in (FileKind.MARKDOWN, FileKind.TEXT):
+            try:
+                # A file over 2 MB is never put into a page.
+                text = full.read_bytes().decode() if size <= 2 * 1024 * 1024 else None
+            except UnicodeDecodeError:
+                text = None
+            if text is None:
+                kind = FileKind.BINARY
+        return File(path=full.relative_to(root.resolve()).as_posix(), kind=kind, size=size, text=text)
+
+
+def resolve_inside(root: Path, path: str) -> Path:
+    """Where the file *path* of the project folder *root* is on the disk, with every `..` and symlink resolved.
+
+    NotFoundError when nothing is there, it is a folder, it is in a `.git` folder, or it is outside *root*.
+    """
+    if "\0" in path:  # no file has such a name, and `resolve` raises on it
+        raise NotFoundError(f"file {path!r} not found")
+    root = root.resolve()
+    full = (root / path).resolve()
+    # In lowercase: macOS finds `.git` under the name `.GIT` too.
+    parts = [part.lower() for part in full.relative_to(root).parts] if full.is_relative_to(root) else None
+    if parts is None or ".git" in parts or not full.is_file():
+        raise NotFoundError(f"file {path} not found")
+    return full
+
+
+def make_aiwe_dir(root: Path) -> Path:
+    """`.aiwe` of the project folder *root*, made when missing, with the two files that say who looks into it.
+
+    FileNotFoundError when *root* is gone: a project whose folder is gone must not come back as a new folder.
+    """
+    folder = root / ".aiwe"
+    folder.mkdir(exist_ok=True)
+    # git ignores all of it. Inside `.aiwe`, not a line in the `.gitignore` of the project: that file is the project's,
+    # and may lose the line. Written only when missing: a file that is written again is empty for a moment, and a
+    # commit at that moment would take all of `.aiwe` into the history.
+    git_ignore = folder / ".gitignore"
+    if not git_ignore.exists():
+        git_ignore.write_text("*\n")
+    # ripgrep, and the search tool of the Claude CLI built on it, skip what git ignores, even in a folder they are
+    # given by name. `.ignore` is read by them and not by git: it lets them search the chats.
+    search_ignore = folder / ".ignore"
+    if not search_ignore.exists():
+        search_ignore.write_text("!/chats/\n!/chats/**\n")
+    return folder
+
+
+def save_upload(root: Path, name: str, file: BinaryIO) -> str:
+    """Save the rest of *file* as a new file in the uploads of the project folder *root*, and return its path from that folder.
+
+    The file keeps the last part of *name*. When that name is taken, `-2`, `-3` and so on come before its suffix: a
+    file there is never overwritten, since it may be the user's only copy. InvalidOperationError for a *name* with no
+    file name in it, or with a control character.
+    """
+    base = name.replace("\\", "/").rsplit("/", 1)[-1]  # a browser may send a whole Windows path
+    # An agent gets the path as one line of text, so a line break in it could pass for the next line.
+    if base in ("", ".", "..") or any(char < " " for char in base):
+        raise InvalidOperationError(f"{name!r} is not a file name")
+    make_aiwe_dir(root)
+    folder = root / UPLOADS_DIR
+    folder.mkdir(exist_ok=True)
+    stem, suffix = Path(base).stem, Path(base).suffix
+    n = 1
+    while True:
+        target = folder / (base if n == 1 else f"{stem}-{n}{suffix}")
+        try:
+            with target.open("xb") as saved:  # exclusive: two uploads of one name at once never share a file
+                shutil.copyfileobj(file, saved)
+        except FileExistsError:
+            n += 1
+            continue
+        return target.relative_to(root).as_posix()
+
+
+# A file with any other suffix is TEXT.
+_KIND_BY_SUFFIX = {
+    ".md": FileKind.MARKDOWN,
+    ".png": FileKind.IMAGE,
+    ".jpg": FileKind.IMAGE,
+    ".jpeg": FileKind.IMAGE,
+    ".gif": FileKind.IMAGE,
+    ".webp": FileKind.IMAGE,
+    ".svg": FileKind.IMAGE,
+    ".pdf": FileKind.PDF,
+}

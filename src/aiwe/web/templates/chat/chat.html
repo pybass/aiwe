@@ -1,0 +1,70 @@
+{% extends "project/base.html" %}
+{% block title %}{{ chat.shown_title }} — aiwe{% endblock %}
+{% from "model_setting.html" import used_name %}
+{% block project %}
+<div class="messages">
+  {% include "chat/messages.html" %}
+</div>
+{% if access != "full" %}
+<p class="muted">You may only read this project.</p>
+{% elif chat.in_trash %}
+{# A plain form: the page comes anew, with the form that sends a message. #}
+<form class="line in-trash" method="post" action="/chats/{{ chat.id }}/restore">
+  <span class="muted">This chat is in the trash: nobody writes here, and agents do not search it.</span>
+  <button>Restore</button>
+</form>
+{% elif agents %}
+{# The script shows one of these while the page cannot reach the server or the sign-in is gone. The link opens a new
+   tab, so the files picked here stay. #}
+<p class="notice" data-lost="offline" role="alert" hidden>No connection to the server. This page may be out of date.</p>
+<p class="notice" data-lost="login" role="alert" hidden>You are signed out. <a href="/login" target="_blank">Sign in</a> in a new tab, then go on here.</p>
+{# Why the server refused the last message or the last pick of a model, in its own words. #}
+<p class="notice refused" role="alert" hidden></p>
+{# htmx posts the form and puts the messages it gets back in place of the list. drop: a second Send while one is on
+   its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
+   on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
+   to write. #}
+<form class="compose" tabindex="-1" hx-post="/chats/{{ chat.id }}/messages" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
+  <textarea name="text" rows="3" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a message. Paste or drop files to send them with it." aria-label="Message"></textarea>
+  {# Hidden: the script lists its files below, each with a button that takes it back. #}
+  <input type="file" name="files" multiple hidden>
+  <ul class="files" aria-label="Files to send with the message"></ul>
+  <div class="line">
+    <div class="pick" role="radiogroup" aria-label="Agent">
+      {% for agent in agents %}
+      <label><input type="radio" name="agent_id" value="{{ agent.id }}" required{% if agent.id == picked_id %} checked{% endif %}> {{ agent.name }}</label>
+      {% endfor %}
+    </div>
+    {# Names what the picked agent writes with, and opens the lists of every agent, which stand after the form. #}
+    <button type="button" class="small held" popovertarget="chat-models" title="Models of this chat">{% for agent in agents if agent.id == picked_id %}{{ used_name(model_settings[agent.id]) }}{% endfor %}</button>
+    {% if speech_models %}
+    {# The microphone starts a dictation and stops it. The arrow opens the speech models, which stand after the form;
+       with one model there is nothing to pick. #}
+    <div class="speech">
+      <button type="button" class="mic" aria-label="Dictate" title="Dictate"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+      {% if speech_models|length > 1 %}
+      <button type="button" class="which" popovertarget="speech-models" aria-label="Speech model" title="Speech model">▾</button>
+      {% endif %}
+    </div>
+    {% endif %}
+    <button type="button" class="attach">Add files</button>
+    <button class="primary">Send</button>
+  </div>
+</form>
+{% include "chat/models.html" %}
+{% if speech_models %}
+{# The speech models of voxo, in a box over the microphone. The script marks the one the browser keeps as picked. No
+   part of the form: a pick is not sent with a message. #}
+<div class="sheet speech-models" id="speech-models" popover>
+  <p class="muted">Speech model</p>
+  {% for model in speech_models %}
+  <label><input type="radio" name="speech_model" value="{{ model }}"> {{ model }}</label>
+  {% endfor %}
+</div>
+{% endif %}
+<script src="/static/model_setting.js"></script>
+<script src="/static/chat.js"></script>
+{% else %}
+<p class="muted">No agent to write to yet: the admin adds a Claude or Codex CLI on the Admin page.</p>
+{% endif %}
+{% endblock %}

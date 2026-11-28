@@ -1,0 +1,48 @@
+{#- What the chats of the project start with: the agent the form of a new chat starts on, and, from `model_settings`
+    by agent id, the model and the effort each of `agents` writes with. Each row is a form that sets one. -#}
+{% extends "project/settings.html" %}
+{% from "model_setting.html" import model_setting_lists %}
+{% block title %}Agents — {{ project.name }} — aiwe{% endblock %}
+{% block settings %}
+<div class="head">
+  <h1>Agents</h1>
+</div>
+{% if agents %}
+<div class="sheet">
+  <form class="row" method="post" action="/projects/{{ project.slug }}/settings/agents">
+    <span>A new chat starts on</span>
+    <span class="line">
+      <select name="agent_id" aria-label="The agent a new chat starts on">
+        <option value="">Default ({{ agents | selectattr("is_default") | map(attribute="name") | first }})</option>
+        {% for agent in agents %}
+        <option value="{{ agent.id }}"{% if agent.id == project.default_agent_id %} selected{% endif %}>{{ agent.name }}</option>
+        {% endfor %}
+      </select>
+      <button>Save</button>
+    </span>
+  </form>
+</div>
+<h2>Models</h2>
+<p class="muted">What an agent writes with in a chat of this project. A chat may set its own, in the form that sends a message.</p>
+<div class="sheet">
+  <ul class="rows">
+    {% for agent in agents %}
+    <li class="row">
+      <b>{{ agent.name }}</b>
+      {% if model_settings[agent.id].models %}
+      <form class="line" method="post" action="/projects/{{ project.slug }}/settings/agents/{{ agent.id }}/model">
+        {{ model_setting_lists(model_settings[agent.id], agent.name, labels=false) }}
+        <button>Save</button>
+      </form>
+      {% else %}
+      <span class="muted">its CLI gave no models: the CLI chooses</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+<script src="/static/model_setting.js"></script>
+{% else %}
+<p class="muted">No agent yet: the admin adds a Claude or Codex CLI on the Admin page.</p>
+{% endif %}
+{% endblock %}

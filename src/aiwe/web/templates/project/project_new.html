@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}new project — aiwe{% endblock %}
+{% block content %}
+<h1>New project</h1>
+<form class="stack" method="post" action="/projects">
+  <label>Name <input name="name" required autofocus autocomplete="off"></label>
+  <label>Slug <input name="slug" required maxlength="64" autocapitalize="none" autocomplete="off"></label>
+  <button class="primary">Create project</button>
+</form>
+<p class="muted">The slug names the project's folder and its address: lowercase letters, digits and dashes. It cannot be changed later.</p>
+{% endblock %}

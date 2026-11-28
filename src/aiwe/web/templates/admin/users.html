@@ -1,0 +1,56 @@
+{% extends "admin/base.html" %}
+{% block title %}users — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1>Users</h1>
+</div>
+<div class="sheet">
+  <ul class="rows">
+    {% for user in users %}
+    <li>
+      {% if user.id == request.state.user.id %}
+      <div class="row">
+        <span><b>{{ user.username }}</b> <span class="muted">admin, you</span></span>
+        <a href="/password">Change password</a>
+      </div>
+      {% else %}
+      <details>
+        <summary class="row">
+          <span><b>{{ user.username }}</b>{% if not user.can_create_projects %} <span class="muted">creates no projects</span>{% endif %}</span>
+          <span class="manage">Manage</span>
+        </summary>
+        {# Two columns: what a line is about, then its form. #}
+        <div class="panel">
+          <span class="muted">Projects</span>
+          <form class="line" method="post" action="/admin/users/{{ user.username }}/can-create-projects">
+            <label><input type="checkbox" name="value"{% if user.can_create_projects %} checked{% endif %}> May create projects</label>
+            <button class="small">Save</button>
+          </form>
+          <span class="muted">Password</span>
+          <div>
+            <form class="line" method="post" action="/admin/users/{{ user.username }}/password">
+              <input name="password" type="password" required autocomplete="new-password" placeholder="New password" aria-label="New password of {{ user.username }}">
+              <button>Set password</button>
+            </form>
+            <p class="hint">A new password signs {{ user.username }} out of every browser.</p>
+          </div>
+          <span class="muted">Account</span>
+          <form method="post" action="/admin/users/{{ user.username }}/delete" onsubmit="return confirm('Delete user {{ user.username }}?')">
+            <button class="danger">Delete user</button>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+<h2>Add a user</h2>
+<form class="line" method="post" action="/admin/users">
+  <label>Username <input name="username" required autocapitalize="none" autocomplete="off"></label>
+  <label>Password <input name="password" type="password" required autocomplete="new-password"></label>
+  <label><input type="checkbox" name="can_create_projects" checked> May create projects</label>
+  <button class="primary">Add user</button>
+</form>
+<p class="muted">A username is lowercase letters, digits and dashes. A user who may not create projects works only in the projects opened to them, such as a login for a shared tablet.</p>
+{% endblock %}

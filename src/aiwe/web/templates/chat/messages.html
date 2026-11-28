@@ -1,0 +1,11 @@
+{#- The messages of a chat, from `messages` and what `message.html` needs. The chat page includes it, and the answer
+    to a sent message is this list anew, which takes the place of the one on the page. -#}
+{% if messages %}
+<ul>
+  {% for message in messages %}
+  {% include "chat/message.html" %}
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No messages yet.</p>
+{% endif %}

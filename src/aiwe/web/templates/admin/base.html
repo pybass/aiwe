@@ -1,0 +1,20 @@
+{#- The frame of every admin page: the sections of the admin area as a menu at the left, then the page in the `admin`
+    block. A page starts with its head, a `.head` with the title: the head stands in line with the menu. -#}
+{% extends "base.html" %}
+{% block breadcrumb %}
+<span class="muted">/</span>
+<span class="place">Admin</span>
+{% endblock %}
+{% block content %}
+<div class="frame">
+  {# The class of a link is the name of its section: it picks the mark before the link. #}
+  <nav class="side" aria-label="Admin">
+    {% for href, name in admin_pages %}
+    <a class="{{ name | lower }}" href="{{ href }}"{% if request.url.path.startswith(href) %} aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+  </nav>
+  <div class="content">
+{% block admin %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

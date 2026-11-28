@@ -1,0 +1,49 @@
+{#- The frame of every page inside a project: it fills the window, up to the width the styles set, with the files
+    pane, the page, in the `project` block, and the chats pane. A route gives it `project`, `access`, `files`, `chats` and `marks`; a page that shows a
+    chat gives that chat as `chat`, and a page that shows a file gives that file as `file`: the header then names it,
+    so such a page has no title of its own. `access` is the user's level in the project: the pages offer what changes
+    the project only at `full`. -#}
+{% extends "base.html" %}
+{% block breadcrumb %}
+<span class="muted">/</span>
+<a class="place" href="/projects/{{ project.slug }}">{{ project.name }}</a>
+{% if chat is defined %}
+<span class="muted">/</span>
+{% include "chat/crumb.html" %}
+{% elif file is defined %}
+<span class="muted">/</span>
+<span aria-current="page" title="{{ file.path }}">{{ file.path }}</span>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% set current_chat_id = chat.id if chat is defined else none %}
+{% set current_path = file.path if file is defined else "" %}
+{# Before the shell: the script sets the widths of the panes before the shell is drawn. #}
+<script src="/static/panes.js"></script>
+<div class="shell">
+  <aside class="pane">
+    <h2>Files <button type="button" class="link refresh" title="Refresh the files" aria-label="Refresh the files">↻</button></h2>
+    {# The tree fetches itself again on a click of the button, and when `files` fires on it: the answer to a request
+       that may have changed the files fires it, and so does `files.js`. The morph changes only what differs, so the
+       open folders stay. Of the fetches asked for while one is on its way only the last is sent: it names every
+       folder open by then. #}
+    <div id="files" hx-get="/projects/{{ project.slug }}/tree?path={{ current_path | urlencode }}" hx-trigger="files, click from:.refresh" hx-swap="innerMorph" hx-sync="queue last">
+      {% include "project/tree.html" %}
+    </div>
+    <script src="/static/files.js"></script>
+  </aside>
+  <div class="handle" data-pane="files" title="Drag to change the width. Double-click for the default width."></div>
+  <div class="page">
+{% block project %}{% endblock %}
+  </div>
+  <div class="handle" data-pane="chats" title="Drag to change the width. Double-click for the default width."></div>
+  <aside class="pane">
+    <h2>Chats{% if access == "full" %} <button class="link add" form="chat-new">+ New chat</button>{% endif %}</h2>
+    {# The form of the button: a heading may hold no form. Without full access it has no button. #}
+    <form id="chat-new" method="post" action="/projects/{{ project.slug }}/chats"></form>
+    {% include "project/chats.html" %}
+  </aside>
+</div>
+{% endblock %}
+{# No footer: the frame fills the window, and a footer would take height from the chat. #}
+{% block footer %}{% endblock %}
