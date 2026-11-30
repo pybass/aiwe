@@ -69,7 +69,9 @@ def serve(port: int, data_dir: Path) -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     try:
         core.start()
-        uvicorn.run(create_app(Api(core), port, config), host="127.0.0.1", port=port)
+        # The timeout, in seconds: uvicorn waits for every open request before it ends, and the request of an
+        # `aiwe ask` stays open while the asked agent writes. Without it a stop would wait for that agent.
+        uvicorn.run(create_app(Api(core), port, config), host="127.0.0.1", port=port, timeout_graceful_shutdown=5)
     finally:
         core.stop()
 
