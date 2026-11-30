@@ -32,12 +32,13 @@ class UserService(Service):
         return [User.from_row(row) for row in self.core.db.conn.execute("SELECT * FROM users ORDER BY username")]
 
     def create_first_admin(self, username: str, password: str) -> None:
-        """Create the one admin, in an app with no users.
+        """Create the one admin, in an app with no users, and the system project for them.
 
         InvalidOperationError once any user exists, for a username not of lowercase letters, digits and dashes, or for
         an empty password.
         """
         self._create_user(username, password, first_admin=True, can_create_projects=True)
+        self.core.services.project.create_system_project()
 
     def create_user(self, username: str, password: str, can_create_projects: bool) -> None:
         """Add a user who is not an admin, and who may create projects only when *can_create_projects*.

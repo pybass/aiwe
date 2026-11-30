@@ -9,14 +9,34 @@ aiwe should be is in [design.md](design.md).
   Agents read it at the start of every run. Created as `# <name>`.
 - `MEMORY.md`: what agents learned from the user. Agents write it; the user may change or delete
   any line. Agents read it at the start of every run. Created with one header line.
-- `AGENTS.md`: the app's rules for agents. The app rewrites it at every start; nobody else edits
-  it. It is not in the history.
+- `AGENTS.md`: the app's rules for agents, with the rules of the server in them. The app writes it
+  again before every run of an agent, when its text is not current; nobody else edits it. It is not
+  in the history.
 - `.gitignore`: created with `/AGENTS.md` and `.DS_Store`; after that it is the project's file.
 
 The rules for agents live in the template of `AGENTS.md`,
 [AGENTS.template.md](../src/aiwe/core/features/project/AGENTS.template.md). A rule that holds only at
 times comes with the message it holds for, and is not in the template: how to name a chat, and how to
 answer another agent.
+
+## The system project
+
+- The app makes one project by itself, with the slug `system`: when the first admin is created, or
+  at a start on a server whose admin has none yet. The admin has full access to it. In all else it
+  is a project like any other: chats, files, history, access.
+- Its `RULES.md` holds the rules of the server, which the admin sets for every agent in every
+  project. An agent writes the file in a chat there, as it writes any file. It is created empty.
+- The app puts the text of `RULES.md` into `AGENTS.md` of every project, as a section of its own. An
+  empty file gives no section.
+- Where `README.md` of a project says otherwise, `README.md` holds. The rules of the server do not
+  change how the app works.
+- A change of `RULES.md` holds for every run of an agent that starts after it, in any project, a
+  change made by hand too.
+- The app does not check the size of `RULES.md`: the agent is told to keep it under 8 KB. A Codex CLI
+  reads only the first 32 KiB of `AGENTS.md`.
+- `AGENTS.md` of the system project differs in two places. It tells how to write `RULES.md`. And it
+  lets the agent read and change files outside the folder, on the whole server: such a change has no
+  history, so the agent names it in its answer.
 
 ## `.aiwe`
 

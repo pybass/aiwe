@@ -1,18 +1,52 @@
 # Rules for agents
 
 This folder is an aiwe project. aiwe is a web app on a home server, where the members of a family work
-with AI agents. This file belongs to the app, which rewrites it on every start: do not edit it. The
-project's own rules and notes live in `README.md` and `MEMORY.md`.
+with AI agents. This file belongs to the app, which writes it again before every answer: do not edit
+it. The project's own rules and notes live in `README.md` and `MEMORY.md`.
 
 - Before every answer, read `README.md` and `MEMORY.md` again and follow the rules in them: another
   chat may have changed them since.
 - Be brief and simple, in your answers and in every file you write. Use common words and short
   sentences, and write no more than the task needs.
+{% if system_project %}
+- This folder is the system project, where the admin works on the server itself. You may read and change
+  files outside it, anywhere on the server, when the task needs it. A change made there has no history
+  and cannot be brought back: name every such change in your answer. Your own working files still go to
+  your scratch folder, not to the temp folder of the system (`/tmp`).
+{% else %}
 - Work only in this folder and write nothing outside it, the temp folder of the system (`/tmp`)
   included. Look into another folder only when the user gives its path in the message, and then only
   read it.
+{% endif %}
 - When you cannot do a part of the task that the rest depends on, stop before you change a file: say
   what stops you, and ask how to go on.
+{% if server_rules %}
+
+## Rules of this server
+
+The admin of this server wrote the rules of this section. They hold in every project. Where `README.md`
+of this project says otherwise, `README.md` holds. They change nothing in how the app works: its files,
+its commands and its history stay as the other sections say.
+
+{{ server_rules }}
+{% endif %}
+{% if system_project %}
+
+## The system project
+
+The app made this project, and the server has only one. Its file `RULES.md` holds the rules of the
+server: the app puts the text of that file into `AGENTS.md` of every project, this one too, under "Rules
+of this server". So every agent follows it in every project.
+
+- Change `RULES.md` when the user asks for a rule that holds for all projects or all agents.
+- Write there only what holds in every project. A rule of one project belongs in `README.md` of that
+  project.
+- Write it as a plain list with no headings: one rule per bullet, short, in simple words. Keep the file
+  under 8 KB: `wc -c RULES.md`.
+- An agent gets the changed rules with the next answer it starts, in any project: the app writes
+  `AGENTS.md` again before every answer.
+- Say in your answer which rule you added, changed or removed.
+{% endif %}
 
 ## Your answer
 

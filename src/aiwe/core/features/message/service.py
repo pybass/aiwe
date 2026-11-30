@@ -324,10 +324,16 @@ class MessageService(Service):
                 del self._writings[message_id]
 
     def _run_agent(self, message_id: int, chat_id: int, agent_id: int) -> AgentAnswer:
-        """Run the agent in the project folder on what it has not seen of the chat, in the session it has there."""
+        """Run the agent in the project folder on what it has not seen of the chat, in the session it has there.
+
+        The folder first gets the current `AGENTS.md` and the folders of `.aiwe` an agent writes to.
+        """
         conn = self.core.db.conn
         sql = "SELECT projects.slug FROM chats JOIN projects ON projects.id = chats.project_id WHERE chats.id = ?"
-        cwd = self.core.projects_dir / conn.execute(sql, (chat_id,)).fetchone()["slug"]
+        project_slug = conn.execute(sql, (chat_id,)).fetchone()["slug"]
+        cwd = self.core.projects_dir / project_slug
+        # Before every run: the rules of the server in it may have changed since the last one.
+        self.core.services.project.write_agents_md(project_slug)
         aiwe_dir = make_aiwe_dir(cwd)
         # One folder for all the agents of the chat, so an asked agent finds what the asking one left there.
         tmp_dir = aiwe_dir / "scratch" / str(chat_id)

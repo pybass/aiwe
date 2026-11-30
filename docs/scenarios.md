@@ -70,3 +70,8 @@ The cases use three agents:
 
 20. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. The user puts it
     in the trash: it leaves the list, and agents no longer read it. The user can take it back.
+
+## Rules of the server
+
+21. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
+    in Russian." From then on every agent follows it in every project.

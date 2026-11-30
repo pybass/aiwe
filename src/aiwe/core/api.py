@@ -48,8 +48,11 @@ class Api:
         """Create the first user, the admin, in an app with no users. Anyone may call.
 
         The one way to make a user without a session, and the one way to make an admin; open only until it is used
-        once. InvalidOperationError once any user exists, for a username not of lowercase letters, digits and dashes,
-        or for an empty password.
+        once. It also makes the system project, with the slug `system` and `full` for the admin: a project like any
+        other, whose `RULES.md` holds the rules of the server. The app puts them into `AGENTS.md` of every project,
+        and an agent there is told it may change files outside the folder. A server whose admin was made before the
+        app had such a project gets it at the next start. InvalidOperationError once any user exists, for a username
+        not of lowercase letters, digits and dashes, or for an empty password.
         """
         self._core.services.user.create_first_admin(username, password)
 
@@ -140,7 +143,8 @@ class Api:
         *project_slug* names the folder and the URL and never changes; it is unique among the projects of all users.
         *name* is what people see: any text, not unique, with the spaces around it dropped. The folder starts as a git
         repository with one commit, `New project`, that holds `README.md` with the name, `MEMORY.md` and `.gitignore`;
-        `AGENTS.md`, the app's rules for agents, is there too, outside the history. ForbiddenError for a user the
+        `AGENTS.md`, the app's rules for agents with the rules of the server, is there too, outside the history.
+        The slug `system` is taken from the first: the app's own project has it. ForbiddenError for a user the
         admin lets create no project. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits and
         dashes, a taken slug, a folder of that name already in the data dir's `projects/`, or an empty name.
         """
@@ -397,6 +401,9 @@ class Api:
         agent wrote at the same time. The answer keeps the files of this commit as `changed_files`: new, changed and
         deleted, a moved file as a deleted one and a new one. If git fails then, the answer stays as it is with no
         such files, and the next commit takes the changes.
+
+        Before the agent starts, the app writes `AGENTS.md` of the project again when its text is not current: the
+        rules of the server in it are `RULES.md` of the system project as it is then.
 
         When the answer is final, the app also writes the whole chat as text to `.aiwe/chats/<chat_id>.txt` of the
         project folder, over the file that is there: every message with its author and whom it is for, the questions

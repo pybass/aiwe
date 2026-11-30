@@ -86,8 +86,7 @@ release: release-preflight check
     git push origin "v${version}"
 
 # Run the web app on http://127.0.0.1:3000 against the repo-local data/ dir, not the real data root.
-# Another port: `just dev 3005`. watchfiles restarts it on a change of any file in src: the app writes
-# AGENTS.template.md into the projects only at a start.
+# Another port: `just dev 3005`. watchfiles restarts it on a change of any file in src.
 [group('run')]
 dev port="3000":
     uv run watchfiles 'aiwe serve --port {{ port }} --data-dir data' src

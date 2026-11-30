@@ -6,7 +6,8 @@
 
 The dev app is `just dev`: port 3000, data in `./data`. Every command signs in by itself, as `admin` or as the user
 named with `--as`: in the dev app the password of a user is their username. An empty database first gets the admin
-and the agents `claude` and `codex`.
+and the agents `claude` and `codex`. For a dev app on another port, such as the one of a git worktree, name the port
+in `DEVAPP_PORT`.
 """
 
 import argparse
@@ -26,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-HOST, PORT = "127.0.0.1", 3000
+HOST, PORT = "127.0.0.1", int(os.environ.get("DEVAPP_PORT", "3000"))
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 

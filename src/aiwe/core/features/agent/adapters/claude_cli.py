@@ -192,7 +192,7 @@ def _run_argv(cwd: Path, session_id: str | None, model: str | None, effort: str 
     # A headless CLI cannot ask for a permission, so it gets them all.
     argv += ["--permission-mode", "bypassPermissions", *_NO_USER_SETTINGS]
     # The CLI does not read `AGENTS.md` itself with no setting sources. Snapshot off: by default a resumed session
-    # reuses the system prompt of its first run, and the app rewrites `AGENTS.md` at every start.
+    # reuses the system prompt of its first run, and the app may write `AGENTS.md` again before any run.
     argv += ["--append-system-prompt", (cwd / "AGENTS.md").read_text(), "--system-prompt-snapshot", "off"]
     if model is not None:
         argv += ["--model", model]
