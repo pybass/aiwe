@@ -1,18 +1,18 @@
 # aiwe
 
-A private web app for long-lived projects worked on with AI agents. It runs on your own server.
+A private web app for a family: long-lived projects worked on with AI agents. It runs on your own server.
 
 - **Projects, not scattered chats.** A project is a folder of files, with their history and its chats.
   An agent brings back an old version of a file, and finds what was said in another chat.
 - **Agents that work together.** Claude Code and Codex work in the project folder and answer in a chat.
   One can ask another, such as Codex to check a plan of Claude.
 - **Your subscriptions.** An agent is a Claude or Codex CLI with the login it has on the server.
-- **Your data.** The files and the chats stay on your server. Each person has a login, and a project is
-  open only to the users it names.
+- **Your data.** The files and the chats stay on your server. Each family member has a login, and a
+  project is open only to the users it names.
 
 **Early development.** Until version 0.1 an update may need a new database: the users, the agents and the
-chats of the app are then gone, and the project folders stay. What aiwe should become is in
-[Design](https://github.com/pybass/aiwe/blob/main/docs/design.md).
+chats of the app are then gone, and the project folders stay. The app is made for a desktop browser;
+phones are left for later.
 
 ## Install
 
@@ -105,13 +105,11 @@ tells why there is no dictation.
 
 - [Deployment](https://github.com/pybass/aiwe/blob/main/docs/deployment.md): aiwe on a server, step by
   step.
-- [Design](https://github.com/pybass/aiwe/blob/main/docs/design.md) and
-  [Scenarios](https://github.com/pybass/aiwe/blob/main/docs/scenarios.md): what aiwe should become, and
-  what people do in it.
+- [Scenarios](https://github.com/pybass/aiwe/blob/main/docs/scenarios.md): what people do in aiwe.
 - [Chats](https://github.com/pybass/aiwe/blob/main/docs/chats.md),
-  [Agents](https://github.com/pybass/aiwe/blob/main/docs/agents-work.md) and
-  [Project folder](https://github.com/pybass/aiwe/blob/main/docs/project-folder.md): how the app behaves,
-  in detail.
+  [Agents](https://github.com/pybass/aiwe/blob/main/docs/agents-work.md),
+  [Project folder](https://github.com/pybass/aiwe/blob/main/docs/project-folder.md) and
+  [Users](https://github.com/pybass/aiwe/blob/main/docs/users.md): how the app behaves, in detail.
 - [Architecture](https://github.com/pybass/aiwe/blob/main/docs/architecture.md) and
   [Simplicity](https://github.com/pybass/aiwe/blob/main/docs/simplicity.md): how the code is written.
 

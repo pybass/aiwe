@@ -47,8 +47,9 @@ The cases use three agents:
 
 ### Open
 
-14. **An agent calls another on its own.** Nobody told it to. Today [design.md](design.md) forbids
-    it: the picked agent asks others only when the user's words tell it to.
+14. **An agent calls another on its own.** Nobody told it to. Today
+    [agents-work.md](agents-work.md#asking-another-agent) forbids it: the picked agent asks others
+    only when the user's words tell it to.
 
 ## Files
 

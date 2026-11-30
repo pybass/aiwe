@@ -16,32 +16,23 @@ Read these files fully and follow them.
 ## Project Reading (context)
 Read these before the first task; do not answer until you have.
 - `README.md`
-- `docs/design.md`
 - `docs/simplicity.md`
 - `docs/scenarios.md`
 - `docs/architecture.md`
 - `docs/project-folder.md`
 - `docs/agents-work.md`
 - `docs/chats.md`
+- `docs/users.md`
 
 ## Docs: What Goes Where
 Each doc has one job, and a fact lives in one doc only.
 - `docs/architecture.md`: how the code is written, and nothing about what the app does. A line belongs there
   only if it would still hold for another app built the same way.
-- `docs/agents-work.md`, `docs/chats.md` and `docs/project-folder.md`: how a part of the app behaves, in
-  detail. Follow these rules when you write or change code. When a change alters the behaviour, update the
-  doc with it.
-- `docs/design.md` and `docs/scenarios.md`: the target, and the cases it must serve. Their rules are below.
+- `docs/agents-work.md`, `docs/chats.md`, `docs/project-folder.md` and `docs/users.md`: how a part of the
+  app behaves, in detail. Follow these rules when you write or change code. When a change alters the
+  behaviour, update the doc with it.
+- `docs/scenarios.md`: the cases the app must serve. Its rules are below.
 - `docs/simplicity.md`: what simple means in aiwe, and what we give up for it. Weigh every design against it.
-
-## Critical: docs/design.md
-`docs/design.md` is the key document of the project: what aiwe should be, as principles, terms, how it works, and open questions.
-It states the target, not the code. Treat every line in it with great care.
-- Write only what the user agreed to. Change the file only when the user asks.
-- Stay strictly on the point: one idea per bullet, one to three lines. No filler, no repeats.
-- Use very simple English: common words, short sentences.
-- No implementation details. Fields, flags, and code layout live beside the code.
-- The file must stay small. Before adding a line, look for a line to cut or merge.
 
 ## docs/scenarios.md
 `docs/scenarios.md` lists what people do in aiwe, as short cases: one section per area, such as chats or files.

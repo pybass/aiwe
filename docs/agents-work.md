@@ -1,13 +1,20 @@
 # Agents
 
-How agents work in aiwe, in detail. What aiwe should be is in [design.md](design.md). The files an
-agent finds in a project are in [project-folder.md](project-folder.md). How a chat is named, listed
-and shown is in [chats.md](chats.md).
+How agents work in aiwe, in detail. The files an agent finds in a project are in
+[project-folder.md](project-folder.md). How a chat is named, listed and shown is in
+[chats.md](chats.md). Who may write to an agent is in [users.md](users.md).
+
+## Principle
+
+- An agent must work here as well as when used directly, such as in its own CLI. The app may slow it
+  a little, never make it worse. Every decision must keep this.
 
 ## Kinds and logins
 
 - An agent is `claude-cli` or `codex-cli`: a CLI on the server. No API agent is built yet, but API
-  agents will come: [design.md](design.md) describes them.
+  agents will come.
+- An API agent will work by a key, which the app keeps. The user cannot pick it: it works only when a
+  CLI agent asks it, and knows only the question it got.
 - Not every agent is a CLI. An API agent will have no project folder, no session and no home folder.
   Code that holds only for a CLI must choose by the agent's kind, never assume it for every agent.
 - No two agents have the same name, whatever the case of its letters: an agent asks another by its name.
@@ -91,6 +98,8 @@ and shown is in [chats.md](chats.md).
 
 ## Asking another agent
 
+- The picked agent asks another only when the user's words tell it to. An agent never works unless
+  picked or asked.
 - The agent the user wrote to asks another agent with `aiwe ask <agent> "<text>"` in its shell. The
   command only talks to the app, and the app runs the asked agent. An agent never starts the CLI of
   another agent itself.

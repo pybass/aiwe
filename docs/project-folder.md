@@ -1,7 +1,9 @@
 # Project folder
 
-What the app keeps in a project folder, who may change it, and how the app shows its files. What
-aiwe should be is in [design.md](design.md).
+What the app keeps in a project folder, who may change it, and how the app shows its files.
+
+A project folder is useful without the app. Copied to another computer, it still holds the files,
+their history and the chats, and an agent started there can read them all.
 
 ## Files
 

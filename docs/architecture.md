@@ -1,8 +1,8 @@
 # Architecture
 
 How the code of aiwe is written: the rules that guide a change. Nothing here says what the app
-does. What aiwe should be is in [design.md](design.md). How its parts behave is in
-[agents-work.md](agents-work.md), [chats.md](chats.md) and [project-folder.md](project-folder.md).
+does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](chats.md),
+[project-folder.md](project-folder.md) and [users.md](users.md).
 
 ## Layers
 

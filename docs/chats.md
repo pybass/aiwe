@@ -1,8 +1,8 @@
 # Chats
 
 How chats behave in aiwe, in detail: their titles, the agent a chat starts on, the form that sends a
-message, dictation, their list, the trash, and how a chat shows its messages. What aiwe should be is in
-[design.md](design.md). How agents write in a chat is in [agents-work.md](agents-work.md).
+message, dictation, their list, the trash, and how a chat shows its messages. How agents write in a chat
+is in [agents-work.md](agents-work.md).
 
 ## Naming a chat
 
