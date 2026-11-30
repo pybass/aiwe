@@ -70,15 +70,12 @@ class UserService(Service):
     def set_can_create_projects(self, username: str, value: bool) -> None:
         """Say whether the user may create projects; the projects they have access to stay as they are.
 
-        NotFoundError for an unknown user; InvalidOperationError for the admin, who always may.
+        NotFoundError for an unknown user.
         """
         with self.core.db.transaction() as conn:
-            row = conn.execute("SELECT is_admin FROM users WHERE username = ?", (username,)).fetchone()
-            if row is None:
+            updated = conn.execute("UPDATE users SET can_create_projects = ? WHERE username = ?", (value, username))
+            if updated.rowcount == 0:
                 raise NotFoundError(f"user {username} not found")
-            if row["is_admin"]:
-                raise InvalidOperationError("the admin always may create projects")
-            conn.execute("UPDATE users SET can_create_projects = ? WHERE username = ?", (value, username))
 
     def set_password(self, username: str, password: str) -> None:
         """Set the password and end every session of the user.

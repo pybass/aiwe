@@ -31,9 +31,8 @@ class MessageService(Service):
 
     def __init__(self, core: Core) -> None:
         super().__init__(core)
-        self._lock = threading.Lock()  # guards the two fields below
+        self._lock = threading.Lock()  # guards the field below
         self._writings: dict[int, MessageWriting] = {}  # every answer an agent writes now, by the id of the answer
-        self._stopping = False  # set by `on_stop`: no agent starts after it
 
     @override
     def on_start(self) -> None:
@@ -54,7 +53,6 @@ class MessageService(Service):
     def on_stop(self) -> None:
         """Kill every agent that writes, then wait until its answer is stored: the database closes next."""
         with self._lock:
-            self._stopping = True
             writings = list(self._writings.values())
             for writing in writings:
                 self._stop(writing, _STOPPED)
@@ -70,9 +68,8 @@ class MessageService(Service):
         on. *files* come each as its name and its open file. They are saved in the uploads of the project once the
         first checks pass, so a message refused later leaves them there.
 
-        InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a bad file name, an
-        agent that cannot take the message now, or an app that is stopping. NotFoundError for an id no chat has, or an
-        id no agent has.
+        InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a bad file name, or an
+        agent that cannot take the message now. NotFoundError for an id no chat has, or an id no agent has.
         """
         if not text.strip():
             raise InvalidOperationError("the message is empty")
@@ -86,10 +83,8 @@ class MessageService(Service):
         stored_attachments = json.dumps(attachments, ensure_ascii=False)
         agent_text = with_attachments(text, attachments)
         now = datetime.now(UTC).isoformat(timespec="seconds")
-        # Held from the check to the start of the thread, so `on_stop` misses no agent.
+        # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
         with self._lock:
-            if self._stopping:
-                raise InvalidOperationError("the app is stopping")
             with self.core.db.transaction() as conn:
                 # Two runs of one agent in one chat would resume the same session of its CLI. So a message to an agent
                 # that writes there goes into the run that writes.
@@ -138,14 +133,12 @@ class MessageService(Service):
         case.
 
         InvalidOperationError for a token no agent that may still ask holds, an empty text, a name no agent has, the
-        asking agent itself, an agent that writes in the chat now, or an app that is stopping.
+        asking agent itself, or an agent that writes in the chat now.
         """
         if not text.strip():
             raise InvalidOperationError("the question is empty")
         now = datetime.now(UTC).isoformat(timespec="seconds")
         with self._lock:
-            if self._stopping:
-                raise InvalidOperationError("the app is stopping")
             parent = self._asking_answer(token)
             name = agent_name.strip()
             agents = self.core.services.agent.list_agents()
@@ -300,15 +293,8 @@ class MessageService(Service):
             try:
                 if to_user:
                     chat = self.core.services.chat.get_chat(chat_id)
-                    # What changed outside any answer, such as a file the user edited by hand. Not while another agent
-                    # writes in the project: the commit would hold half of that agent's work.
-                    # The kind is named: a message of the user has no `finished_at` either.
-                    sql = (
-                        "SELECT 1 FROM messages JOIN chats ON chats.id = messages.chat_id WHERE chats.project_id = ?"
-                        " AND messages.kind = 'answer' AND messages.finished_at IS NULL AND messages.id != ?"
-                    )
-                    if self.core.db.conn.execute(sql, (chat.project_id, message_id)).fetchone() is None:
-                        self.core.services.git.commit(chat.project_slug, "Changes outside a chat")
+                    # What changed outside any answer, such as a file the user edited by hand.
+                    self.core.services.git.commit(chat.project_slug, "Changes outside a chat")
                 answer = self._run_agent(message_id, chat_id, agent_id)
             except Exception as e:  # any failure, not only the agent's: the answer must never stay `writing`
                 failed = AgentAnswer(text=None, error=f"{type(e).__name__}: {e}", session_id=None)
@@ -457,8 +443,7 @@ class MessageService(Service):
                 body = f"Chat: {chat.shown_title} ({chat_id})\nAgent: {agent_name}\nMessage: {message_id}"
                 changed_files = self.core.services.git.commit(chat.project_slug, f"{subject}\n\n{body}")
         finally:
-            # After the commit: while the answer is `writing`, no other agent commits these changes as made outside a
-            # chat. In `finally`: a git error must not leave the answer `writing`.
+            # In `finally`: a git error must not leave the answer `writing`.
             now = datetime.now(UTC).isoformat(timespec="seconds")
             stored_files = json.dumps([asdict(change) for change in changed_files], ensure_ascii=False)
             if to_user:

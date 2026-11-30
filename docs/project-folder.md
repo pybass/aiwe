@@ -91,14 +91,13 @@ first chat file.
   and when the answer is final, a failed or stopped one too. What an agent it asked changed is in the
   second commit.
 - The first commit holds what changed outside a message, such as a file the user edited by hand. It
-  is named `Changes outside a chat`. The app skips it while another agent writes in the project: it
-  would hold half of that agent's work.
+  is named `Changes outside a chat`.
 - The second commit holds all that changed while the agent wrote. Its subject is the first line of
   the user's message; its body names the chat, the agent and the message. So an agent finds a
   version by what the user asked.
 - With no change there is no commit.
-- A commit may hold what another agent wrote at the same time. The history cannot tell who wrote a
-  change.
+- A commit, the first one too, may hold what another agent wrote at the same time. The history cannot
+  tell who wrote a change.
 - A git error before the agent starts fails the message, and the agent does not start: it must not
   change files while the history does not work.
 - A git error after the agent ended leaves the message as it is. The app prints the error to its
@@ -120,7 +119,8 @@ first chat file.
 - Under an answer to the user the chat lists the files of the commit made when the answer ended: new,
   changed and deleted. A new or changed file has a link. A moved file is a deleted one and a new one.
 - The list is kept with the answer, so a page asks git nothing. It holds what the commit holds: the
-  work of another agent may be in it, and after a git error it is empty.
+  work of another agent may be in it, a file that a commit for another answer took first is not, and
+  after a git error it is empty.
 - A path from a client must stay inside the project folder after every `..` and symlink is resolved.
   A `.git` folder is never listed or served.
 - `.aiwe` is shown whole, as the last folder of the tree: it is made for the user, who may look at all

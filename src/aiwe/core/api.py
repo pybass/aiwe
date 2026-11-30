@@ -106,7 +106,7 @@ class Api:
         """Say whether user *username* may create projects. Admin only.
 
         The projects the user has access to stay as they are, the ones they created too. An unknown user is a
-        NotFoundError; the admin, who always may, an InvalidOperationError.
+        NotFoundError.
         """
         self._ensure_admin(current_user)
         self._core.services.user.set_can_create_projects(username, value)
@@ -358,8 +358,8 @@ class Api:
         of its files from the project folder, such as `.aiwe/uploads/scan.pdf`, in `attachments`, and the agent gets
         them as a list after the text, so it can read the files. An agent that missed the message gets the list too,
         with the message. The agent may move a file into the project: the message still names the old path. A message
-        refused once a file is saved leaves it in the uploads: for a later file with a bad name, an agent that takes
-        no message now, or an app that is stopping. Sending it again saves the files once more.
+        refused once a file is saved leaves it in the uploads: for a later file with a bad name, or an agent that
+        takes no message now. Sending it again saves the files once more.
 
         An agent that still writes an answer to the user in this chat starts no second one. It gets the message while
         it works, at its next step, and the answer it writes covers this message too. The message then names that
@@ -393,14 +393,14 @@ class Api:
         fails, and is not started again.
 
         The app commits the project folder around the answer. Before the agent starts it commits what changed
-        outside any message, such as a file the user edited by hand, as `Changes outside a chat`; not while another
-        agent writes in the project. If git fails then, the agent does not start, and the answer is `failed` with
-        git's reason. When the answer is final, a failed or stopped one too, the app commits all that changed
-        meanwhile, by the agents it asked too: the subject is the first line of *text*, cut to 72 characters, and the
-        body names the chat, the agent and the answer. No change makes no commit. A commit may hold what another
-        agent wrote at the same time. The answer keeps the files of this commit as `changed_files`: new, changed and
-        deleted, a moved file as a deleted one and a new one. If git fails then, the answer stays as it is with no
-        such files, and the next commit takes the changes.
+        outside any message, such as a file the user edited by hand, as `Changes outside a chat`. If git fails then,
+        the agent does not start, and the answer is `failed` with git's reason. When the answer is final, a failed or
+        stopped one too, the app commits all that changed meanwhile, by the agents it asked too: the subject is the
+        first line of *text*, cut to 72 characters, and the body names the chat, the agent and the answer. No change
+        makes no commit. Either commit may hold what another agent wrote at the same time. The answer keeps the files
+        of the second commit as `changed_files`: new, changed and deleted, a moved file as a deleted one and a new
+        one. A file that a commit for another answer took first is not among them. If git fails then, the answer
+        stays as it is with no such files, and the next commit takes the changes.
 
         Before the agent starts, the app writes `AGENTS.md` of the project again when its text is not current: the
         rules of the server in it are `RULES.md` of the system project as it is then.
@@ -412,7 +412,7 @@ class Api:
         NotFoundError for an id no chat has, or an id no agent has;
         InvalidOperationError for an empty text or one of whitespace only, a chat in the trash, which `restore_chat`
         takes back first, a file whose name has no file name in it
-        or has a control character, an app that is stopping, an agent that writes in this chat and takes no more into
+        or has a control character, an agent that writes in this chat and takes no more into
         its answer, or an
         agent that answers a question of another agent in this chat: send the message again when it has finished.
         """
@@ -622,8 +622,7 @@ class Api:
         its text file, as `send_message` says.
 
         InvalidOperationError for a token no agent that may still ask holds, an empty text or one of whitespace only,
-        a name no agent has, the asking agent itself, an agent that writes in the chat now, or an app that is
-        stopping.
+        a name no agent has, the asking agent itself, or an agent that writes in the chat now.
         """
         return self._core.services.message.ask(token, agent_name, text)
 
