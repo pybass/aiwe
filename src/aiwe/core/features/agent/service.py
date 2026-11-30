@@ -35,7 +35,7 @@ if TYPE_CHECKING:  # Core builds the services, so importing it for real here wou
 
 
 class AgentService(Service):
-    """Owner of the `agents` and `model_settings` tables, and the one place the kind of an agent becomes its adapter.
+    """Owner of `agents`, `agent_access` and `model_settings`, and the one place the kind of an agent becomes its adapter.
 
     It also holds, in memory, the models the CLI of each agent offers. It asks a CLI in the background at the start
     of the app and when an agent gets a login, and not again until a restart. `model_settings` holds which of them
@@ -60,12 +60,12 @@ class AgentService(Service):
         for agent in self.list_agents():
             self._load_models(agent)
 
-    def create_agent(self, kind: str, name: str, settings: str) -> None:
-        """Add an agent; the spaces around the name are dropped. The first agent of the app becomes its default agent.
+    def create_agent(self, kind: str, name: str, settings: str) -> Agent:
+        """Add an agent, open to no user, and return it; the spaces around the name are dropped.
 
-        *settings* is what the kind takes, one per line as `key=value`. InvalidOperationError for an unknown kind, an
-        empty name, a name another agent has, whatever the case of its letters, a line that is not a setting, a
-        setting given twice, or a setting the kind cannot hold.
+        The first agent of the app becomes its default agent. *settings* is what the kind takes, one per line as
+        `key=value`. InvalidOperationError for an unknown kind, an empty name, a name another agent has, whatever the
+        case of its letters, a line that is not a setting, a setting given twice, or a setting the kind cannot hold.
         """
         if kind not in AgentKind:
             raise InvalidOperationError(f"unknown agent kind {kind}")
@@ -79,7 +79,9 @@ class AgentService(Service):
             """
             now = datetime.now(UTC).isoformat(timespec="seconds")
             agent_id = int(conn.execute(sql, (kind, name, stored_settings, now)).fetchone()[0])
-        self._load_models(self.get_agent(agent_id))
+        agent = self.get_agent(agent_id)
+        self._load_models(agent)
+        return agent
 
     def update_agent(self, agent_id: int, name: str, settings: str) -> None:
         """Set the name and the settings of the agent, by the rules of `create_agent`; its kind stays.
@@ -134,6 +136,47 @@ class AgentService(Service):
         if row is None:
             raise NotFoundError(f"agent {agent_id} not found")
         return Agent.from_row(row)
+
+    def find_agent(self, name: str) -> Agent | None:
+        """The agent named *name*, without regard to the case of its letters and the spaces around it; None when no agent is."""
+        name = name.strip().casefold()
+        return next((agent for agent in self.list_agents() if agent.name.casefold() == name), None)
+
+    def list_access(self, agent_id: int) -> dict[str, bool]:
+        """Every user of the app, by username, with whether the agent is open to them. NotFoundError for an id no agent has."""
+        self.get_agent(agent_id)
+        sql = """
+            SELECT username, agent_id IS NOT NULL AS is_open FROM users
+            LEFT JOIN agent_access ON user_id = users.id AND agent_id = ?
+            ORDER BY username
+        """
+        return {row["username"]: bool(row["is_open"]) for row in self.core.db.conn.execute(sql, (agent_id,))}
+
+    def set_access(self, agent_id: int, username: str, allowed: bool) -> None:
+        """Open the agent to user *username*, or close it when not *allowed*; a call that changes nothing is a no-op.
+
+        An answer the agent writes for that user goes on. NotFoundError for an id no agent has, or an unknown user.
+        """
+        with self.core.db.transaction() as conn:
+            self.get_agent(agent_id)
+            row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+            if row is None:
+                raise NotFoundError(f"user {username} not found")
+            if allowed:
+                conn.execute("INSERT OR IGNORE INTO agent_access (agent_id, user_id) VALUES (?, ?)", (agent_id, row["id"]))
+            else:
+                conn.execute("DELETE FROM agent_access WHERE agent_id = ? AND user_id = ?", (agent_id, row["id"]))
+
+    def is_open(self, agent_id: int, user_id: int) -> bool:
+        """Whether the agent is open to user *user_id*: whether that user may write to it."""
+        sql = "SELECT 1 FROM agent_access WHERE agent_id = ? AND user_id = ?"
+        return self.core.db.conn.execute(sql, (agent_id, user_id)).fetchone() is not None
+
+    def list_open_agents(self, user_id: int) -> list[Agent]:
+        """The agents open to user *user_id*, by name."""
+        sql = "SELECT agent_id FROM agent_access WHERE user_id = ?"
+        open_ids = {row["agent_id"] for row in self.core.db.conn.execute(sql, (user_id,))}
+        return [agent for agent in self.list_agents() if agent.id in open_ids]
 
     def check_agent(self, agent_id: int) -> AgentCheck:
         """Check that the agent works, which may take a minute; a failed check is a result, not an error.

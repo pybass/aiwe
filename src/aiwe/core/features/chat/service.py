@@ -11,11 +11,14 @@ from aiwe.core.service import Service
 if TYPE_CHECKING:  # Core builds the services, so importing it for real here would close a cycle
     from aiwe.core.core import Core
 
-# The row of a chat with what `Chat.from_row` reads beside it: the slug of its project, and `active_at`.
+# The row of a chat with what `Chat.from_row` reads beside it: the slug of its project, and `active_at`. The latest of
+# three times: a message, a proposal that waits, the creation. Each is given the creation when it has none: `max` of
+# several values is NULL when one of them is.
 _SELECT = (
-    "SELECT chats.*, projects.slug AS project_slug,"
-    " coalesce((SELECT max(coalesce(finished_at, created_at)) FROM messages WHERE chat_id = chats.id), chats.created_at)"
-    " AS active_at FROM chats JOIN projects ON projects.id = chats.project_id"
+    "SELECT chats.*, projects.slug AS project_slug, max("
+    " coalesce((SELECT max(coalesce(finished_at, created_at)) FROM messages WHERE chat_id = chats.id), chats.created_at),"
+    " coalesce((SELECT max(created_at) FROM proposals WHERE chat_id = chats.id), chats.created_at)"
+    ") AS active_at FROM chats JOIN projects ON projects.id = chats.project_id"
 )
 
 
@@ -23,6 +26,7 @@ class ChatMark(StrEnum):
     """What a list of chats tells of a chat beside its title; a chat with nothing to tell has no mark."""
 
     WORKING = "working"  # an agent writes an answer there now
+    PROPOSAL = "proposal"  # a proposal waits there
     NEW = "new"  # an answer to the user ended there, and no user has opened the chat since
     FAILED = "failed"  # the same, and the answer that ended last failed or was stopped
 
@@ -100,13 +104,14 @@ class ChatService(Service):
     def list_marks(self, project_id: int) -> dict[int, ChatMark]:
         """The mark of each chat of the project that has one, by chat id.
 
-        `working` while an agent writes in the chat. An unread chat is else `new` or `failed`, by the answer to the
-        user that ended last there.
+        `working` while an agent writes in the chat. Else `proposal` while a proposal waits there, unless the chat is
+        in the trash. An unread chat is else `new` or `failed`, by the answer to the user that ended last there.
         """
         # The kind is named: a message of the user has no `finished_at` either.
         sql = (
             "SELECT id,"
             " EXISTS (SELECT 1 FROM messages WHERE chat_id = chats.id AND kind = 'answer' AND finished_at IS NULL) AS working,"
+            " NOT in_trash AND EXISTS (SELECT 1 FROM proposals WHERE chat_id = chats.id) AS proposal,"
             " (SELECT error IS NOT NULL FROM messages WHERE chat_id = chats.id AND reply_to_id IS NOT NULL"
             " AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1) AS failed"
             " FROM chats WHERE project_id = ?"
@@ -115,6 +120,8 @@ class ChatService(Service):
         for row in self.core.db.conn.execute(sql, (project_id,)):
             if row["working"]:
                 marks[row["id"]] = ChatMark.WORKING
+            elif row["proposal"]:
+                marks[row["id"]] = ChatMark.PROPOSAL
             elif row["id"] in self._unread:
                 marks[row["id"]] = ChatMark.FAILED if row["failed"] else ChatMark.NEW
         return marks

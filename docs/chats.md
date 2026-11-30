@@ -11,18 +11,21 @@ is in [agents-work.md](agents-work.md).
   names no chat.
 - While a chat has no title, an agent that starts an answer to the user there is told so, with the
   rules for a title. It may wait for a message that tells the topic.
-- An agent names a chat once: the app refuses a title for a chat that has one. After that only the
-  user changes the title.
-- The user renames a chat at any time, also while an agent writes there: no session of a CLI
-  depends on the title.
+- An agent names a chat once: the app refuses a title for a chat that has one. After that only a
+  user with full access changes the title.
+- A user with full access renames a chat at any time, also while an agent writes there: no session
+  of a CLI depends on the title. A user with `propose` names only a chat that has no title.
 - A title is one line. A chat with no title shows as `New chat`: on a page, in its text file and in
   a commit.
 
 ## Picking an agent
 
-- The form of a chat starts on the agent the user wrote to last there.
+- The form of a chat offers only the agents open to the user: [users.md](users.md#access-to-an-agent).
+- It starts on the agent written to last in the chat.
 - A chat with no message starts on the default agent of its project, which a user with full access
   names in the settings of the project. A project that names none starts on the default agent of the app.
+- The form starts on such an agent only when it is open to the user. Else it starts on no agent, and
+  the user picks one.
 - While the app has agents, one of them is its default agent: the first agent added, until the admin
   makes another the default. It cannot be deleted while there is another agent.
 - The default binds nothing: the user picks the agent of each message.
@@ -51,24 +54,27 @@ is in [agents-work.md](agents-work.md).
   stores nothing of a dictation. While there is no pick, the microphone opens the models: none is the
   default.
 - A dictation that fails tells why in the line over the form. What was said before stays in the message.
-- A dictation belongs to no chat: any signed-in user may dictate.
+- A dictation belongs to no chat: any signed-in user may dictate. A proposal is dictated like a
+  message.
 
 ## The list of chats
 
-- The chats of a project are listed by what happened last: a message was sent, or an answer ended. A
-  chat with no message stands by its creation.
+- The chats of a project are listed by what happened last: a message was sent, an answer ended, or a
+  proposal was written. A chat with none of these stands by its creation.
 - Each chat in the list shows how long ago that was. From a week on it shows the date, in UTC: the
   app does not know the time zone of the user.
-- A chat has at most one mark in the list. `working`: an agent writes there now. `new`: an answer to
-  the user ended there, and nobody has opened the chat since. `failed`: the same, and that answer
-  failed or was stopped.
+- A chat has at most one mark in the list, the first of these that holds. `working`: an agent writes
+  there now. `proposal`: a proposal waits there. `new`: an answer to the user ended there, and nobody
+  has opened the chat since. `failed`: the same, and that answer failed or was stopped.
+- The mark `proposal` stays when the chat is opened. It goes when the last proposal of the chat is
+  sent, declined or deleted. More on proposals in [users.md](users.md#proposals).
 - The mark of an ended answer goes when a chat page shows the answer: when the chat is opened, or at
   once when its page was open as the answer ended, in a hidden tab too. So a failure is marked only
   until a user has seen it.
-- The mark is the chat's, not the user's: one user clears it for all. A user with read access clears
-  nothing.
+- The mark is the chat's, not the user's: one user clears it for all. Only a user with full access
+  clears it.
 - The app keeps the unread chats in memory. A restart of the app forgets them, the answers it cut
-  included.
+  included. The mark `proposal` is read from the database, so a restart keeps it.
 - The list on a page follows the agents every second while one works in the project. An agent
   started from another window while none worked shows when the page is loaded again.
 
@@ -83,7 +89,8 @@ is in [agents-work.md](agents-work.md).
   the chat is taken back. An agent reads it only when the user points to it. One that read the chat
   before still remembers it. The folders are in [project-folder.md](project-folder.md).
 - A chat where an agent writes cannot go to the trash, so no agent ever works there.
-- A chat in the trash has no mark: the user who put it there has dealt with it.
+- A chat in the trash has no mark, with a proposal that waits there too: the user who put it there
+  has dealt with it.
 - The chats in the trash stand under the list, folded away with their count. Every user of the project
   sees them: a chat there still opens by its link.
 - The trash cannot be emptied yet.

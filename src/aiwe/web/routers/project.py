@@ -46,15 +46,15 @@ def create_router(api: Api) -> APIRouter:
         current_user = request.state.user
         context = {
             "project": api.get_project(current_user, project_slug),
-            "access": api.get_access(current_user, project_slug),
-            "levels": api.list_access(current_user, project_slug),
+            "access": api.get_project_access(current_user, project_slug),
+            "levels": api.list_project_access(current_user, project_slug),
         }
         return templates.TemplateResponse(request, "project/access.html", context)
 
     @router.post("/projects/{project_slug}/settings/access")
     def access_set(request: Request, project_slug: str, form: Form) -> RedirectResponse:
         """Set the level of one user in the project; the empty `level` takes their access away."""
-        api.set_access(request.state.user, project_slug, form.get("username", ""), form.get("level"))
+        api.set_project_access(request.state.user, project_slug, form.get("username", ""), form.get("level"))
         return RedirectResponse(f"/projects/{project_slug}/settings/access", status_code=303)
 
     @router.get("/projects/{project_slug}/settings/agents", response_class=HTMLResponse)
@@ -64,7 +64,7 @@ def create_router(api: Api) -> APIRouter:
         agents = api.list_project_agents(current_user, project_slug)
         context = {
             "project": api.get_project(current_user, project_slug),
-            "access": api.get_access(current_user, project_slug),
+            "access": api.get_project_access(current_user, project_slug),
             "agents": agents,
             # By agent id: what the agent writes with in the project, and the models the page offers for it.
             "model_settings": {agent.id: api.get_project_model_setting(current_user, project_slug, agent.id) for agent in agents},

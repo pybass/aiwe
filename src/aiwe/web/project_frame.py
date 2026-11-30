@@ -16,7 +16,7 @@ def project_frame(api: Api, current_user: User, project_slug: str, path: str = "
     open_paths = [parent.as_posix() for parent in PurePosixPath(path).parents][:-1]  # the last one is the project folder
     return {
         "project": api.get_project(current_user, project_slug),
-        "access": api.get_access(current_user, project_slug),
+        "access": api.get_project_access(current_user, project_slug),
         "files": api.list_files(current_user, project_slug, open_paths),
         "open_paths": open_paths,
         "chats": api.list_chats(current_user, project_slug),

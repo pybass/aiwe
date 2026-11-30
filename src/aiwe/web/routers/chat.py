@@ -32,7 +32,7 @@ def create_router(api: Api) -> APIRouter:
                 agent_id: {model.id: model.name for model in api.get_chat_model_setting(current_user, chat.id, agent_id).models}
                 for agent_id in {answer.agent_id for answer in shown}
             },
-            "access": api.get_access(current_user, chat.project_slug),
+            "access": api.get_project_access(current_user, chat.project_slug),
         }
 
     def message_list(

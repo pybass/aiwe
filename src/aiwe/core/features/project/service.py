@@ -196,13 +196,13 @@ class ProjectService(Service):
         return {row["username"]: None if row["level"] is None else AccessLevel(row["level"]) for row in rows}
 
     def set_access(self, project_id: int, username: str, level: str | None) -> None:
-        """Give user *username* the level *level* in the project, `read` or `full`; None takes their access away.
+        """Give user *username* the level *level* in the project: `read`, `propose` or `full`; None takes their access away.
 
         The caller keeps a user with full access in the project. NotFoundError for an unknown user;
         InvalidOperationError for any other level.
         """
         if level is not None and level not in AccessLevel:
-            raise InvalidOperationError(f"the level {level} is not read or full")
+            raise InvalidOperationError(f"the level {level} is not read, propose or full")
         with self.core.db.transaction() as conn:
             row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
             if row is None:

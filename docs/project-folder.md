@@ -52,7 +52,7 @@ first chat file.
   an agent started there needs no app to read them.
 - A chat file is made for an agent that searches: plain text, the title first, then each message as
   written, under a line that says who wrote it, to whom, and what it answers. The questions of the
-  agents and the answers to them are in it.
+  agents and the answers to them are in it. A proposal is not: no agent gets one.
 - The app writes a chat file whole when an answer in the chat ends or the user renames the chat, and
   every file at a start. It never reads one back. While an agent writes, the file lacks the last
   messages.
@@ -63,9 +63,9 @@ first chat file.
   chats too. More on the trash in [chats.md](chats.md).
 - The `.ignore` does not open `trash/`, so those tools skip it: an agent that searches the chats finds
   no chat of the trash. It may still read a file there by its path.
-- `uploads/`: the files a user sent with a message. Only the app adds a file, under the name the user
-  gave; a taken name gets `-2`, `-3` before its suffix. The app never overwrites or deletes one: it
-  may be the user's only copy.
+- `uploads/`: the files a user sent with a message or a proposal. Only the app adds a file, under the
+  name the user gave; a taken name gets `-2`, `-3` before its suffix. The app never overwrites or
+  deletes one: it may be the user's only copy.
 - A message keeps the paths of its files. An agent gets them after the text of the message.
 - An agent moves a file the project will keep into the project. The message still names the old path.
 - `drafts/`: previews, test conversions, variants to choose from, and big files built again and again,

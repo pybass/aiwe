@@ -2,12 +2,13 @@
 
 import json
 import secrets
+import sqlite3
 import threading
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, BinaryIO, override
 
-from aiwe.core.db.models import Answer, FileChange, Message, UserMessage, message_from_row
+from aiwe.core.db.models import Answer, FileChange, Message, Proposal, UserMessage, message_from_row
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.agent.contract import AgentAnswer, AgentStep, Kill, Send
 from aiwe.core.features.file.folder import make_aiwe_dir, save_upload
@@ -20,10 +21,12 @@ if TYPE_CHECKING:  # Core builds the services, so importing it for real here wou
     from aiwe.core.core import Core
 
 _STOPPED = "the app stopped while the agent wrote"
+# The row of a proposal with what `Proposal.from_row` reads beside it: the name of its user.
+_SELECT_PROPOSAL = "SELECT proposals.*, users.username FROM proposals JOIN users ON users.id = proposals.user_id"
 
 
 class MessageService(Service):
-    """Owner of the `messages` table, and of the threads in which the agents write their answers.
+    """Owner of the `messages` and `proposals` tables, and of the threads in which the agents write their answers.
 
     An agent writes outside any request: `send_message` and `ask` return at once, and the answer says how the writing
     goes.
@@ -62,90 +65,46 @@ class MessageService(Service):
     def send_message(self, chat_id: int, user_id: int, agent_id: int, text: str, files: list[tuple[str, BinaryIO]]) -> None:
         """Add the message of user *user_id* to the chat, with *text* as given, and have agent *agent_id* answer it.
 
-        The message keeps its user, whom nothing reads yet. The call returns at once: the answer is `writing` from now
-        on, and the agent writes it in a thread, with the model and the effort set for it in the chat. An agent that
-        still writes an answer to the user in this chat starts no second one: the message goes into the run that goes
-        on. *files* come each as its name and its open file. They are saved in the uploads of the project once the
-        first checks pass, so a message refused later leaves them there.
+        The message keeps its user: `list_author_ids` gives the users an answer was written for. The call returns at
+        once: the answer is `writing` from now on, and the agent writes it in a thread, with the model and the effort
+        set for it in the chat. An agent that still writes an answer to the user in this chat starts no second one: the
+        message goes into the run that goes on. *files* come each as its name and its open file. They are saved in the
+        uploads of the project once the first checks pass, so a message refused later leaves them there.
 
         InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a bad file name, or an
         agent that cannot take the message now. NotFoundError for an id no chat has, or an id no agent has.
         """
-        if not text.strip():
-            raise InvalidOperationError("the message is empty")
-        chat = self.core.services.chat.get_chat(chat_id)
-        if chat.in_trash:
-            raise InvalidOperationError("the chat is in the trash: restore it first")
-        root = self.core.projects_dir / chat.project_slug
-        agent = self.core.services.agent.get_agent(agent_id)
-        # After the checks above, so a message they refuse leaves no file. Not under the lock: a large file takes long.
-        attachments = [save_upload(root, name, file) for name, file in files]
-        stored_attachments = json.dumps(attachments, ensure_ascii=False)
-        agent_text = with_attachments(text, attachments)
-        now = datetime.now(UTC).isoformat(timespec="seconds")
-        # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
-        with self._lock:
-            with self.core.db.transaction() as conn:
-                # Two runs of one agent in one chat would resume the same session of its CLI. So a message to an agent
-                # that writes there goes into the run that writes.
-                sql = "SELECT id, parent_answer_id FROM messages WHERE chat_id = ? AND agent_id = ? AND finished_at IS NULL"
-                written = conn.execute(sql, (chat_id, agent_id)).fetchone()
-                if written is not None:
-                    # That answer goes to the agent that asked, so it cannot answer the user too.
-                    if written["parent_answer_id"] is not None:
-                        raise InvalidOperationError(
-                            f"{agent.name} answers another agent now: send the message again when it has finished"
-                        )
-                    writing = self._writings[written["id"]]
-                    if writing.stop_reason is not None:
-                        raise InvalidOperationError(f"{agent.name} is being stopped: send the message again in a moment")
-                    sql = (
-                        "INSERT INTO messages (chat_id, kind, user_id, added_to_id, text, attachments, created_at)"
-                        " VALUES (?, 'user', ?, ?, ?, ?, ?)"
-                    )
-                    conn.execute(sql, (chat_id, user_id, written["id"], text, stored_attachments, now))
-                    # After the insert, which this error undoes: a message the agent got is always stored.
-                    if writing.send is not None and not writing.send(agent_text):
-                        raise InvalidOperationError(
-                            f"{agent.name} takes no more into the answer it writes: send the message again in a moment"
-                        )
-                    writing.added.append(agent_text)
-                    return
-                sql = (
-                    "INSERT INTO messages (chat_id, kind, user_id, text, attachments, created_at)"
-                    " VALUES (?, 'user', ?, ?, ?, ?) RETURNING id"
-                )
-                user_message_id = int(conn.execute(sql, (chat_id, user_id, text, stored_attachments, now)).fetchone()[0])
-                model, effort = self.core.services.agent.get_model_setting(agent_id, chat_id=chat_id).used()
-                sql = (
-                    "INSERT INTO messages (chat_id, kind, reply_to_id, agent_id, model, effort, created_at)"
-                    " VALUES (?, 'answer', ?, ?, ?, ?, ?) RETURNING id"
-                )
-                message_id = int(conn.execute(sql, (chat_id, user_message_id, agent_id, model, effort, now)).fetchone()[0])
-            self._start_writing(message_id, chat_id, agent_id, None)
+        self._send(chat_id, user_id, agent_id, text, files, None)
 
-    def ask(self, token: str, agent_name: str, text: str) -> Answer:
-        """Have agent *agent_name* answer the question *text* of the agent that holds *token*, and return that answer.
+    def send_proposal(self, proposal_id: int, user_id: int, agent_id: int, text: str, files: list[tuple[str, BinaryIO]]) -> None:
+        """Send *text* to agent *agent_id* as the message of user *user_id*, and delete proposal *proposal_id*.
+
+        The message goes to the chat of the proposal as `send_message` sends one, and keeps no link to the proposal.
+        It gets the files of the proposal that are still in the uploads, then *files*. The message is stored and the
+        proposal deleted in one transaction: a send that is refused leaves the proposal, and of two sends of one
+        proposal one passes.
+
+        The errors of `send_message`. NotFoundError also for an id no proposal has.
+        """
+        proposal = self.get_proposal(proposal_id)
+        self._send(proposal.chat_id, user_id, agent_id, text, files, proposal)
+
+    def ask(self, token: str, agent_id: int, text: str) -> Answer:
+        """Have agent *agent_id* answer the question *text* of the agent that holds *token*, and return that answer.
 
         The call returns at once, with the answer `writing`: the asked agent writes it in a thread, with the model and
         the effort set for it in the chat and no token of its own, so it asks no one. *token* is what a run of an agent got to
-        write an answer to the user; the new answer belongs to that answer. *agent_name* is matched without regard to
-        case.
+        write an answer to the user; the new answer belongs to that answer.
 
-        InvalidOperationError for a token no agent that may still ask holds, an empty text, a name no agent has, the
-        asking agent itself, or an agent that writes in the chat now.
+        InvalidOperationError for a token no agent that may still ask holds, an empty text, the asking agent itself,
+        or an agent that writes in the chat now. NotFoundError for an id no agent has.
         """
         if not text.strip():
             raise InvalidOperationError("the question is empty")
         now = datetime.now(UTC).isoformat(timespec="seconds")
         with self._lock:
             parent = self._asking_answer(token)
-            name = agent_name.strip()
-            agents = self.core.services.agent.list_agents()
-            agent = next((a for a in agents if a.name.casefold() == name.casefold()), None)
-            if agent is None:
-                others = [a.name for a in agents if a.id != parent.agent_id]
-                raise InvalidOperationError(f"no agent is named {name}: you can ask {', '.join(others) or 'no agent'}")
+            agent = self.core.services.agent.get_agent(agent_id)
             if agent.id == parent.agent_id:
                 raise InvalidOperationError("you cannot ask yourself")
             with self.core.db.transaction() as conn:
@@ -161,6 +120,26 @@ class MessageService(Service):
                 message_id = int(conn.execute(sql, (parent.chat_id, parent.id, text, agent.id, model, effort, now)).fetchone()[0])
             self._start_writing(message_id, parent.chat_id, agent.id, parent.id)
         return self._get_asked_answer(parent.id, message_id)
+
+    def get_asking_answer(self, token: str) -> Answer:
+        """The answer to the user that the agent that holds *token* writes now.
+
+        InvalidOperationError for a token no agent that may still act holds: the token is wrong, the agent is gone, or
+        it is being stopped.
+        """
+        with self._lock:
+            return self._asking_answer(token)
+
+    def list_author_ids(self, message_id: int) -> list[int | None]:
+        """The users who wrote the messages that answer *message_id* answers: the one it replies to, then those added to it.
+
+        None stands for a user deleted since. Empty for a message that is not an answer to the user.
+        """
+        sql = (
+            "SELECT user_id FROM messages"
+            " WHERE id = (SELECT reply_to_id FROM messages WHERE id = ?) OR added_to_id = ? ORDER BY id"
+        )
+        return [row["user_id"] for row in self.core.db.conn.execute(sql, (message_id, message_id))]
 
     def get_asked_answer(self, token: str, message_id: int) -> Answer:
         """Answer *message_id* to a question of the agent that holds *token*, to follow it after `ask`.
@@ -241,6 +220,132 @@ class MessageService(Service):
             for written_id, writing in self._writings.items():
                 if message_id in (written_id, writing.parent_answer_id):
                     self._stop(writing, "stopped by the user")
+
+    def list_proposals(self, chat_id: int) -> list[Proposal]:
+        """The proposals that wait in the chat, the oldest first."""
+        rows = self.core.db.conn.execute(f"{_SELECT_PROPOSAL} WHERE proposals.chat_id = ? ORDER BY proposals.id", (chat_id,))
+        return [Proposal.from_row(row) for row in rows]
+
+    def get_proposal(self, proposal_id: int) -> Proposal:
+        """Proposal *proposal_id*; NotFoundError for an id no proposal has, such as one that was sent or deleted."""
+        row = self.core.db.conn.execute(f"{_SELECT_PROPOSAL} WHERE proposals.id = ?", (proposal_id,)).fetchone()
+        if row is None:
+            raise NotFoundError(f"proposal {proposal_id} not found")
+        return Proposal.from_row(row)
+
+    def create_proposal(self, chat_id: int, user_id: int, text: str, files: list[tuple[str, BinaryIO]]) -> None:
+        """Add a proposal of user *user_id* to the chat, with *text* as given: a message for another user to send.
+
+        No agent gets it, and the text file of the chat does not hold it. *files* come each as its name and its open
+        file, and are saved in the uploads of the project at once, as `send_message` saves the files of a message.
+
+        InvalidOperationError for an empty text, a chat in the trash, or a bad file name. NotFoundError for an id no
+        chat has.
+        """
+        if not text.strip():
+            raise InvalidOperationError("the proposal is empty")
+        chat = self.core.services.chat.get_chat(chat_id)
+        if chat.in_trash:
+            raise InvalidOperationError("the chat is in the trash: restore it first")
+        root = self.core.projects_dir / chat.project_slug
+        attachments = json.dumps([save_upload(root, name, file) for name, file in files], ensure_ascii=False)
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        with self.core.db.transaction() as conn:
+            # The trash is checked again, by the insert itself: the chat may have gone there while the files were saved.
+            sql = (
+                "INSERT INTO proposals (chat_id, user_id, text, attachments, created_at)"
+                " SELECT id, ?, ?, ?, ? FROM chats WHERE id = ? AND NOT in_trash"
+            )
+            if conn.execute(sql, (user_id, text, attachments, now, chat_id)).rowcount == 0:
+                raise InvalidOperationError("the chat is in the trash: restore it first")
+
+    def delete_proposal(self, proposal_id: int) -> None:
+        """Delete the proposal; its files stay in the uploads.
+
+        NotFoundError for an id no proposal has; InvalidOperationError for a proposal of a chat in the trash.
+        """
+        with self.core.db.transaction() as conn:
+            self._delete_proposal(conn, proposal_id)
+
+    def _send(
+        self, chat_id: int, user_id: int, agent_id: int, text: str, files: list[tuple[str, BinaryIO]], proposal: Proposal | None
+    ) -> None:
+        """Store the message of user *user_id* in the chat and have agent *agent_id* answer it: the work of `send_message`.
+
+        With *proposal*, a proposal of this chat, the message also gets its files, and the proposal is deleted in the
+        transaction that stores the message.
+        """
+        if not text.strip():
+            raise InvalidOperationError("the message is empty")
+        chat = self.core.services.chat.get_chat(chat_id)
+        if chat.in_trash:
+            raise InvalidOperationError("the chat is in the trash: restore it first")
+        root = self.core.projects_dir / chat.project_slug
+        agent = self.core.services.agent.get_agent(agent_id)
+        # After the checks above, so a message they refuse leaves no file. Not under the lock: a large file takes long.
+        attachments = [save_upload(root, name, file) for name, file in files]
+        if proposal is not None:
+            # Without a file deleted from the uploads since: the agent would look for it.
+            attachments = [path for path in proposal.attachments if (root / path).is_file()] + attachments
+        stored_attachments = json.dumps(attachments, ensure_ascii=False)
+        agent_text = with_attachments(text, attachments)
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
+        with self._lock:
+            with self.core.db.transaction() as conn:
+                if proposal is not None:
+                    # First: a refusal below undoes it, so the proposal goes only when its message is stored.
+                    self._delete_proposal(conn, proposal.id)
+                # Two runs of one agent in one chat would resume the same session of its CLI. So a message to an agent
+                # that writes there goes into the run that writes.
+                sql = "SELECT id, parent_answer_id FROM messages WHERE chat_id = ? AND agent_id = ? AND finished_at IS NULL"
+                written = conn.execute(sql, (chat_id, agent_id)).fetchone()
+                if written is not None:
+                    # That answer goes to the agent that asked, so it cannot answer the user too.
+                    if written["parent_answer_id"] is not None:
+                        raise InvalidOperationError(
+                            f"{agent.name} answers another agent now: send the message again when it has finished"
+                        )
+                    writing = self._writings[written["id"]]
+                    if writing.stop_reason is not None:
+                        raise InvalidOperationError(f"{agent.name} is being stopped: send the message again in a moment")
+                    sql = (
+                        "INSERT INTO messages (chat_id, kind, user_id, added_to_id, text, attachments, created_at)"
+                        " VALUES (?, 'user', ?, ?, ?, ?, ?)"
+                    )
+                    conn.execute(sql, (chat_id, user_id, written["id"], text, stored_attachments, now))
+                    # After the insert, which this error undoes: a message the agent got is always stored.
+                    if writing.send is not None and not writing.send(agent_text):
+                        raise InvalidOperationError(
+                            f"{agent.name} takes no more into the answer it writes: send the message again in a moment"
+                        )
+                    writing.added.append(agent_text)
+                    return
+                sql = (
+                    "INSERT INTO messages (chat_id, kind, user_id, text, attachments, created_at)"
+                    " VALUES (?, 'user', ?, ?, ?, ?) RETURNING id"
+                )
+                user_message_id = int(conn.execute(sql, (chat_id, user_id, text, stored_attachments, now)).fetchone()[0])
+                model, effort = self.core.services.agent.get_model_setting(agent_id, chat_id=chat_id).used()
+                sql = (
+                    "INSERT INTO messages (chat_id, kind, reply_to_id, agent_id, model, effort, created_at)"
+                    " VALUES (?, 'answer', ?, ?, ?, ?, ?) RETURNING id"
+                )
+                message_id = int(conn.execute(sql, (chat_id, user_message_id, agent_id, model, effort, now)).fetchone()[0])
+            self._start_writing(message_id, chat_id, agent_id, None)
+
+    @staticmethod
+    def _delete_proposal(conn: sqlite3.Connection, proposal_id: int) -> None:
+        """Delete the proposal in the transaction of *conn*, unless its chat is in the trash.
+
+        NotFoundError for an id no proposal has, such as one sent a moment ago; InvalidOperationError for a proposal
+        of a chat in the trash.
+        """
+        sql = "DELETE FROM proposals WHERE id = ? AND NOT (SELECT in_trash FROM chats WHERE id = proposals.chat_id)"
+        if conn.execute(sql, (proposal_id,)).rowcount == 0:
+            if conn.execute("SELECT 1 FROM proposals WHERE id = ?", (proposal_id,)).fetchone() is None:
+                raise NotFoundError(f"proposal {proposal_id} not found")
+            raise InvalidOperationError("the chat is in the trash: restore it first")
 
     @staticmethod
     def _stop(writing: MessageWriting, reason: str) -> None:

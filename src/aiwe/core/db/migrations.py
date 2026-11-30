@@ -119,4 +119,40 @@ ALTER TABLE agents ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_de
 
 UPDATE agents SET is_default = 1 WHERE id = (SELECT id FROM agents ORDER BY name COLLATE NOCASE, id LIMIT 1);
 """,
+    # v4: an agent is open only to the users the admin names, in the new table `agent_access`: the terms of a
+    # subscription forbid giving its account to another person. Before, every user wrote to every agent. No row is
+    # added: every agent starts closed to every user, and the admin opens each by hand.
+    4: """
+CREATE TABLE agent_access (
+    agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (agent_id, user_id)
+) STRICT, WITHOUT ROWID;
+""",
+    # v5: a user who may write to no agent asks through another user. A project gets a third level, `propose`, and
+    # the new table `proposals` holds what such a user wrote until a user with `full` sends it as their own message.
+    # `project_access` is made again for the new level, since SQLite cannot change a CHECK; its rows stay as they are.
+    5: """
+CREATE TABLE project_access_new (
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    level TEXT NOT NULL CHECK (level IN ('read', 'propose', 'full')),
+    PRIMARY KEY (project_id, user_id)
+) STRICT, WITHOUT ROWID;
+
+INSERT INTO project_access_new (project_id, user_id, level) SELECT project_id, user_id, level FROM project_access;
+
+DROP TABLE project_access;
+
+ALTER TABLE project_access_new RENAME TO project_access;
+
+CREATE TABLE proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL REFERENCES chats(id),
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    attachments TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+) STRICT;
+""",
 }

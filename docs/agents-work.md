@@ -25,7 +25,8 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - A Claude CLI runs with the agent's login and none of the settings of the server's account.
 - A Codex CLI has no such switch: it runs with the settings of its home folder. With no folder of
   its own, those are the settings of the server's account, its hooks and rules included.
-- The admin's check of an agent is a real run: it spends a little of the account's limit.
+- The admin's check of an agent is a real run: it spends a little of the account's limit. So the
+  admin checks only an agent that is open to them.
 - An agent that wrote in a chat cannot be deleted: its messages name it.
 
 ## Models and effort
@@ -105,6 +106,8 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   another agent itself.
 - A run that answers the user gets a token in its environment, and `aiwe ask` names the answer by it.
   An asked agent gets no token, so it asks no one.
+- An agent asks only the agents that are open to the user it answers:
+  [users.md](users.md#access-to-an-agent).
 - The question and the answer to it stay in the chat, folded under the answer they were asked for.
   No agent gets them among the messages it has not seen.
 - An asked CLI agent answers as a picked one does: in the one session it has in the chat, after what it

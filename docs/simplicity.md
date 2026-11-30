@@ -36,8 +36,6 @@ one while its reason holds. One line each: what stays, and why.
   or an agent reads it to study how well the agents work and ask each other.
 - A commit after every answer of an agent, not only when the user saves: it makes the history long, but
   a file an agent damaged comes back as it was after any earlier answer.
-- `messages.user_id`: the user who wrote a message. Nothing reads it yet; it is kept for later, since a
-  message stored without it could never get it.
 
 ## Planned
 

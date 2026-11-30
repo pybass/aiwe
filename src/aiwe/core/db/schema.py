@@ -47,13 +47,15 @@ CREATE TABLE projects (
 CREATE TABLE project_access (
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    -- 'read': sees the chats and files. 'full': also creates chats, writes to agents, stops them, and changes these
-    -- rows.
-    level TEXT NOT NULL CHECK (level IN ('read', 'full')),
+    -- 'read': sees the chats, the files and the proposals. 'propose': also creates chats, names a chat that has no
+    -- title, writes proposals, and deletes their own. 'full': writes to the agents open to them, sends and declines
+    -- proposals, stops agents, renames and trashes chats, sets models, and changes these rows; creates chats too, and
+    -- writes no proposal.
+    level TEXT NOT NULL CHECK (level IN ('read', 'propose', 'full')),
     PRIMARY KEY (project_id, user_id)
 ) STRICT, WITHOUT ROWID;
 
--- An agent is one login to an AI source, added by the admin. Every user may use every agent.
+-- An agent is one login to an AI source, added by the admin. Only the users it is open to write to it: `agent_access`.
 CREATE TABLE agents (
     id INTEGER PRIMARY KEY,
     -- What it runs on: 'claude-cli' or 'codex-cli'.
@@ -69,6 +71,14 @@ CREATE TABLE agents (
     is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
     created_at TEXT NOT NULL
 ) STRICT;
+
+-- The users an agent is open to: a row means the user may write to the agent. Only the admin changes these rows, the
+-- admin's own too. A new agent has no row, and a new user gets none.
+CREATE TABLE agent_access (
+    agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (agent_id, user_id)
+) STRICT, WITHOUT ROWID;
 
 -- A chat is a named line of work in a project.
 CREATE TABLE chats (
@@ -116,8 +126,8 @@ CREATE TABLE messages (
 
     -- Kind 'user' only.
 
-    -- The user who wrote the message. Kept for later: the app writes it and reads it nowhere yet. A message stored
-    -- without it could never get it. NULL = the user was deleted since.
+    -- The user who wrote the message: an agent that answers it asks only the agents open to that user. NULL = the
+    -- user was deleted since.
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     -- The answer an agent was writing when the user sent this message to that agent. The agent got it in the same
     -- run, and that answer answers it too. NULL = the message started an answer of its own.
@@ -155,6 +165,23 @@ CREATE TABLE messages (
     -- commit made when the answer ended, each as its path from the project folder and its kind, 'new', 'changed' or
     -- 'deleted'. Empty while the agent writes, for an answer to a question, and when nothing changed.
     changed_files TEXT NOT NULL DEFAULT '[]'
+) STRICT;
+
+-- A proposal is a message a user with the level 'propose' wrote for a user with 'full' to send. It waits in its chat
+-- until that user sends it as their own message, or it is deleted. It is not a message: no agent ever gets it, and
+-- the text file of the chat does not hold it. A sent proposal leaves no row: the message keeps no link to it.
+CREATE TABLE proposals (
+    -- AUTOINCREMENT: an id is never used again, so a page that is old cannot name another proposal by it.
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL REFERENCES chats(id),
+    -- The user who wrote it.
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- As written. The user who sends it may change the text of the message.
+    text TEXT NOT NULL,
+    -- JSON list of the files the user sent with it: their paths from the project folder, in `.aiwe/uploads/`, as
+    -- `messages.attachments` holds them.
+    attachments TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
 ) STRICT;
 
 -- The two tables below record how an agent worked. The meaning of a chat never depends on them: `messages` alone

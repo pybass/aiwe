@@ -49,8 +49,18 @@ class Project:
 class AccessLevel(StrEnum):
     """What a user may do in a project: the `level` of a row in `project_access`."""
 
-    READ = "read"  # sees the chats and files
-    FULL = "full"  # also creates chats, writes to agents, stops them, and changes who has access
+    READ = "read"  # sees the chats, the files and the proposals
+    PROPOSE = "propose"  # also creates chats, names a chat that has no title, writes proposals, deletes their own
+    FULL = "full"  # writes to the agents open to them, sends and declines proposals, stops agents, renames and
+    # trashes chats, sets models, changes who has access; creates chats too, and writes no proposal
+
+    def covers(self, need: AccessLevel) -> bool:
+        """Whether a user at this level may do what needs the level *need*: each level may do what the one before may.
+
+        The one exception is not here: a user with `full` writes no proposal.
+        """
+        levels = list(AccessLevel)
+        return levels.index(self) >= levels.index(need)
 
 
 class AgentKind(StrEnum):
@@ -62,7 +72,7 @@ class AgentKind(StrEnum):
 
 @dataclass(frozen=True)
 class Agent:
-    """One login to an AI source, added by the admin: a row in `agents`. Every user may use every agent."""
+    """One login to an AI source, added by the admin: a row in `agents`. Only the users it is open to write to it."""
 
     id: int
     kind: AgentKind
@@ -110,8 +120,8 @@ class Chat:
     title: str  # any text on one line, not unique; empty until an agent or the user names the chat
     in_trash: bool  # the user put it in the trash: nobody writes there, and the search of an agent skips its text file
     created_at: datetime
-    # Not in the row: when something last happened in the chat. A message was sent there, or an answer ended; for a
-    # chat with no message, it was created.
+    # Not in the row: when something last happened in the chat. A message was sent there, an answer ended, or a
+    # proposal that still waits was written; for a chat with none of these, it was created.
     active_at: datetime
 
     @classmethod
@@ -137,7 +147,7 @@ class Chat:
 class UserMessage:
     """What the user wrote to an agent: a row in `messages` of kind `user`.
 
-    `user_id` of the row is not loaded into this record: nothing reads it yet.
+    `user_id` of the row is not loaded into this record: no reader of a message needs its author.
     """
 
     kind: ClassVar[str] = "user"
@@ -267,3 +277,29 @@ def message_from_row(row: sqlite3.Row) -> Message:
             return Answer.from_row(row)
         case kind:
             raise ValueError(f"a message of an unknown kind {kind}")
+
+
+@dataclass(frozen=True)
+class Proposal:
+    """A message a user wrote for another user to send: a row in `proposals`. No agent ever gets it."""
+
+    id: int  # never reused after a delete, so a stale page cannot name another proposal
+    chat_id: int  # the chat it waits in
+    user_id: int  # the user who wrote it
+    username: str  # not in the row: the name of that user, for a page
+    text: str  # as written; the sender may change it before sending
+    attachments: list[str]  # the paths of its files in `.aiwe/uploads/`, in the form a message keeps them
+    created_at: datetime
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Self:
+        """The proposal in a row of `proposals` that also holds `username`, which the table does not."""
+        return cls(
+            id=row["id"],
+            chat_id=row["chat_id"],
+            user_id=row["user_id"],
+            username=row["username"],
+            text=row["text"],
+            attachments=json.loads(row["attachments"]),
+            created_at=datetime.fromisoformat(row["created_at"]),
+        )

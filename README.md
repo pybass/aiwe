@@ -6,7 +6,9 @@ A private web app for a family: long-lived projects worked on with AI agents. It
   An agent brings back an old version of a file, and finds what was said in another chat.
 - **Agents that work together.** Claude Code and Codex work in the project folder and answer in a chat.
   One can ask another, such as Codex to check a plan of Claude.
-- **Your subscriptions.** An agent is a Claude or Codex CLI with the login it has on the server.
+- **Your subscriptions.** An agent is a Claude or Codex CLI with the login it has on the server. Only
+  the users the admin opens it to write to it. Another user writes a proposal, which one of them
+  reads and sends as their own message.
 - **Your data.** The files and the chats stay on your server. Each family member has a login, and a
   project is open only to the users it names.
 
@@ -34,8 +36,8 @@ account. On a server, run aiwe under a user of its own:
 ## First steps
 
 1. Open `http://127.0.0.1:7788` and create the admin.
-2. On the Admin page, add an agent: a Claude or Codex CLI, under a name of its own. Press Check there: it
-   tells whether the agent works.
+2. On the Admin page, add an agent: a Claude or Codex CLI, under a name of its own. Open it to yourself:
+   a new agent is open to nobody. Press Check there: it tells whether the agent works.
 3. On the first page, create a project.
 4. Open the project, press New chat, and write to the agent.
 

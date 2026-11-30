@@ -76,3 +76,14 @@ The cases use three agents:
 
 21. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
     in Russian." From then on every agent follows it in every project.
+
+## Agents and subscriptions
+
+22. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
+    to the first user and Codex to the second. Each writes only to their own agent. Both read all
+    the answers.
+23. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
+    a proposal: "Explain fractions with pizza." A parent reads it and sends it to Claude as their
+    own message. The kid reads the answer.
+24. **Change before sending.** The parent makes the proposal clearer first, then sends it.
+25. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.

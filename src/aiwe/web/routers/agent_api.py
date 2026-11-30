@@ -40,7 +40,7 @@ def create_router(api: Api) -> APIRouter:
     async def ask(request: Request, body: AskRequest, authorization: Annotated[str, Header()] = "") -> AskReply:
         """Ask another agent for the agent whose token is in `Authorization: Bearer`, and wait for the answer.
 
-        The answer may take many minutes. A question the app refuses is a 400 with the reason as text. A client that
+        The answer may take many minutes. A question the app refuses is a 400 or a 403 with the reason as text. A client that
         leaves before the answer stops the asked agent.
         """
         token = authorization.removeprefix("Bearer ")

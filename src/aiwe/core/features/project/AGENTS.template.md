@@ -151,7 +151,8 @@ check, a debate, or a fact another agent finds better.
 
     aiwe ask <agent> "<text>"
 
-- `<agent>` is the name the user gave. A wrong name fails, and the error lists the agents you can ask.
+- `<agent>` is the name the user gave. A wrong name fails, and so does an agent the user may not write
+  to: the error lists the agents you can ask.
 - For a long text, or one with quotes, pass `-` as the text and write it to the standard input.
 - The command waits until the other agent has answered, then prints the answer. That may take minutes
   or hours: give the command the longest timeout your shell tool takes, up to a day. Never run it in
