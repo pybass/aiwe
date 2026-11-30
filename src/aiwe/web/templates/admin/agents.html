@@ -10,7 +10,7 @@
 <div class="sheet">
   <table>
     <thead>
-      <tr><th>Name</th><th>Kind</th><th>Model</th><th>Settings</th><th></th></tr>
+      <tr><th>Name</th><th>Kind</th><th>Model</th><th>Settings</th><th>Open to</th><th></th></tr>
     </thead>
     <tbody>
       {% for agent in agents %}
@@ -22,7 +22,15 @@
         <td>{{ agent.kind }}</td>
         <td>{% if setting.models %}{{ model_name(setting, model, effort) }}{% else %}<span class="muted">the CLI chooses</span>{% endif %}</td>
         <td>{% for key, value in agent.settings.items() %}<code>{{ key }}={{ value }}</code>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td>
-        <td class="end"><form method="post" action="/admin/agents/{{ agent.id }}/check"><button class="small">Check</button></form></td>
+        <td>{% if open_to[agent.id] %}{{ open_to[agent.id] | join(", ") }}{% else %}<span class="muted">nobody</span>{% endif %}</td>
+        {# A check is a real run of the agent, so the admin checks only an agent that is open to them. #}
+        <td class="end">
+          {% if request.state.user.username in open_to[agent.id] %}
+          <form method="post" action="/admin/agents/{{ agent.id }}/check"><button class="small">Check</button></form>
+          {% else %}
+          <span class="muted">open it to yourself to check</span>
+          {% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>

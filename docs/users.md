@@ -30,7 +30,7 @@ agents work is in [agents-work.md](agents-work.md).
 - A user who creates a project gets full access to it.
 - A user with `read` sees the chats, the files and the proposals, and changes nothing.
 - A user with `propose` also creates chats, names a chat that has no title, writes proposals, and
-  deletes their own. It is the level for a user who asks agents through another user.
+  changes and deletes their own. It is the level for a user who asks agents through another user.
 - A user with full access writes to the agents open to them, sends and declines proposals, stops
   agents, renames chats, sets models, uses the trash, and changes the access list. They create chats
   too, and write no proposal.
@@ -80,7 +80,8 @@ agents work is in [agents-work.md](agents-work.md).
   adds.
 - A proposal that is sent is gone. A send that is refused leaves it. Of two users who send one
   proposal at the same moment, one succeeds.
-- Any user with full access declines a proposal, and its author deletes their own. Its files stay in
-  the uploads.
+- While a proposal waits, its author changes its text and deletes it; its files stay as they are.
+  Once it is sent or declined it is gone: nothing tells its author.
+- Any user with full access declines a proposal. Its files stay in the uploads.
 - A user sends each proposal by hand. The app never sends one by itself, and never several at once.
 - In a chat in the trash the proposals are only read.

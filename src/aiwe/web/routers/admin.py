@@ -9,7 +9,7 @@ from aiwe.web.form import Form
 from aiwe.web.templating import templates
 
 
-def create_router(api: Api) -> APIRouter:
+def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the pages are closures over `api`, all in this function
     """The router of the admin pages; the routes act for the signed-in user in `request.state.user`."""
     router = APIRouter(prefix="/admin")
 
@@ -45,10 +45,18 @@ def create_router(api: Api) -> APIRouter:
 
     @router.get("/agents", response_class=HTMLResponse)
     def agents_page(request: Request) -> HTMLResponse:
-        """Every agent, with what it writes with in the app."""
+        """Every agent, with what it writes with in the app and the users it is open to."""
         user = request.state.user
         agents = api.list_agents(user)
-        context = {"agents": agents, "model_settings": {agent.id: api.get_app_model_setting(user, agent.id) for agent in agents}}
+        context = {
+            "agents": agents,
+            "model_settings": {agent.id: api.get_app_model_setting(user, agent.id) for agent in agents},
+            # By agent id: the usernames the agent is open to.
+            "open_to": {
+                agent.id: [username for username, is_open in api.list_agent_access(user, agent.id).items() if is_open]
+                for agent in agents
+            },
+        }
         return templates.TemplateResponse(request, "admin/agents.html", context)
 
     @router.get("/agents/new", response_class=HTMLResponse)
@@ -58,15 +66,22 @@ def create_router(api: Api) -> APIRouter:
 
     @router.post("/agents")
     def agent_create(request: Request, form: Form) -> RedirectResponse:
-        """Add an agent."""
-        api.create_agent(request.state.user, form.get("kind", ""), form.get("name", ""), form.get("settings", ""))
-        return RedirectResponse("/admin/agents", status_code=303)
+        """Add an agent and open its page: the agent is open to no user until the admin opens it there."""
+        agent = api.create_agent(request.state.user, form.get("kind", ""), form.get("name", ""), form.get("settings", ""))
+        return RedirectResponse(f"/admin/agents/{agent.id}", status_code=303)
 
     @router.get("/agents/{agent_id}", response_class=HTMLResponse)
     def agent_page(request: Request, agent_id: int) -> HTMLResponse:
-        """The forms that change one agent and set what it writes with, and the buttons that make it the default and delete it."""
+        """One agent: the forms that change it, open it to users and set what it writes with.
+
+        Under them are the buttons that make it the default agent and delete it.
+        """
         user = request.state.user
-        context = {"agent": api.get_agent(user, agent_id), "model_setting": api.get_app_model_setting(user, agent_id)}
+        context = {
+            "agent": api.get_agent(user, agent_id),
+            "agent_access": api.list_agent_access(user, agent_id),
+            "model_setting": api.get_app_model_setting(user, agent_id),
+        }
         return templates.TemplateResponse(request, "admin/agent.html", context)
 
     @router.post("/agents/{agent_id}")
@@ -74,6 +89,18 @@ def create_router(api: Api) -> APIRouter:
         """Change the agent."""
         api.update_agent(request.state.user, agent_id, form.get("name", ""), form.get("settings", ""))
         return RedirectResponse("/admin/agents", status_code=303)
+
+    @router.post("/agents/{agent_id}/access")
+    def agent_set_access(request: Request, agent_id: int, form: Form) -> RedirectResponse:
+        """Open the agent to the users whose checkbox is checked, and close it to the others.
+
+        A checkbox is named by its username.
+        """
+        user = request.state.user
+        for username, is_open in api.list_agent_access(user, agent_id).items():
+            if (username in form) != is_open:
+                api.set_agent_access(user, agent_id, username, username in form)
+        return RedirectResponse(f"/admin/agents/{agent_id}", status_code=303)
 
     @router.post("/agents/{agent_id}/model")
     def agent_set_model(request: Request, agent_id: int, form: Form) -> RedirectResponse:

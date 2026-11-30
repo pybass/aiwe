@@ -1,8 +1,9 @@
 {#- The chats of a project as the chats pane lists them, from `project`, `chats`, `marks`, `access` and
     `current_chat_id`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
     id: the mark before the title, for a chat that has one. A chat with no title yet is muted. After the title stands
-    how long ago something last happened in the chat. At `full` each chat has a menu. The menu and the field that
-    renames the chat are placed by the row of the chat, which gives them an anchor name of its own.
+    how long ago something last happened in the chat. At `full` each chat has a menu. At `propose` only a chat with
+    no title has one, to name it. The menu and the field that renames the chat are placed by the row of the chat,
+    which gives them an anchor name of its own.
 
     The chats in the trash stand under the rest, folded away with their count; the fold is there only while the
     trash holds a chat. It starts open on a page that shows a chat of the trash. After that the morph leaves it as the
@@ -13,7 +14,7 @@
     server gives it without `every`. An agent started from another window while none worked shows only when the page
     is loaded again. The morph changes only what differs, so an open menu or field stays. Of the fetches asked for
     while one is on its way only the last is sent: an older answer never lands over a newer one. -#}
-{% set mark_texts = {"working": "An agent works here", "new": "A new answer", "failed": "The answer failed or was stopped"} %}
+{% set mark_texts = {"working": "An agent works here", "proposal": "A proposal waits here", "new": "A new answer", "failed": "The answer failed or was stopped"} %}
 
 {#- The attributes of a form in the menu of `chat` that posts `action`: `trash` or `restore`. For the chat the page
     shows it is a plain form: the page it shows changes, so the answer is a redirect. For any other chat htmx posts it
@@ -31,7 +32,7 @@
     {%- if mark %}<span class="mark {{ mark }}" role="img" title="{{ mark_texts[mark] }}" aria-label="{{ mark_texts[mark] }}"></span>{% endif -%}
     {{ chat.shown_title }}</a>
   <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
-  {% if access == "full" %}
+  {% if access == "full" or (access == "propose" and not chat.title and not chat.in_trash) %}
   <button type="button" class="more" popovertarget="chat-menu-{{ chat.id }}" aria-label="Menu of the chat">⋯</button>
   <div class="menu" id="chat-menu-{{ chat.id }}" popover style="position-anchor: --chat-{{ chat.id }}">
     <div>
@@ -40,8 +41,10 @@
       {% else %}
       {# The browser closes the menu when it opens the field. #}
       <button type="button" class="link" commandfor="chat-rename-{{ chat.id }}" command="show-modal">Rename</button>
+      {% if access == "full" %}
       {# The app refuses a chat where an agent writes. #}
       <form {{ posts(chat, "trash") }}><button class="link"{% if mark == "working" %} disabled title="An agent works here"{% endif %}>Move to trash</button></form>
+      {% endif %}
       {% endif %}
     </div>
   </div>

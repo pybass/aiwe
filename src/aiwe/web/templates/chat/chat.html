@@ -1,19 +1,26 @@
+{#- The page of a chat: its messages and proposals, then what the user may write. With `full` and an agent of
+    `open_agents`, the agents open to the user, it is the form that sends a message to one of them. With `propose` it
+    is the same form without the agents: it writes a proposal. Anyone else gets a line that says why there is no
+    form. -#}
 {% extends "project/base.html" %}
 {% block title %}{{ chat.shown_title }} — aiwe{% endblock %}
 {% from "model_setting.html" import used_name %}
 {% block project %}
+{% set proposing = access == "propose" %}
 <div class="messages">
   {% include "chat/messages.html" %}
 </div>
-{% if access != "full" %}
+{% if access == "read" %}
 <p class="muted">You may only read this project.</p>
+{% elif chat.in_trash and proposing %}
+<p class="muted">This chat is in the trash: nobody writes here.</p>
 {% elif chat.in_trash %}
 {# A plain form: the page comes anew, with the form that sends a message. #}
 <form class="line in-trash" method="post" action="/chats/{{ chat.id }}/restore">
   <span class="muted">This chat is in the trash: nobody writes here, and agents do not search it.</span>
   <button>Restore</button>
 </form>
-{% elif agents %}
+{% elif proposing or open_agents %}
 {# The script shows one of these while the page cannot reach the server or the sign-in is gone. The link opens a new
    tab, so the files picked here stay. #}
 <p class="notice" data-lost="offline" role="alert" hidden>No connection to the server. This page may be out of date.</p>
@@ -24,19 +31,36 @@
    its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
    on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
    to write. #}
-<form class="compose" tabindex="-1" hx-post="/chats/{{ chat.id }}/messages" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
-  <textarea name="text" rows="3" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a message. Paste or drop files to send them with it." aria-label="Message"></textarea>
+<form class="compose" tabindex="-1" hx-post="/chats/{{ chat.id }}/{{ "proposals" if proposing else "messages" }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
+  {# The form may hold a proposal of the list over it: the script puts its text into the message and its id here.
+     The form then sends that proposal as the user's message, or, for its author, gives it the new text. The line
+     under this says so, and its button gives the form back. #}
+  <input type="hidden" name="proposal_id">
+  <div class="from">
+    {% if proposing %}
+    <span>Your proposal. You change its text: its files stay as they are.</span>
+    {% else %}
+    <span>Proposal of <b></b>. Change it as you like: it goes to the agent as your own message.</span>
+    {% endif %}
+    <button type="button" class="link">Cancel</button>
+  </div>
+  <textarea name="text" rows="3" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
   {# Hidden: the script lists its files below, each with a button that takes it back. #}
   <input type="file" name="files" multiple hidden>
-  <ul class="files" aria-label="Files to send with the message"></ul>
+  <ul class="files" aria-label="Files to send"></ul>
   <div class="line">
+    {% if proposing %}
+    <span class="muted">A user with full access reads it and sends it to an agent.</span>
+    {% else %}
+    {# Only the agents open to the user. None is checked when the agent the form would start on is not among them. #}
     <div class="pick" role="radiogroup" aria-label="Agent">
-      {% for agent in agents %}
+      {% for agent in open_agents %}
       <label><input type="radio" name="agent_id" value="{{ agent.id }}" required{% if agent.id == picked_id %} checked{% endif %}> {{ agent.name }}</label>
       {% endfor %}
     </div>
     {# Names what the picked agent writes with, and opens the lists of every agent, which stand after the form. #}
-    <button type="button" class="small held" popovertarget="chat-models" title="Models of this chat">{% for agent in agents if agent.id == picked_id %}{{ used_name(model_settings[agent.id]) }}{% endfor %}</button>
+    <button type="button" class="small held" popovertarget="chat-models" title="Models of this chat">{% for agent in open_agents if agent.id == picked_id %}{{ used_name(model_settings[agent.id]) }}{% endfor %}</button>
+    {% endif %}
     {% if speech_models %}
     {# The microphone starts a dictation and stops it. The arrow opens the speech models, which stand after the form;
        with one model there is nothing to pick. #}
@@ -48,10 +72,14 @@
     </div>
     {% endif %}
     <button type="button" class="attach">Add files</button>
-    <button class="primary">Send</button>
+    {# `data-holding` is what the button says while the form holds a proposal. #}
+    <button class="primary" data-holding="{{ "Save" if proposing else "Send as my message" }}">{{ "Propose" if proposing else "Send" }}</button>
   </div>
 </form>
+{% if not proposing %}
 {% include "chat/models.html" %}
+<script src="/static/model_setting.js"></script>
+{% endif %}
 {% if speech_models %}
 {# The speech models of voxo, in a box over the microphone. The script marks the one the browser keeps as picked. No
    part of the form: a pick is not sent with a message. #}
@@ -62,8 +90,9 @@
   {% endfor %}
 </div>
 {% endif %}
-<script src="/static/model_setting.js"></script>
 <script src="/static/chat.js"></script>
+{% elif agents %}
+<p class="muted">No agent is open to you, so you write to none. The admin opens an agent to a user.</p>
 {% else %}
 <p class="muted">No agent to write to yet: the admin adds a Claude or Codex CLI on the Admin page.</p>
 {% endif %}

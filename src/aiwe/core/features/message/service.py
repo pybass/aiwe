@@ -259,6 +259,20 @@ class MessageService(Service):
             if conn.execute(sql, (user_id, text, attachments, now, chat_id)).rowcount == 0:
                 raise InvalidOperationError("the chat is in the trash: restore it first")
 
+    def update_proposal(self, proposal_id: int, text: str) -> None:
+        """Give the proposal the text *text*, as given. Its files stay, and so does the time it was written.
+
+        InvalidOperationError for an empty text or a chat in the trash. NotFoundError for an id no proposal has, such
+        as one sent a moment ago.
+        """
+        if not text.strip():
+            raise InvalidOperationError("the proposal is empty")
+        with self.core.db.transaction() as conn:
+            sql = "UPDATE proposals SET text = ? WHERE id = ? AND NOT (SELECT in_trash FROM chats WHERE id = proposals.chat_id)"
+            if conn.execute(sql, (text, proposal_id)).rowcount == 0:
+                self.get_proposal(proposal_id)
+                raise InvalidOperationError("the chat is in the trash: restore it first")
+
     def delete_proposal(self, proposal_id: int) -> None:
         """Delete the proposal; its files stay in the uploads.
 

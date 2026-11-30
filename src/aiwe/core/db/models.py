@@ -50,7 +50,7 @@ class AccessLevel(StrEnum):
     """What a user may do in a project: the `level` of a row in `project_access`."""
 
     READ = "read"  # sees the chats, the files and the proposals
-    PROPOSE = "propose"  # also creates chats, names a chat that has no title, writes proposals, deletes their own
+    PROPOSE = "propose"  # also creates chats, names a chat that has no title, writes proposals, changes and deletes their own
     FULL = "full"  # writes to the agents open to them, sends and declines proposals, stops agents, renames and
     # trashes chats, sets models, changes who has access; creates chats too, and writes no proposal
 
@@ -287,7 +287,7 @@ class Proposal:
     chat_id: int  # the chat it waits in
     user_id: int  # the user who wrote it
     username: str  # not in the row: the name of that user, for a page
-    text: str  # as written; the sender may change it before sending
+    text: str  # as its author left it; the sender may change it before sending
     attachments: list[str]  # the paths of its files in `.aiwe/uploads/`, in the form a message keeps them
     created_at: datetime
 

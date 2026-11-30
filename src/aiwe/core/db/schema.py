@@ -48,9 +48,9 @@ CREATE TABLE project_access (
     project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     -- 'read': sees the chats, the files and the proposals. 'propose': also creates chats, names a chat that has no
-    -- title, writes proposals, and deletes their own. 'full': writes to the agents open to them, sends and declines
-    -- proposals, stops agents, renames and trashes chats, sets models, and changes these rows; creates chats too, and
-    -- writes no proposal.
+    -- title, writes proposals, and changes and deletes their own. 'full': writes to the agents open to them, sends
+    -- and declines proposals, stops agents, renames and trashes chats, sets models, and changes these rows; creates
+    -- chats too, and writes no proposal.
     level TEXT NOT NULL CHECK (level IN ('read', 'propose', 'full')),
     PRIMARY KEY (project_id, user_id)
 ) STRICT, WITHOUT ROWID;
@@ -176,7 +176,7 @@ CREATE TABLE proposals (
     chat_id INTEGER NOT NULL REFERENCES chats(id),
     -- The user who wrote it.
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    -- As written. The user who sends it may change the text of the message.
+    -- As its author left it. The user who sends it may change the text of the message.
     text TEXT NOT NULL,
     -- JSON list of the files the user sent with it: their paths from the project folder, in `.aiwe/uploads/`, as
     -- `messages.attachments` holds them.

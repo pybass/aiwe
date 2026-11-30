@@ -1,9 +1,10 @@
-// The script of the chat page, for the form that writes to an agent. It runs where its tag stands, after the form.
-// htmx posts the form and fetches the answers an agent still writes; this script does the rest: the focus of
-// the folded form, the model on its button, the files, the lines that tell of a request that failed, the dictation,
-// and the unsent text.
+// The script of the chat page, for the form that writes to an agent, or writes a proposal: that form has no agents.
+// It runs where its tag stands, after the form. htmx posts the form and fetches the answers an agent still writes;
+// this script does the rest: the focus of the folded form, the model on its button, the files, the lines that tell of
+// a request that failed, the dictation, the unsent text, and a proposal the form holds.
 {
   const form = document.querySelector(".compose");
+  const pick = form.querySelector(".pick");  // the agents; null in the form that writes a proposal
 
   form.text.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.repeat) form.requestSubmit();
@@ -24,27 +25,32 @@
 
   // The button of the form names what the picked agent writes with. The rows of the lists it opens tell it for
   // every agent, and come anew when a pick is saved.
-  const held = form.querySelector(".held");
-  const showHeld = () => {
-    held.textContent = document.querySelector(`.models [data-agent="${form.elements.agent_id.value}"]`).dataset.used;
-  };
-  form.querySelector(".pick").addEventListener("change", showHeld);
-  document.addEventListener("htmx:after:swap", (event) => {
-    if (event.target.closest(".models")) showHeld();
-  });
+  if (pick) {
+    const held = form.querySelector(".held");
+    const showHeld = () => {
+      held.textContent = document.querySelector(`.models [data-agent="${form.elements.agent_id.value}"]`).dataset.used;
+    };
+    pick.addEventListener("change", showHeld);
+    document.addEventListener("htmx:after:swap", (event) => {
+      if (event.target.closest(".models")) showHeld();
+    });
+  }
 
   // The files to send: picked, pasted into the message, or dropped on the page. They are kept here and written to the
   // file field, so they go with the form; a pick in the file window alone would replace the files picked before.
   const fileField = form.elements.files;
   const fileList = form.querySelector(".files");
   let files = [];
-  // Write *next* to the file field and list them under the message, each with the button that takes it back.
+  let kept = [];  // the names of the files of the proposal the form sends: they go with it, and none is taken back
+  // Write *next* to the file field and list them under the message, each with the button that takes it back. The
+  // files of a held proposal stand before them.
   const setFiles = (next) => {
     files = next;
     const transfer = new DataTransfer();  // the only way to make the list a file field takes
     for (const file of files) transfer.items.add(file);
     fileField.files = transfer.files;
-    fileList.replaceChildren(...files.map((file, index) => {
+    const keptItems = kept.map((name) => Object.assign(document.createElement("li"), { className: "kept", textContent: name }));
+    fileList.replaceChildren(...keptItems, ...files.map((file, index) => {
       const item = document.createElement("li");
       const remove = document.createElement("button");
       remove.type = "button";
@@ -218,10 +224,39 @@
     }, true);
   }
 
-  // The text not sent yet is kept in the browser, one for each chat, so it is there again after another page.
+  // The text not sent yet is kept in the browser, one for each chat, so it is there again after another page. The
+  // text of a proposal the form holds is not kept: it is no text of the user's own.
   const draftKey = `draft:${location.pathname}`;
   form.text.value = localStorage.getItem(draftKey) ?? "";
-  form.text.addEventListener("input", () => localStorage.setItem(draftKey, form.text.value));
+  form.text.addEventListener("input", () => {
+    if (!form.elements.proposal_id.value) localStorage.setItem(draftKey, form.text.value);
+  });
+
+  // A proposal in the form. `Send…` on a proposal puts it there for a user who may send it, and `Edit` for its
+  // author: the form then posts the id of the proposal with its text. Cancel gives the form back.
+  const send = form.querySelector(".primary");
+  const sendText = send.textContent;
+  // Put *proposal*, an item of the list of proposals, into the form. With null the form lets go of the one it holds
+  // and shows the unsent text again.
+  const hold = (proposal) => {
+    document.querySelector(".proposal.picked")?.classList.remove("picked");
+    proposal?.classList.add("picked");
+    form.classList.toggle("holding", Boolean(proposal));
+    form.elements.proposal_id.value = proposal?.dataset.proposal ?? "";
+    form.text.value = proposal ? proposal.querySelector(".text").textContent : localStorage.getItem(draftKey) ?? "";
+    send.textContent = proposal ? send.dataset.holding : sendText;
+    // Whose proposal it is; the form of its author does not name them.
+    form.querySelector(".from b")?.replaceChildren(proposal?.querySelector("b").textContent ?? "");
+    // A sent proposal takes its files along, and the user may add more. An edit changes the text alone.
+    kept = proposal && pick ? [...proposal.querySelectorAll("a")].map((link) => link.textContent) : [];
+    setFiles(proposal && !pick ? [] : files);
+    if (proposal) form.text.focus();
+  };
+  // On the box of the list: the list in it comes anew with every message.
+  document.querySelector(".messages").addEventListener("click", (event) => {
+    if (event.target.closest(".take")) hold(event.target.closest(".proposal"));
+  });
+  form.querySelector(".from button").addEventListener("click", () => hold(null));
 
   document.addEventListener("htmx:after:request", (event) => {
     if (event.detail.ctx.response.status >= 400) return;
@@ -229,10 +264,13 @@
     if (event.target.closest(".models")) refused.hidden = true;  // a pick is saved: the line of an earlier refusal goes
     if (event.target !== form) return;
     // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent. It
-    // gives up the focus, so it folds and the answer gets its height.
+    // gives up the focus, so it folds and the answer gets its height. After a proposal the unsent text is back.
     refused.hidden = true;
-    form.text.value = "";
-    localStorage.removeItem(draftKey);
+    if (form.elements.proposal_id.value) hold(null);
+    else {
+      form.text.value = "";
+      localStorage.removeItem(draftKey);
+    }
     setFiles([]);
     document.querySelector(".messages").scrollTop = 0;  // the end of the chat: the box is reversed
     if (form.contains(document.activeElement)) document.activeElement.blur();

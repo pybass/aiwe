@@ -39,6 +39,14 @@ is in [agents-work.md](agents-work.md).
 - A text not sent yet, or a file picked for it, keeps the form open: nothing the user wrote is hidden.
 - The form folds again when a message is sent. A chat with messages opens folded, a chat with none opens
   ready to write.
+- For a user with `propose` the same form writes a proposal: it has no agents and no model. A user
+  who only reads has no form, and neither has a user with full access and no open agent: a line says
+  why.
+- The proposals of a chat stand under its messages. `Send…` on one puts its text and its files into
+  the form of a user who may send it, and `Edit` puts the text of their own proposal into the form of
+  its author. Cancel gives the form back, with the text the user had not sent. Who may send or change
+  a proposal is in [users.md](users.md#proposals).
+- A proposal another user wrote, changed or sent shows when the page is loaded again.
 
 ## Dictation
 

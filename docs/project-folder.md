@@ -110,7 +110,7 @@ first chat file.
 - The list of projects shows each with what its `README.md` says it is: the first paragraph after the
   title. Beside it stands the chat outside the trash where something happened last. The project of the
   latest such chat comes first; a project with no chat stands by its creation.
-- A project where the user only reads is marked so in the list.
+- A project where the user only reads or only proposes is marked so in the list.
 - A project opens at its `README.md`.
 - The files of a project are read from the disk at every request: agents change them at any time.
 - The tree of files on a page is read again when the user sends a message, when an answer ends, and

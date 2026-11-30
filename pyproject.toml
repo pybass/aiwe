@@ -1,6 +1,6 @@
 [project]
 name = "aiwe"
-version = "0.0.1"
+version = "0.0.2"
 description = "A private web app for long-lived projects worked on with AI agents."
 readme = "README.md"
 authors = [{ name = "pybass" }]

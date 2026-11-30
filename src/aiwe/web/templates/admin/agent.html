@@ -16,6 +16,15 @@
   </label>
   <button class="primary">Save</button>
 </form>
+<h2>Users</h2>
+<p class="muted">Only the checked users write to {{ agent.name }}. Every user of a project reads its answers.</p>
+{# A checkbox is named by its username: a browser posts only the checked ones. #}
+<form class="checks" method="post" action="/admin/agents/{{ agent.id }}/access">
+  {% for username, is_open in agent_access.items() %}
+  <label><input type="checkbox" name="{{ username }}"{% if is_open %} checked{% endif %}> {{ username }}{% if username == request.state.user.username %} <span class="muted">you</span>{% endif %}</label>
+  {% endfor %}
+  <button class="primary">Save</button>
+</form>
 <h2>Model</h2>
 {% if model_setting.models %}
 <p class="muted">What {{ agent.name }} writes with in every project. A project and a chat may set their own.</p>

@@ -196,13 +196,13 @@ class Api:
         """Give user *username* the level *level* in project *project_slug*; None takes their access away. Full access.
 
         *level* is `read`, `propose` or `full`. A user with `read` sees the chats, the files and the proposals of the
-        project. One with `propose` also creates chats, names a chat that has no title, writes proposals, and deletes
-        their own: the level for a user who writes to no agent and asks through another user. One with `full` writes
-        to the agents open to them, sends and declines proposals, stops agents, renames and trashes chats, sets
-        models, and changes this list; they create chats too, and write no proposal. A proposal a user wrote stays
-        when their level changes. The change holds from the user's next request. Nobody changes their own level, so a
-        project always keeps a user with `full`. NotFoundError for a slug no project has, or an unknown user;
-        InvalidOperationError for the caller's own username, or any other level.
+        project. One with `propose` also creates chats, names a chat that has no title, writes proposals, and changes
+        and deletes their own: the level for a user who writes to no agent and asks through another user. One with
+        `full` writes to the agents open to them, sends and declines proposals, stops agents, renames and trashes
+        chats, sets models, and changes this list; they create chats too, and write no proposal. A proposal a user
+        wrote stays when their level changes. The change holds from the user's next request. Nobody changes their own
+        level, so a project always keeps a user with `full`. NotFoundError for a slug no project has, or an unknown
+        user; InvalidOperationError for the caller's own username, or any other level.
         """
         project = self._get_project(current_user, project_slug, AccessLevel.FULL)
         if username == current_user.username:
@@ -286,8 +286,8 @@ class Api:
 
         For a chat nobody needs, such as a test or one that went wrong. Its `in_trash` is then true, and a client
         lists it apart from the other chats. Nothing of it is deleted: its messages and its proposals are read as
-        before. `send_message` refuses it, and so do `create_proposal`, `send_proposal` and `delete_proposal`. The
-        app moves its text file from `.aiwe/chats/` to `.aiwe/trash/chats/<chat_id>.txt` of the
+        before. `send_message` refuses it, and so does every method that writes, changes, sends or deletes a proposal.
+        The app moves its text file from `.aiwe/chats/` to `.aiwe/trash/chats/<chat_id>.txt` of the
         project folder, and keeps it up to date there. The search of an agent skips that folder, so agents no longer
         find the chat when they search the others; one may still read the file by its path, and an agent that read
         the chat before still remembers it. The chat loses its mark, and gets none while it is in the trash, with a
@@ -503,7 +503,8 @@ class Api:
     # --- Proposals ---
     # A proposal is a message a user with `propose` wrote for another user to send: the way to ask an agent for a user
     # who may write to none. It waits in its chat, and every user of the project sees it there. A user with `full` and
-    # an open agent sends it as their own message, changed or not, or declines it. It is not a message: no agent ever
+    # an open agent sends it as their own message, changed or not, or declines it. Until then its author may change it
+    # or delete it; after that it is gone, and nothing tells its author. It is not a message: no agent ever
     # gets it, the text file of the chat does not hold it, and neither does the record of any run. Its id is unique
     # in the whole app and never used again. A method names a proposal that exists by *proposal_id* alone. A proposal
     # is sent one at a time, by a user who acts: the app sends none by itself.
@@ -531,6 +532,21 @@ class Api:
         if level == AccessLevel.FULL:
             raise ForbiddenError("with full access you write to an agent yourself, not a proposal")
         self._core.services.message.create_proposal(chat_id, current_user.id, text, files)
+
+    def update_proposal(self, current_user: User, proposal_id: int, text: str) -> None:
+        """Give proposal *proposal_id* the text *text*. Only its author, with propose access.
+
+        For an author who saw a mistake. *text* is stored as given. Only the text changes: the files of the proposal
+        stay as they are, and none is added. The time it was written stays, so the chat does not move in
+        `list_chats`. A proposal that was sent or declined is gone, and its author changes nothing of it.
+        NotFoundError for an id no proposal has; ForbiddenError for a proposal of another user, whatever the level of
+        the caller; InvalidOperationError for an empty text or one of whitespace only, or a proposal of a chat in the
+        trash.
+        """
+        proposal = self._get_proposal(current_user, proposal_id, AccessLevel.PROPOSE)
+        if proposal.user_id != current_user.id:
+            raise ForbiddenError("only its author changes a proposal")
+        self._core.services.message.update_proposal(proposal_id, text)
 
     def delete_proposal(self, current_user: User, proposal_id: int) -> None:
         """Delete proposal *proposal_id*. Propose access for its author; full access for a proposal of another user.

@@ -642,6 +642,16 @@ button.link:enabled:hover {
   justify-self: start;
 }
 
+/* The users an agent is open to: one checkbox each, and the button under them. */
+.checks {
+  display: grid;
+  justify-items: start;
+}
+
+.checks button {
+  margin-top: .6rem;
+}
+
 .line {
   display: flex;
   flex-wrap: wrap;
@@ -817,8 +827,8 @@ body:has(.shell) main {
   }
 }
 
-/* The mark before the title of a chat. A ring that pulses: an agent works there. A dot: an answer nobody has opened
-   yet, red when it failed or was stopped. */
+/* The mark before the title of a chat. A ring that pulses: an agent works there. A dot filled by half: a proposal
+   waits there. A dot: an answer nobody has opened yet, red when it failed or was stopped. */
 .mark {
   display: inline-block;
   width: .55rem;
@@ -830,6 +840,10 @@ body:has(.shell) main {
 
 .mark.working {
   animation: working 1.4s ease-in-out infinite;
+}
+
+.mark.proposal {
+  background: linear-gradient(to right, var(--accent) 50%, transparent 50%);
 }
 
 .mark.new {
@@ -1069,6 +1083,65 @@ body:has(.shell) main {
   font-weight: 600;
 }
 
+/* The proposals of a chat, under its messages: a line above sets them off. Without a proposal, as after the last one
+   was deleted on the page, there is no block. */
+.proposals {
+  margin-top: 1.5rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
+}
+
+.proposals:not(:has(.proposal)) {
+  display: none;
+}
+
+.proposals > p {
+  margin: 0;
+  font-size: .9rem;
+}
+
+.proposals ul {
+  gap: .75rem;
+  margin: .75rem 0 0;
+}
+
+/* A proposal is a box at the right, like a message of the user. Its border is dashed: it is not sent. */
+.proposal {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: .55rem .85rem;
+  border: 1px dashed var(--muted);
+  border-radius: .4rem;
+  overflow-wrap: anywhere;
+}
+
+.proposal > * + * {
+  margin-top: .25rem;
+}
+
+.proposal .meta {
+  font-size: .9rem;
+}
+
+.proposal .text {
+  white-space: pre-wrap;
+}
+
+.proposal .line {
+  gap: .5rem;
+  margin-top: .5rem;
+}
+
+/* The proposal the form holds: a line says so in place of its buttons. */
+.proposal.picked {
+  border-color: var(--accent);
+}
+
+.proposal.picked .line,
+.proposal:not(.picked) .note {
+  display: none;
+}
+
 /* A line over the form: the page cannot reach the server, the sign-in is gone, or a message was refused. */
 .notice {
   width: 100%;
@@ -1130,6 +1203,30 @@ body:has(.shell) main {
   }
 }
 
+/* The first line of the form while it holds a proposal: whose it is, and the button that gives the form back. */
+.compose .from {
+  display: flex;
+  gap: .75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.compose:not(.holding) .from {
+  display: none;
+}
+
+/* The form of a user who proposes has no agents. While it holds their proposal it changes the text alone. */
+.compose.holding:not(:has(.pick)) .attach {
+  display: none;
+}
+
+/* What that form says in place of the agents. */
+.compose .line > .muted {
+  font-size: .9rem;
+}
+
 /* While files are dragged over the page. */
 .compose.drop {
   outline: 2px dashed var(--accent);
@@ -1181,6 +1278,11 @@ body:has(.shell) main {
 
 .files button:hover {
   color: var(--danger);
+}
+
+/* A file of the proposal the form sends: no button takes it back. */
+.files .kept {
+  padding: 0 .55rem;
 }
 
 .compose .line {

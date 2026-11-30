@@ -6,8 +6,8 @@
 
 The dev app is `just dev`: port 3000, data in `./data`. Every command signs in by itself, as `admin` or as the user
 named with `--as`: in the dev app the password of a user is their username. An empty database first gets the admin
-and the agents `claude` and `codex`. For a dev app on another port, such as the one of a git worktree, name the port
-in `DEVAPP_PORT`.
+and the agents `claude` and `codex`, open to the admin. For a dev app on another port, such as the one of a git
+worktree, name the port in `DEVAPP_PORT`.
 """
 
 import argparse
@@ -74,15 +74,17 @@ def request(
 
 
 def login(user: str) -> str:
-    """The `Cookie` header of a fresh sign-in of *user*; an empty database first gets the admin and the agents."""
+    """The `Cookie` header of a fresh sign-in of *user*; an empty database first gets the admin and agents open to them."""
     account = [("username", user), ("password", user)]
     reply = request("POST", "/login", None, account)
     # The dev database is deleted with every change of the schema, so the script sets up an empty one itself.
     if reply.status != 303 and request("GET", "/login", None).headers.get("location") == "/setup":
         admin = request("POST", "/setup", None, [("username", "admin"), ("password", "admin")])
         for kind in ("claude", "codex"):
-            request("POST", "/admin/agents", admin.cookie, [("kind", f"{kind}-cli"), ("name", kind)])
-        sys.stderr.write("the database was empty: created the admin and the agents claude and codex\n")
+            created = request("POST", "/admin/agents", admin.cookie, [("kind", f"{kind}-cli"), ("name", kind)])
+            # A new agent is open to nobody. The answer leads to the page of the agent.
+            request("POST", f"{created.headers['location']}/access", admin.cookie, [("admin", "on")])
+        sys.stderr.write("the database was empty: created the admin and the agents claude and codex, open to the admin\n")
         reply = request("POST", "/login", None, account)
     if reply.status != 303:
         sys.exit(f"sign-in of {user} failed with {reply.status}: {reply.body}")

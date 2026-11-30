@@ -1,11 +1,48 @@
-{#- The messages of a chat, from `messages` and what `message.html` needs. The chat page includes it, and the answer
-    to a sent message is this list anew, which takes the place of the one on the page. -#}
-{% if messages %}
-<ul>
-  {% for message in messages %}
-  {% include "chat/message.html" %}
-  {% endfor %}
-</ul>
-{% else %}
-<p class="muted">No messages yet.</p>
-{% endif %}
+{#- The messages of a chat and, under them, the proposals that wait there: from `messages`, `proposals`, `can_send`
+    and what `message.html` needs. The chat page includes it, and the answer to a sent message or a written proposal
+    is this list anew, which takes the place of the one on the page. One box holds both lists: the box of the page
+    is reversed, and would show a second child over the first.
+
+    A proposal is no message: no agent gets it. A user with full access sends it or declines it; `can_send` says
+    whether an agent is open to the user, so that they may send one. Its author changes it or deletes it. The button
+    that sends or changes puts the proposal into the form of the page, which `chat.js` does. The button that declines
+    or deletes posts by htmx: the answer has no body, and the proposal leaves the page. No button in a chat of the
+    trash. -#}
+<div>
+  {% if messages %}
+  <ul>
+    {% for message in messages %}
+    {% include "chat/message.html" %}
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No messages yet.</p>
+  {% endif %}
+  {% if proposals %}
+  <section class="proposals" aria-label="Proposals">
+    <p class="muted">Proposals. No agent gets one until a user with full access sends it.</p>
+    <ul>
+      {% for proposal in proposals %}
+      {% set own = access == "propose" and proposal.user_id == request.state.user.id %}
+      <li class="proposal" data-proposal="{{ proposal.id }}">
+        <div class="meta"><b>{{ proposal.username }}</b> <span class="muted">proposes · <time datetime="{{ proposal.created_at.isoformat() }}">{{ proposal.created_at | age }}</time></span></div>
+        <div class="text">{{ proposal.text }}</div>
+        {% for path in proposal.attachments %}
+        <div><a href="/projects/{{ chat.project_slug }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
+        {% endfor %}
+        {% if not chat.in_trash and (access == "full" or own) %}
+        <div class="line">
+          {% if own or can_send %}
+          <button type="button" class="small take">{{ "Edit" if own else "Send…" }}</button>
+          {% endif %}
+          <button class="small" hx-post="/proposals/{{ proposal.id }}/delete" hx-target="closest .proposal" hx-swap="delete">{{ "Delete" if own else "Decline" }}</button>
+        </div>
+        {# Shown in place of the buttons while the form holds the proposal. #}
+        <div class="meta muted note">In the form below</div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>

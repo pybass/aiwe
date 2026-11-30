@@ -13,7 +13,7 @@
       {% set project, chat = overview.project, overview.last_chat %}
       <li>
         <div>
-          <a href="/projects/{{ project.slug }}"><b>{{ project.name }}</b></a>{% if overview.level == "read" %} <small class="muted">read only</small>{% endif %}
+          <a href="/projects/{{ project.slug }}"><b>{{ project.name }}</b></a>{% if overview.level != "full" %} <small class="muted">{{ "read only" if overview.level == "read" else "you propose" }}</small>{% endif %}
           {% if overview.description %}<div class="about muted">{{ overview.description }}</div>{% endif %}
         </div>
         {% if chat %}<a href="/chats/{{ chat.id }}">{{ chat.shown_title }}</a>{% else %}<span class="muted">No chats yet</span>{% endif %}

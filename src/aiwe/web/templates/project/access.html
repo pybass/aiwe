@@ -6,7 +6,7 @@
 <div class="head">
   <h1>Access</h1>
 </div>
-<p class="muted">Read: sees the chats and files. Full: also writes to agents, and changes this list.</p>
+<p class="muted">Read: sees the chats and files. Propose: also writes proposals, which a user with full access sends. Full: writes to agents, and changes this list.</p>
 <div class="sheet">
   <ul class="rows">
     {% for username, level in levels.items() %}
@@ -20,6 +20,7 @@
         <select name="level" aria-label="Access of {{ username }}">
           <option value=""{% if level is none %} selected{% endif %}>No access</option>
           <option value="read"{% if level == "read" %} selected{% endif %}>Read</option>
+          <option value="propose"{% if level == "propose" %} selected{% endif %}>Propose</option>
           <option value="full"{% if level == "full" %} selected{% endif %}>Full</option>
         </select>
         <button>Save</button>
