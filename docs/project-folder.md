@@ -73,8 +73,8 @@ first chat file.
 - All chats share `drafts/`, as they share the project. An agent links a draft in its answer, and moves
   it into the project when the user takes it.
 - Work the user asked for is not a draft, even while it still changes: it goes into the project, where
-  the history keeps its versions. Of the rest, a file beyond the request goes into `drafts/`, and so
-  does a change the user wants to see before it is made.
+  the history keeps its versions. A change the user wants to see before it is made goes into
+  `drafts/`.
 - `scratch/`: the working files of agents, one folder per chat, `<chat id>/`. The app makes the folder
   before an agent starts. The agents of one chat share it.
 - An agent gets the folder as `TMPDIR`, so the temporary files of the commands it runs land there, not

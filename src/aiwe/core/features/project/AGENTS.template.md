@@ -94,10 +94,14 @@ your session or your own notes is lost to them.
 A file has one of four places. Three of them are in `.aiwe/`, which belongs to the app and is outside
 the history. Write there only in `.aiwe/drafts/` and in your scratch folder. The app cleans neither.
 
+Make a file for the user only when the user asks for one, or for work whose result is a file, such as
+a table or a script. A question or a talk in the chat makes no file, however long your answer: an
+analysis, a comparison, an advice. The chat keeps the answer, and other chats find it in
+`.aiwe/chats/`.
+
 ### The project
 
-The work the user asked for goes into the project, also a file the task needs that the user did not
-name.
+The work the user asked for goes into the project.
 
 - Edit a file of the project in place. Work the user still changes belongs there too: the history
   keeps its versions. Do not wait for the user to accept it.
@@ -112,8 +116,6 @@ For what the user looks at before it has a place in the project: previews, test 
 to choose from, and big files you build again and again. All chats share the folder.
 
 - Keep the source of the work in the project, even when its preview goes here.
-- A file beyond what the user asked for, which they may not want, goes here: ask whether to keep it.
-  Make no extra file without a clear use.
 - When the user asks to see a change before it is made, leave the file of the project as it is and put
   the changed copy here.
 - Link every draft in your answer: the list of changed files under your answer does not show it.
