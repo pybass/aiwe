@@ -148,7 +148,8 @@ class Api:
     def create_project(self, current_user: User, project_slug: str, name: str) -> None:
         """Create a project with a folder for its files, and give *current_user* `full` in it. Any user who may create projects.
 
-        *project_slug* names the folder and the URL and never changes; it is unique among the projects of all users.
+        *project_slug* names the folder and the URL until `set_project_slug` gives the project another; it is unique
+        among the projects of all users.
         *name* is what people see: any text, not unique, with the spaces around it dropped. The folder starts as a git
         repository with one commit, `New project`, that holds `README.md` with the name, an empty `RULES.md` for the
         rules of the project, and `.gitignore`; `AGENTS.md`, the app's rules for agents with the rules of the server,
@@ -181,6 +182,30 @@ class Api:
     def get_project(self, current_user: User, project_slug: str) -> Project:
         """Project *project_slug*. Read access. NotFoundError for a slug no project has."""
         return self._get_project(current_user, project_slug, AccessLevel.READ)
+
+    def rename_project(self, current_user: User, project_slug: str, name: str) -> None:
+        """Give project *project_slug* the name *name*. Full access.
+
+        *name* is what people see: any text, not unique, with the spaces around it dropped. It may change at any
+        time, also while an agent writes in the project: nothing but the pages of the app shows it. `README.md` of the
+        project keeps the title it has. NotFoundError for a slug no project has; InvalidOperationError for an empty
+        name.
+        """
+        self._core.services.project.rename_project(self._get_project(current_user, project_slug, AccessLevel.FULL).id, name)
+
+    def set_project_slug(self, current_user: User, project_slug: str, new_slug: str) -> None:
+        """Give project *project_slug* the slug *new_slug*, and rename its folder to it. Full access.
+
+        From then on *new_slug* names the project in every method here and in its URL, and *project_slug* names none:
+        it is free for another project at once, so an old link to a page or a file of the project leads nowhere, or
+        to the project that took the slug since. A chat is named by its id, so a link to one still works. The files,
+        their history and the chats move with the folder, and an agent goes on in the session it has in a chat. The
+        slug the project already has changes nothing. The slug of the system project never changes: the app finds
+        that project by it. NotFoundError for a slug no project has. InvalidOperationError for a slug not of 1 to 64
+        lowercase letters, digits and dashes, a taken slug, a folder of that name already in the data dir's
+        `projects/`, the system project, or while an agent writes in the project: its CLI works in the folder.
+        """
+        self._core.services.project.set_slug(self._get_project(current_user, project_slug, AccessLevel.FULL).id, new_slug)
 
     def get_project_access(self, current_user: User, project_slug: str) -> AccessLevel:
         """The level of *current_user* in project *project_slug*, so a client offers only what they may do. Read access.

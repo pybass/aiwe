@@ -255,7 +255,7 @@ main:has(> .frame) {
 }
 
 /* The mark before a section, in a shape of the mark of the app: a dot for people, a diamond for agents, a tile for
-   the programs of the server. */
+   the programs of the server. A bar, a line of writing, stands for a name. */
 .side a::before {
   flex: none;
   width: .55rem;
@@ -281,6 +281,11 @@ main:has(> .frame) {
 
 .side .software::before {
   border-radius: .15rem;
+}
+
+.side .name::before {
+  height: .2rem;
+  border-radius: .1rem;
 }
 
 /* The page is as wide as its widest part needs: a table with long lines takes the whole frame, a short list does
@@ -373,6 +378,11 @@ summary.row::-webkit-details-marker {
 .row b,
 .projects b {
   font-weight: 600;
+}
+
+/* The fields of the rows of a sheet keep one width, so their buttons stand in a column. */
+.sheet .row .line input {
+  width: 18rem;
 }
 
 /* In a list of agents the two lists of a model setting keep one width each, so they stand in columns. */

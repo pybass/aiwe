@@ -39,6 +39,29 @@ def create_router(api: Api) -> APIRouter:
             return RedirectResponse(f"/projects/{project_slug}/files/README.md", status_code=303)
         return templates.TemplateResponse(request, "project/project.html", project_frame(api, request, project_slug))
 
+    @router.get("/projects/{project_slug}/settings/name", response_class=HTMLResponse)
+    def name_page(request: Request, project_slug: str) -> HTMLResponse:
+        """The Name and slug page of the project's settings: the two, each in a form that changes it."""
+        current_user = request.state.user
+        context = {
+            "project": api.get_project(current_user, project_slug),
+            "access": api.get_project_access(current_user, project_slug),
+        }
+        return templates.TemplateResponse(request, "project/name.html", context)
+
+    @router.post("/projects/{project_slug}/settings/name")
+    def name_set(request: Request, project_slug: str, form: Form) -> RedirectResponse:
+        """Give the project a new name."""
+        api.rename_project(request.state.user, project_slug, form.get("name", ""))
+        return RedirectResponse(f"/projects/{project_slug}/settings/name", status_code=303)
+
+    @router.post("/projects/{project_slug}/settings/slug")
+    def slug_set(request: Request, project_slug: str, form: Form) -> RedirectResponse:
+        """Give the project a new slug, and open the page at its new address."""
+        new_slug = form.get("slug", "")
+        api.set_project_slug(request.state.user, project_slug, new_slug)
+        return RedirectResponse(f"/projects/{new_slug}/settings/name", status_code=303)
+
     @router.get("/projects/{project_slug}/settings/access", response_class=HTMLResponse)
     def access_page(request: Request, project_slug: str) -> HTMLResponse:
         """The Access page of the project's settings: every user with their level, and the forms that change it."""

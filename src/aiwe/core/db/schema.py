@@ -32,7 +32,7 @@ CREATE TABLE sessions (
 -- A project is one topic of work. Its files live in the folder `projects/<slug>/` of the data dir.
 CREATE TABLE projects (
     id INTEGER PRIMARY KEY,
-    -- The folder name and the URL: 1 to 64 lowercase letters, digits and dashes. Never changes.
+    -- The folder name and the URL: 1 to 64 lowercase letters, digits and dashes. A user may change it.
     slug TEXT NOT NULL UNIQUE,
     -- What people see: any text.
     name TEXT NOT NULL,

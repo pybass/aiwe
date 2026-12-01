@@ -28,6 +28,10 @@ class User:
         )
 
 
+# The slug of the system project: the app makes it for the admin, and takes the rules of the server from it.
+SYSTEM_PROJECT_SLUG = "system"
+
+
 @dataclass(frozen=True)
 class Project:
     """One topic of work: a row in `projects`, and the folder `projects/<slug>/` of the data dir that holds its files.
@@ -36,7 +40,7 @@ class Project:
     """
 
     id: int
-    slug: str  # the folder name and the URL: 1 to 64 lowercase letters, digits and dashes; never changes
+    slug: str  # the folder name and the URL: 1 to 64 lowercase letters, digits and dashes; a user may change it
     name: str  # what people see: any text, not unique
     default_agent_id: int | None  # the agent the form of a new chat starts on; None = the default agent of the app
 
@@ -44,6 +48,11 @@ class Project:
     def from_row(cls, row: sqlite3.Row) -> Self:
         """The project in a row of `projects`."""
         return cls(id=row["id"], slug=row["slug"], name=row["name"], default_agent_id=row["default_agent_id"])
+
+    @property
+    def is_system(self) -> bool:
+        """Whether this is the system project: the app finds it by its slug, so that slug never changes."""
+        return self.slug == SYSTEM_PROJECT_SLUG
 
 
 class AccessLevel(StrEnum):

@@ -1,6 +1,7 @@
 # Project folder
 
-What the app keeps in a project folder, who may change it, and how the app shows its files.
+How a project and its folder are named, what the app keeps in the folder, who may change it, and how the
+app shows its files.
 
 A project folder is useful without the app. Copied to another computer, it still holds the files,
 their history and the chats, and an agent started there can read them all.
@@ -47,6 +48,20 @@ answer another agent.
 - `AGENTS.md` of the system project differs in two places. It tells that `RULES.md` there holds for
   every project. And it lets the agent read and change files outside the folder, on the whole server:
   such a change has no history, so the agent names it in its answer.
+
+## Name and slug
+
+- A project has a name and a slug. The name is what people see: any text. The slug names the folder,
+  `projects/<slug>/`, and the address of the project.
+- A user with full access changes each of them in the settings of the project.
+- A new name changes nothing in the folder: `README.md` keeps its title.
+- A new slug renames the folder. The files, their history and the chats move with it.
+- The app refuses a new slug while an agent writes in the project: its CLI works in the folder.
+- The old address is not kept. A link to a page or a file of the project then leads nowhere, or to a
+  project that took the slug since. A link to a chat still works: it names the chat by its id.
+- An agent goes on in the session it has in a chat: its CLI finds a session by its id, not by the folder.
+  It may still try a path it remembers from before.
+- The slug of the system project does not change: the app finds that project by it.
 
 ## `.aiwe`
 

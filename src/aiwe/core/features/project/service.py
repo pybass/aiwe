@@ -1,4 +1,4 @@
-"""The projects: creating one, finding the projects of a user, its default agent, and who may open a project."""
+"""The projects: creating one, finding the projects of a user, its name, slug and default agent, and who may open it."""
 
 import re
 import shutil
@@ -10,13 +10,10 @@ from typing import override
 
 from jinja2 import Environment
 
-from aiwe.core.db.models import AccessLevel, Chat, Project
+from aiwe.core.db.models import SYSTEM_PROJECT_SLUG, AccessLevel, Chat, Project
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.service import Service
-
-# The slug of the system project: the app makes it for the admin, and takes the rules of the server from it.
-SYSTEM_PROJECT_SLUG = "system"
 
 
 @dataclass(frozen=True)
@@ -84,12 +81,8 @@ class ProjectService(Service):
         is there too, outside the history. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits
         and dashes, a taken slug, a folder of that name already in `projects/`, or an empty name.
         """
-        # The slug reaches the disk and the URL: this check keeps it inside `projects/` and short enough for a folder.
-        if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", project_slug) is None:
-            raise InvalidOperationError("a slug is up to 64 lowercase letters, digits and dashes")
-        name = name.strip()
-        if not name:
-            raise InvalidOperationError("the project name is empty")
+        _ensure_slug(project_slug)
+        name = _clean_name(name)
         self._create(user_id, project_slug, name, f"# {name}\n")
 
     def create_system_project(self) -> None:
@@ -195,6 +188,45 @@ class ProjectService(Service):
             raise NotFoundError(f"project {project_slug} not found")
         return Project.from_row(row)
 
+    def rename_project(self, project_id: int, name: str) -> None:
+        """Give the project the name *name*, with the spaces around it dropped; its `README.md` stays as it is.
+
+        InvalidOperationError for an empty name.
+        """
+        name = _clean_name(name)
+        with self.core.db.transaction() as conn:
+            conn.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
+
+    def set_slug(self, project_id: int, new_slug: str) -> None:
+        """Give the project the slug *new_slug*, and rename its folder to it; the slug it has changes nothing.
+
+        The old slug is free again at once. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits
+        and dashes, a taken slug, a folder of that name already in `projects/`, the system project, or while an agent
+        writes in the project: its CLI works in the folder.
+        """
+        _ensure_slug(new_slug)
+        with self.core.db.transaction() as conn:
+            project = Project.from_row(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+            if new_slug == project.slug:
+                return
+            if project.is_system:
+                raise InvalidOperationError("the slug of the system project cannot change: the app finds the project by it")
+            if conn.execute("SELECT 1 FROM projects WHERE slug = ?", (new_slug,)).fetchone() is not None:
+                raise InvalidOperationError(f"the slug {new_slug} is taken")
+            # One statement checks and sets, so no agent starts in the project between the two.
+            sql = (
+                "UPDATE projects SET slug = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM messages JOIN chats"
+                " ON chats.id = chat_id WHERE chats.project_id = projects.id AND kind = 'answer' AND finished_at IS NULL)"
+            )
+            if conn.execute(sql, (new_slug, project_id)).rowcount == 0:
+                raise InvalidOperationError("an agent writes in the project: wait until it has finished, or stop it")
+            # Last in the transaction, so a folder that cannot be renamed takes the new slug back with it. A folder
+            # already there belongs to no project: `rename` would take the place of an empty one without a word.
+            path = self.core.projects_dir / new_slug
+            if path.exists():
+                raise InvalidOperationError(f"a folder named {new_slug} already exists")
+            (self.core.projects_dir / project.slug).rename(path)
+
     def set_default_agent(self, project_id: int, agent_id: int | None) -> None:
         """Name agent *agent_id* as the one the form of a new chat of the project starts on; None names none.
 
@@ -238,3 +270,20 @@ class ProjectService(Service):
             else:
                 sql = "INSERT OR REPLACE INTO project_access (project_id, user_id, level) VALUES (?, ?, ?)"
                 conn.execute(sql, (project_id, row["id"], level))
+
+
+def _ensure_slug(project_slug: str) -> None:
+    """InvalidOperationError unless *project_slug* may be the slug of a project: 1 to 64 lowercase letters, digits and dashes.
+
+    The slug reaches the disk and the URL: this check keeps it inside `projects/` and short enough for a folder.
+    """
+    if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", project_slug) is None:
+        raise InvalidOperationError("a slug is up to 64 lowercase letters, digits and dashes")
+
+
+def _clean_name(name: str) -> str:
+    """*name* as the name of a project, without the spaces around it; InvalidOperationError when nothing is left."""
+    name = name.strip()
+    if not name:
+        raise InvalidOperationError("the project name is empty")
+    return name

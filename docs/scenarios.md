@@ -91,3 +91,9 @@ The cases use three agents:
     own message. The kid reads the answer.
 26. **Change before sending.** The parent makes the proposal clearer first, then sends it.
 27. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
+
+## Projects
+
+28. **A new name.** The project `italy-2026` grew into all the trips of the family. The user names it
+    "Trips" and changes its slug to `trips`. The files and the chats stay, and the agents remember
+    their work.
