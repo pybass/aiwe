@@ -7,13 +7,14 @@ their history and the chats, and an agent started there can read them all.
 
 ## Files
 
-- `README.md`: what the project is, its rules, where its files are. The user and agents edit it.
-  Agents read it at the start of every run. Created as `# <name>`.
-- `MEMORY.md`: what agents learned from the user. Agents write it; the user may change or delete
-  any line. Agents read it at the start of every run. Created with one header line.
-- `AGENTS.md`: the app's rules for agents, with the rules of the server in them. The app writes it
-  again before every run of an agent, when its text is not current; nobody else edits it. It is not
-  in the history.
+- `README.md`: the front page of the project, for people: what the project is, its key facts, links
+  to its important files. The user and agents edit it. Agents read it at the start of every run.
+  Created as `# <name>`.
+- `RULES.md`: the rules of the project for its agents. Created empty. More under
+  [Rules of a project](#rules-of-a-project).
+- `AGENTS.md`: the app's rules for agents, with the rules of the server and of the project in them.
+  The app writes it again before every run of an agent, when its text is not current; nobody else
+  edits it. It is not in the history.
 - `.gitignore`: created with `/AGENTS.md` and `.DS_Store`; after that it is the project's file.
 
 The rules for agents live in the template of `AGENTS.md`,
@@ -21,24 +22,31 @@ The rules for agents live in the template of `AGENTS.md`,
 times comes with the message it holds for, and is not in the template: how to name a chat, and how to
 answer another agent.
 
+## Rules of a project
+
+- `RULES.md` holds the rules the users of a project set for its agents: what tells an agent how to
+  work goes there, not in `README.md`. An agent writes it in a chat, when a user asks for a rule.
+- The app puts its text into `AGENTS.md` of the project. So a change, one made by hand too, holds
+  for every run of an agent that starts after it. The rules do not change how the app works.
+- The app does not check its size: the agent is told to keep it under 8 KB. A Codex CLI reads only
+  the first 32 KiB of `AGENTS.md`.
+- What a user asks an agent to remember, the agent writes to `RULES.md` when it is a rule, and
+  otherwise to `README.md` or the file the user names.
+
 ## The system project
 
 - The app makes one project by itself, with the slug `system`: when the first admin is created, or
   at a start on a server whose admin has none yet. The admin has full access to it. In all else it
   is a project like any other: chats, files, history, access.
 - Its `RULES.md` holds the rules of the server, which the admin sets for every agent in every
-  project. An agent writes the file in a chat there, as it writes any file. It is created empty.
-- The app puts the text of `RULES.md` into `AGENTS.md` of every project, as a section of its own. An
-  empty file gives no section.
-- Where `README.md` of a project says otherwise, `README.md` holds. The rules of the server do not
-  change how the app works.
-- A change of `RULES.md` holds for every run of an agent that starts after it, in any project, a
-  change made by hand too.
-- The app does not check the size of `RULES.md`: the agent is told to keep it under 8 KB. A Codex CLI
-  reads only the first 32 KiB of `AGENTS.md`.
-- `AGENTS.md` of the system project differs in two places. It tells how to write `RULES.md`. And it
-  lets the agent read and change files outside the folder, on the whole server: such a change has no
-  history, so the agent names it in its answer.
+  project. It is written, read and kept short like `RULES.md` of any project.
+- The app puts its text into `AGENTS.md` of every project, as a section of its own, before the rules
+  of the project. An empty file gives no section.
+- Where `RULES.md` of a project says otherwise, the rule of the project holds. The rules of the
+  server do not change how the app works.
+- `AGENTS.md` of the system project differs in two places. It tells that `RULES.md` there holds for
+  every project. And it lets the agent read and change files outside the folder, on the whole server:
+  such a change has no history, so the agent names it in its answer.
 
 ## `.aiwe`
 

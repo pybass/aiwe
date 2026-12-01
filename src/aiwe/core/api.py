@@ -149,8 +149,9 @@ class Api:
 
         *project_slug* names the folder and the URL and never changes; it is unique among the projects of all users.
         *name* is what people see: any text, not unique, with the spaces around it dropped. The folder starts as a git
-        repository with one commit, `New project`, that holds `README.md` with the name, `MEMORY.md` and `.gitignore`;
-        `AGENTS.md`, the app's rules for agents with the rules of the server, is there too, outside the history.
+        repository with one commit, `New project`, that holds `README.md` with the name, an empty `RULES.md` for the
+        rules of the project, and `.gitignore`; `AGENTS.md`, the app's rules for agents with the rules of the server,
+        is there too, outside the history.
         The slug `system` is taken from the first: the app's own project has it. ForbiddenError for a user the
         admin lets create no project. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits and
         dashes, a taken slug, a folder of that name already in the data dir's `projects/`, or an empty name.
@@ -426,7 +427,8 @@ class Api:
         stays as it is with no such files, and the next commit takes the changes.
 
         Before the agent starts, the app writes `AGENTS.md` of the project again when its text is not current: the
-        rules of the server in it are `RULES.md` of the system project as it is then.
+        rules of the server in it are `RULES.md` of the system project as it is then, and the rules of the project
+        are its own `RULES.md`.
 
         When the answer is final, the app also writes the whole chat as text to `.aiwe/chats/<chat_id>.txt` of the
         project folder, over the file that is there: every message with its author and whom it is for, the questions

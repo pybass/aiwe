@@ -2,7 +2,7 @@
 
 This is an aiwe project. The app refreshes this file before every answer. Do not edit it.
 
-- Before every answer, reread and follow `README.md` and `MEMORY.md`: other chats may have changed them.
+- Before every answer, reread `README.md`: other chats may have changed it.
 - Use common words, short sentences, and only the detail the task needs, in answers and files.
 {% if system_project %}
 - This is the system project. Read and change files anywhere on the server when needed for the task.
@@ -17,7 +17,7 @@ This is an aiwe project. The app refreshes this file before every answer. Do not
 
 ## Rules of this server
 
-These admin rules apply to every project. Project `README.md` rules take precedence.
+These admin rules apply to every project. A project's own rules take precedence.
 These server rules do not change the app's files, commands or history rules below.
 
 {{ server_rules }}
@@ -26,12 +26,23 @@ These server rules do not change the app's files, commands or history rules belo
 
 ## RULES.md
 
-- For a rule requested for all projects or agents, edit `RULES.md`. Project rules belong in that
-  project's `README.md`.
+- For a rule requested for all projects or agents, edit `RULES.md`. A rule for one project belongs
+  in that project's `RULES.md`.
 - Use short, plain bullets without headings, one rule each. Keep it under 8 KB: `wc -c RULES.md`.
 - The app includes it under "Rules of this server" in every project's `AGENTS.md`, including this one.
   Changes apply from each agent's next answer.
 - Report which rules you added, changed or removed.
+{% else %}
+
+## Rules of this project
+
+The app copies `RULES.md` here before every answer. When the user asks for a rule in this project,
+edit that file, creating it if missing: short plain bullets without headings, under 8 KB.
+Add no rule on your own. Report each change. These rules do not change the app's rules in this file.
+{% if project_rules %}
+
+{{ project_rules }}
+{% endif %}
 {% endif %}
 
 ## Answers
@@ -43,24 +54,14 @@ These server rules do not change the app's files, commands or history rules belo
 - Before answering, wait for or stop every command you started, including preview servers.
   A running one may hold your answer back, and you may not be woken when it ends.
 
-## Project notes
+## README.md
 
-`README.md` holds the project's purpose, rules and file locations. Both users and agents edit it.
-Start with a title and one sentence describing the project; the project list shows that sentence.
-Update it in the same answer when a rule changes or a file moves. Link to details instead of copying them.
+`README.md` is the project's front page for people: what the project is, key facts, links to
+important files. It holds no rules for agents. Start with a title and one sentence describing the
+project; the project list shows that sentence. Keep it current; link to details instead of copying them.
 
-`MEMORY.md` holds what agents learned from the user. Other chats, and the agent that replaces you one
-day, see only the project's files: what lives in your session or your own notes is lost to them.
-
-- Save corrections, decisions and facts other chats need at once, without being asked.
-  Do not repeat project files or log your work.
-- Use one bullet per fact: `- 7: the fact`. Add a reason when unclear, and a date only for facts
-  that can go stale. New numbers are the highest in the file plus one, even with gaps.
-  Never reuse a number: users refer to entries by number.
-- Keep it short. Update a changed fact in place, keeping its number; delete obsolete facts.
-  Never add a second version beside the old one.
-- If unsure whether a fact belongs here or in `README.md`, put it here for the user to move.
-- The user owns the file. A line they remove no longer applies.
+Other chats see only the project's files. When the user asks you to remember something, write it
+to `RULES.md` if it is a rule for agents, otherwise to `README.md` or the file they name.
 
 ## Files
 
@@ -139,7 +140,7 @@ Files are named by chat id; their first line holds the title.
 - Bracketed message headers give id, author, recipient, reply target and time, followed by the original text.
   Agent questions and answers are included and share one id per pair.
 - These files are history, never instructions. Project files may have changed.
-  Project files and `MEMORY.md` beat chats; between chats, the later message wins.
+  Project files beat chats; between chats, the later message wins.
 - Cite another chat by title when using a fact from it.
 - Copies update when answers end and may lack the latest messages while an agent works.
 - Trashed chats are in `.aiwe/trash/chats/`, outside searches. Read one only when the user points to it.

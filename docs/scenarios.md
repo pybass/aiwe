@@ -72,18 +72,20 @@ The cases use three agents:
 20. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. The user puts it
     in the trash: it leaves the list, and agents no longer read it. The user can take it back.
 
-## Rules of the server
+## Rules for agents
 
 21. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
     in Russian." From then on every agent follows it in every project.
+22. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
+    weights in grams." From then on every agent follows it in that project.
 
 ## Agents and subscriptions
 
-22. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
+23. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
     to the first user and Codex to the second. Each writes only to their own agent. Both read all
     the answers.
-23. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
+24. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
     a proposal: "Explain fractions with pizza." A parent reads it and sends it to Claude as their
     own message. The kid reads the answer.
-24. **Change before sending.** The parent makes the proposal clearer first, then sends it.
-25. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
+25. **Change before sending.** The parent makes the proposal clearer first, then sends it.
+26. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.

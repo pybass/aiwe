@@ -75,6 +75,8 @@ agent follows in every project, such as the language to answer in: tell an agent
 add. An agent there is also allowed to work outside the project folder, on the whole server. More in
 [Project folder](https://github.com/pybass/aiwe/blob/main/docs/project-folder.md#the-system-project).
 
+Every other project has a `RULES.md` too, for its own rules.
+
 ### Other devices
 
 The app listens only on the server itself, at `127.0.0.1`. To open it from other devices, put a proxy with

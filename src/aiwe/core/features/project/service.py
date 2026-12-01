@@ -40,26 +40,33 @@ class ProjectService(Service):
     def write_agents_md(self, project_slug: str) -> None:
         """Write `AGENTS.md`, the app's rules for agents, into the folder of project *project_slug*, unless it is current.
 
-        The rules of the server are in it: `RULES.md` of the system project as it is on the disk now, when it has any
-        text. The system project gets rules of its own.
+        The rules of the server and of the project are in it: `RULES.md` of the system project and of this one, as they
+        are on the disk now. The system project gets a text of its own.
         """
-        rules_file = self.core.projects_dir / SYSTEM_PROJECT_SLUG / "RULES.md"
-        # An agent wrote the file. Bytes that are no UTF-8 must not fail every run, the one that repairs the file too.
-        server_rules = rules_file.read_text(encoding="utf-8", errors="replace").strip() if rules_file.is_file() else ""
         # The text is Markdown for an agent, not HTML. The block tags leave no empty lines behind.
         environment = Environment(autoescape=False, trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True)  # noqa: S701 -- escaping would change the rules an agent reads
         template = environment.from_string((Path(__file__).parent / "AGENTS.template.md").read_text())
-        text = template.render(system_project=project_slug == SYSTEM_PROJECT_SLUG, server_rules=server_rules)
+        text = template.render(
+            system_project=project_slug == SYSTEM_PROJECT_SLUG,
+            server_rules=self._read_rules(SYSTEM_PROJECT_SLUG),
+            project_rules=self._read_rules(project_slug),  # the text of the system project leaves it out
+        )
         file = self.core.projects_dir / project_slug / "AGENTS.md"
         # A current file is left alone: two agents may start in a project at once, and one would read the file while
         # the other writes it.
         if not file.is_file() or file.read_text() != text:
             file.write_text(text)
 
+    def _read_rules(self, project_slug: str) -> str:
+        """The text of `RULES.md` of project *project_slug*, without the space around it; empty when it has no such file."""
+        file = self.core.projects_dir / project_slug / "RULES.md"
+        # An agent wrote the file. Bytes that are no UTF-8 must not fail every run, the one that repairs the file too.
+        return file.read_text(encoding="utf-8", errors="replace").strip() if file.is_file() else ""
+
     def create_project(self, user_id: int, project_slug: str, name: str) -> None:
         """Add a project, give user *user_id* full access to it, and make its folder; the spaces around *name* are dropped.
 
-        The folder starts as a git repository with one commit: `README.md`, `MEMORY.md` and `.gitignore`. `AGENTS.md`
+        The folder starts as a git repository with one commit: `README.md`, `RULES.md` and `.gitignore`. `AGENTS.md`
         is there too, outside the history. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits
         and dashes, a taken slug, a folder of that name already in `projects/`, or an empty name.
         """
@@ -69,14 +76,13 @@ class ProjectService(Service):
         name = name.strip()
         if not name:
             raise InvalidOperationError("the project name is empty")
-        self._create(user_id, project_slug, name, {"README.md": f"# {name}\n"})
+        self._create(user_id, project_slug, name, f"# {name}\n")
 
     def create_system_project(self) -> None:
         """Make the system project, with full access for the admin; a no-op while the app has no admin, and once it is made.
 
-        It is a project like any other, known by its slug. It starts with an empty `RULES.md`, the rules of the server,
-        beside the files every project starts with. InvalidOperationError for a folder of that name already in
-        `projects/`.
+        It is a project like any other, known by its slug. Its `RULES.md`, empty at first as in every project, holds
+        the rules of the server. InvalidOperationError for a folder of that name already in `projects/`.
         """
         conn = self.core.db.conn
         admin = conn.execute("SELECT id FROM users WHERE is_admin = 1").fetchone()
@@ -86,13 +92,13 @@ class ProjectService(Service):
             "# System\n\nThe system project of this server. RULES.md holds the rules for the agents of every project."
             " An agent here may work on the whole server, not only in this folder.\n"
         )
-        self._create(admin["id"], SYSTEM_PROJECT_SLUG, "System", {"README.md": readme, "RULES.md": ""})
+        self._create(admin["id"], SYSTEM_PROJECT_SLUG, "System", readme)
 
-    def _create(self, user_id: int, project_slug: str, name: str, files: dict[str, str]) -> None:
+    def _create(self, user_id: int, project_slug: str, name: str, readme: str) -> None:
         """Add project *project_slug*, give user *user_id* full access to it, and make its folder as a git repository.
 
-        *files* are the files only this project starts with, by name, each with its text. InvalidOperationError for a
-        taken slug, or a folder of that name already in `projects/`.
+        *readme* is the text its `README.md` starts with. InvalidOperationError for a taken slug, or a folder of that
+        name already in `projects/`.
         """
         with self.core.db.transaction() as conn:
             if conn.execute("SELECT 1 FROM projects WHERE slug = ?", (project_slug,)).fetchone() is not None:
@@ -108,9 +114,8 @@ class ProjectService(Service):
             except FileExistsError as e:
                 raise InvalidOperationError(f"a folder named {project_slug} already exists") from e
             try:
-                for file_name, text in files.items():
-                    (path / file_name).write_text(text)
-                (path / "MEMORY.md").write_text("# Memory: what agents learned here. The user may change or delete any line.\n")
+                (path / "README.md").write_text(readme)
+                (path / "RULES.md").write_text("")  # there from the first, so the user sees in the files where the rules go
                 self.write_agents_md(project_slug)
                 # `AGENTS.md` changes with the app, not with the project: in the history, every new version of the app
                 # would show as a change of the project.
