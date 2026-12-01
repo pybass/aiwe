@@ -460,19 +460,22 @@ td.end {
   white-space: nowrap;
 }
 
-/* The page of the projects is a narrow column in the middle of the window: its title, and the list in a sheet. */
-.projects {
-  max-width: 46rem;
-  margin: 1.5rem auto 0;
+/* The page of the projects: its title, and the list in a sheet. It is wider than other pages: a project and its last
+   chats stand side by side. */
+main:has(> .projects) {
+  max-width: 64rem;
 }
 
-/* A project, its last chat, and when something last happened there. The chats start in one column. */
-.projects li {
+.projects {
+  margin-top: 1.5rem;
+}
+
+/* A project, and beside it its last chats. The chats start in one column down the list. */
+.projects .rows > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 14rem 2.5rem;
-  gap: 1rem;
-  align-items: baseline;
-  padding: .75rem 1rem;
+  grid-template-columns: minmax(0, 1fr) 28rem;
+  gap: 1.5rem;
+  padding: .8rem 1rem;
 }
 
 /* What a project is, under its name. */
@@ -480,17 +483,66 @@ td.end {
   font-size: .9rem;
 }
 
-/* The title of the last chat. A long one is cut short. */
-.projects li > a {
+/* The other users of a project, after a person: a small line under what the project is. */
+.projects .shared {
+  display: flex;
+  gap: .35rem;
+  align-items: center;
+  margin-top: .25rem;
+  font-size: .8rem;
+}
+
+.projects .shared svg {
+  flex: none;
+  width: .75rem;
+  height: .75rem;
+  fill: currentColor;
+}
+
+/* The last chats of a project, one line each. The room at the left is for the mark of a chat, so the titles start
+   in one line, with a mark or without. */
+.last-chats {
+  display: grid;
+  gap: .2rem;
+  margin: 0;
+  padding: 0 0 0 1.05rem;
+  list-style: none;
+}
+
+.last-chats li {
+  display: flex;
+  align-items: center;
+}
+
+/* The mark stands in the room at the left, which is as wide as the mark and the gap after it. */
+.last-chats .mark {
+  flex: none;
+  margin: 0 .5rem 0 -1.05rem;
+}
+
+/* The title of a chat, in the colour of the text as in the chats pane. A long one is cut short. */
+.last-chats a {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
+  color: var(--ink);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.projects time {
+.last-chats a.muted {
+  color: var(--muted);
+}
+
+.last-chats time {
+  margin-left: .5rem;
   font-size: .8rem;
-  text-align: right;
   white-space: nowrap;
+}
+
+/* The button that adds a chat stays smaller than a title. */
+.last-chats button {
+  font-size: .9rem;
 }
 
 /* A path or a setting in a table. Its column is as wide as it needs: the text beside it is broken first. */
@@ -1189,8 +1241,9 @@ body:has(.shell) main {
   margin: .75rem 0 0;
 }
 
-/* A proposal is a box at the right, like a message of the user. Its border is dashed: it is not sent. */
-.proposal {
+/* A proposal is a box at the right, like a message of the user. Its border is dashed: it is not sent. The tag is
+   named: the mark of a chat where a proposal waits has the class too. */
+li.proposal {
   align-self: flex-end;
   max-width: 85%;
   padding: .55rem .85rem;

@@ -139,8 +139,8 @@ class Chat:
 
     @property
     def shown_title(self) -> str:
-        """The title as people and agents read it: `New chat` while the chat has none."""
-        return self.title or "New chat"
+        """The title as people and agents read it: `Untitled` while the chat has none."""
+        return self.title or "Untitled"
 
 
 @dataclass(frozen=True)

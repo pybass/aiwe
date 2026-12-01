@@ -1,6 +1,7 @@
 """Reference file: the contract of every operation, for a web route or any other client that acts for a user."""
 
 from collections.abc import Collection
+from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO
 
@@ -161,17 +162,21 @@ class Api:
         self._core.services.project.create_project(current_user.id, project_slug, name)
 
     def list_projects(self, current_user: User) -> list[ProjectOverview]:
-        """The projects *current_user* has access to, at either level, each as a list of projects shows it. Any user may call.
+        """The projects *current_user* has access to, at any level, each as a list of projects shows it. Any user may call.
 
-        The project where something happened last comes first: `active_at` of a project is that of its `last_chat`,
-        the chat outside the trash where something happened last, as `list_chats` orders them. A project with no
-        such chat has `last_chat` None, and stands by the time it was created. `level` is the level of *current_user*
-        there, so a client shows where they only read or only propose. `description` is what `README.md` of the project says the
-        project is: the first paragraph after its title, on one line, read from the disk at every call. It is None
-        when the file is missing, and when what follows the title starts with no letter or digit, such as a list. It
-        is whatever an agent wrote: a client shows it as plain text.
+        `last_chats` of a project are its chats outside the trash where something happened last, three at most, as
+        `list_chats` orders them. The project where something happened last comes first: `active_at` of a project is
+        that of the first of its `last_chats`. A project with no such chat has none, and stands by the time it was
+        created. `marks` holds the mark of each chat of the project that has one, by chat id, as `list_chat_marks`
+        gives them. `level` is the level of *current_user* there, so a client shows where they only read or only
+        propose. `shared_with` names the other users the project is open to, by username, sorted. It is empty for
+        a user below `full`: only `full` sees the access list, as in `list_project_access`. `description` is what
+        `README.md` of the project says the project is: the first paragraph after its title, on one line, read from
+        the disk at every call. It is None when the file is missing, and when what follows the title starts with no
+        letter or digit, such as a list. It is whatever an agent wrote: a client shows it as plain text.
         """
-        return self._core.services.project.list_projects(current_user.id)
+        overviews = self._core.services.project.list_projects(current_user.id)
+        return [overview if overview.level == AccessLevel.FULL else replace(overview, shared_with=[]) for overview in overviews]
 
     def get_project(self, current_user: User, project_slug: str) -> Project:
         """Project *project_slug*. Read access. NotFoundError for a slug no project has."""

@@ -12,6 +12,7 @@ from jinja2 import Environment
 
 from aiwe.core.db.models import AccessLevel, Chat, Project
 from aiwe.core.errors import InvalidOperationError, NotFoundError
+from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.service import Service
 
 # The slug of the system project: the app makes it for the admin, and takes the rules of the server from it.
@@ -25,8 +26,10 @@ class ProjectOverview:
     project: Project
     level: AccessLevel  # of the user the list is for
     description: str | None  # the first paragraph of its `README.md` after the title, on one line; None = it has none
-    last_chat: Chat | None  # the chat outside the trash where something happened last; None = the project has none
-    active_at: datetime  # `active_at` of that chat; with no such chat, when the project was created
+    last_chats: list[Chat]  # the chats outside the trash where something happened last, the latest first: three at most
+    marks: dict[int, ChatMark]  # by chat id: the mark of each chat of the project that has one
+    shared_with: list[str]  # the usernames of the other users the project is open to, sorted
+    active_at: datetime  # `active_at` of the first of `last_chats`; with no such chat, when the project was created
 
 
 class ProjectService(Service):
@@ -128,21 +131,28 @@ class ProjectService(Service):
     def list_projects(self, user_id: int) -> list[ProjectOverview]:
         """The projects user *user_id* has access to, at any level, the one where something happened last first.
 
-        Reads `README.md` of every project from the disk, and the chats of every project.
+        Reads `README.md` of every project from the disk, and the chats, the marks and the users of every project.
         """
+        conn = self.core.db.conn
         sql = "SELECT projects.*, level FROM projects JOIN project_access ON project_id = projects.id WHERE user_id = ?"
+        others_sql = (
+            "SELECT username FROM users JOIN project_access ON user_id = users.id"
+            " WHERE project_id = ? AND user_id != ? ORDER BY username"
+        )
         overviews = []
-        for row in self.core.db.conn.execute(sql, (user_id,)).fetchall():
+        for row in conn.execute(sql, (user_id,)).fetchall():
             project = Project.from_row(row)
             # `list_chats` gives the chat where something happened last first.
-            last_chat = next((chat for chat in self.core.services.chat.list_chats(project.id) if not chat.in_trash), None)
+            last_chats = [chat for chat in self.core.services.chat.list_chats(project.id) if not chat.in_trash][:3]
             overviews.append(
                 ProjectOverview(
                     project=project,
                     level=AccessLevel(row["level"]),
                     description=self._read_description(self.core.projects_dir / project.slug),
-                    last_chat=last_chat,
-                    active_at=datetime.fromisoformat(row["created_at"]) if last_chat is None else last_chat.active_at,
+                    last_chats=last_chats,
+                    marks=self.core.services.chat.list_marks(project.id),
+                    shared_with=[other["username"] for other in conn.execute(others_sql, (project.id, user_id))],
+                    active_at=last_chats[0].active_at if last_chats else datetime.fromisoformat(row["created_at"]),
                 )
             )
         # Of two projects of the same second, the one made last comes first.

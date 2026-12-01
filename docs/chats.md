@@ -15,7 +15,7 @@ is in [agents-work.md](agents-work.md).
   user with full access changes the title.
 - A user with full access renames a chat at any time, also while an agent writes there: no session
   of a CLI depends on the title. A user with `propose` names only a chat that has no title.
-- A title is one line. A chat with no title shows as `New chat`: on a page, in its text file and in
+- A title is one line. A chat with no title shows as `Untitled`: on a page, in its text file and in
   a commit.
 
 ## Picking an agent

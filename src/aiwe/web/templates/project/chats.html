@@ -14,7 +14,7 @@
     server gives it without `every`. An agent started from another window while none worked shows only when the page
     is loaded again. The morph changes only what differs, so an open menu or field stays. Of the fetches asked for
     while one is on its way only the last is sent: an older answer never lands over a newer one. -#}
-{% set mark_texts = {"working": "An agent works here", "proposal": "A proposal waits here", "new": "A new answer", "failed": "The answer failed or was stopped"} %}
+{% from "chat_mark.html" import chat_mark %}
 
 {#- The attributes of a form in the menu of `chat` that posts `action`: `trash` or `restore`. For the chat the page
     shows it is a plain form: the page it shows changes, so the answer is a redirect. For any other chat htmx posts it
@@ -29,7 +29,7 @@
 {% set mark = marks.get(chat.id) %}
 <li id="chat-{{ chat.id }}" style="anchor-name: --chat-{{ chat.id }}">
   <a href="/chats/{{ chat.id }}"{% if not chat.title %} class="muted"{% endif %}{% if chat.id == current_chat_id %} aria-current="page"{% endif %} title="{{ chat.shown_title }}">
-    {%- if mark %}<span class="mark {{ mark }}" role="img" title="{{ mark_texts[mark] }}" aria-label="{{ mark_texts[mark] }}"></span>{% endif -%}
+    {{- chat_mark(mark) -}}
     {{ chat.shown_title }}</a>
   <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
   {% if access == "full" or (access == "propose" and not chat.title and not chat.in_trash) %}
