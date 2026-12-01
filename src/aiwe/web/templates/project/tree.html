@@ -1,18 +1,27 @@
 {#- The tree of a project's files, from `project`, `files`, `open_paths` and `current_path`: the path of the file the
     page shows, or an empty string. The frame of a project page includes it, and fetches it again to follow new files.
-    A folder has an id, so a folder the user opened stays open when the tree is drawn anew. -#}
+    A folder has an id, so a folder the user opened stays open when the tree is drawn anew. A special entry has its
+    icon, one of the symbols of the frame, and a note that shows over its row. -#}
+{% set notes = {
+  "README": "What the project is. Agents read it at every start.",
+  "RULES": "The rules of the project for its agents.",
+  "UPLOADS": "The files sent with messages.",
+  "DRAFTS": "The files agents made to look at.",
+} %}
 {% if files %}
 <ul class="tree">
   {% for entry in files recursive %}
-  <li>
+  {% set note = notes[entry.special.name] if entry.special else none %}
+  {% set icon %}{% if entry.special %}<svg aria-hidden="true"><use href="#icon-{{ entry.special.name | lower }}"/></svg>{% endif %}{% endset %}
+  <li{% if entry.special %} class="special"{% endif %}>
     {% if entry.is_dir %}
     {# Only a folder of `open_paths` has a list: `files.js` fetches the tree again when a folder without one opens. #}
     <details id="folder-{{ entry.path | urlencode }}" data-path="{{ entry.path }}"{% if entry.path in open_paths %} open{% endif %}>
-      <summary>{{ entry.name }}/</summary>
+      <summary{% if note %} title="{{ note }}"{% endif %}>{{ icon }}{{ entry.name }}/</summary>
       {% if entry.path in open_paths %}<ul>{{ loop(entry.children) }}</ul>{% endif %}
     </details>
     {% else %}
-    <a href="/projects/{{ project.slug }}/files/{{ entry.path | urlencode }}"{% if entry.path == current_path %} aria-current="page"{% endif %}>{{ entry.name }}</a>
+    <a href="/projects/{{ project.slug }}/files/{{ entry.path | urlencode }}"{% if note %} title="{{ note }}"{% endif %}{% if entry.path == current_path %} aria-current="page"{% endif %}>{{ icon }}{{ entry.name }}</a>
     {% endif %}
   </li>
   {% endfor %}

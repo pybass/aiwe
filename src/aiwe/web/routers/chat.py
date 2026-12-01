@@ -77,7 +77,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         # of its project, else on the default agent of the app.
         start_id = last_agent_id or default_agent_id or next((agent.id for agent in agents if agent.is_default), None)
         context = {
-            **project_frame(api, current_user, chat.project_slug),
+            **project_frame(api, request, chat.project_slug),
             **message_list(current_user, chat, messages, agents),
             "agents": agents,
             "open_agents": open_agents,  # the form offers only these

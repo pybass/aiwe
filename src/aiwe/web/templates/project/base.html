@@ -22,7 +22,16 @@
 <script src="/static/panes.js"></script>
 <div class="shell">
   <aside class="pane">
-    <h2>Files <button type="button" class="link refresh" title="Refresh the files" aria-label="Refresh the files">↻</button></h2>
+    {# The second button names the view it gives: all files of the folder, or the main view again. `files.js` swaps
+       its two names. #}
+    <h2>Files <button type="button" class="link refresh" title="Refresh the files" aria-label="Refresh the files">↻</button> <button type="button" class="link all-files"><span{% if all_files %} hidden{% endif %}>Show all</span><span{% if not all_files %} hidden{% endif %}>Show less</span></button></h2>
+    {# The icons of the special entries of the tree. #}
+    <svg class="icons">
+      <symbol id="icon-readme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M8 7.4v3.6M8 5v.1"/></symbol>
+      <symbol id="icon-rules" viewBox="0 0 16 16"><path d="M2.3 4.6l1.3 1.3 2.1-2.4M2.3 10.6l1.3 1.3 2.1-2.4M8.6 5h5M8.6 11h5"/></symbol>
+      <symbol id="icon-uploads" viewBox="0 0 16 16"><path d="M8 10.2V3M5 5.6l3-2.8 3 2.8M2.8 10.6v2.4h10.4v-2.4"/></symbol>
+      <symbol id="icon-drafts" viewBox="0 0 16 16"><path d="M2.8 13.2l.7-3 7.2-7.2 2.3 2.3-7.2 7.2zM9.3 4.4l2.3 2.3"/></symbol>
+    </svg>
     {# The tree fetches itself again on a click of the button, and when `files` fires on it: the answer to a request
        that may have changed the files fires it, and so does `files.js`. The morph changes only what differs, so the
        open folders stay. Of the fetches asked for while one is on its way only the last is sent: it names every

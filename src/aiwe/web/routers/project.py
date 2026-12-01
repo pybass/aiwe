@@ -35,10 +35,9 @@ def create_router(api: Api) -> APIRouter:
     @router.get("/projects/{project_slug}", response_class=HTMLResponse)
     def project_page(request: Request, project_slug: str) -> Response:
         """One project of the user: it opens at its `README.md`, and with no file open when it has none."""
-        current_user = request.state.user
-        if any(entry.path == "README.md" and not entry.is_dir for entry in api.list_files(current_user, project_slug)):
+        if any(entry.path == "README.md" and not entry.is_dir for entry in api.list_files(request.state.user, project_slug)):
             return RedirectResponse(f"/projects/{project_slug}/files/README.md", status_code=303)
-        return templates.TemplateResponse(request, "project/project.html", project_frame(api, current_user, project_slug))
+        return templates.TemplateResponse(request, "project/project.html", project_frame(api, request, project_slug))
 
     @router.get("/projects/{project_slug}/settings/access", response_class=HTMLResponse)
     def access_page(request: Request, project_slug: str) -> HTMLResponse:

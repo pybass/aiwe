@@ -214,21 +214,31 @@ class Api:
     # A file is named by its path from the project folder, with `/` between the parts, such as `recipes/menu.md`.
     # Every method here takes the slug of the project and needs read access. The files are read from the disk at every
     # call, so a change an agent made shows at once. A `.git` folder is never listed or read. `.aiwe`, the app's own
-    # place in the folder, is listed and read like any other folder: the chats as text, the files users sent, and the
-    # drafts and working files of agents.
+    # place in the folder, is read like any other folder: the chats as text, the files users sent, and the drafts and
+    # working files of agents.
 
-    def list_files(self, current_user: User, project_slug: str, open_paths: Collection[str] = ()) -> list[FileEntry]:
+    def list_files(
+        self, current_user: User, project_slug: str, open_paths: Collection[str] = (), all_files: bool = False
+    ) -> list[FileEntry]:
         """The files and folders of project *project_slug*, as a tree. Read access.
 
-        The tree holds the entries of the project folder: its folders first, then its files, both by name, and
-        `.aiwe` last. A folder comes with its own entries, in the same order, only when *open_paths* names it and
-        every folder above it, each by its path from the project folder: a client names the folders its user opened,
-        so a folder with thousands of files is read only then. A path that names no folder is passed over. A folder
-        that is a symlink comes without entries, and a symlink that leads nowhere is left out. The tree is empty when
-        the folder of the project is gone from the disk. NotFoundError for a slug no project has.
+        Without *all_files* the tree is the main view, made for a person. `README.md` and `RULES.md` of the project
+        come first, then its folders, then its files, both by name, then `uploads` and `drafts` of `.aiwe`. Each of
+        those four has `special` set, so a client marks it. The view leaves out `AGENTS.md` of the project, every name
+        that starts with a dot, and every folder that holds nothing but such names. A file it leaves out is still read
+        by `get_file`.
+
+        With *all_files* the tree is the folder as it is on the disk: its folders first, then its files, both by name,
+        and `.aiwe` last, whole. No entry has `special` set.
+
+        A folder comes with its own entries, in the same order, only when *open_paths* names it and every folder above
+        it in the tree, each by its path from the project folder: a client names the folders its user opened, so a
+        folder with thousands of files is read only then. A path that names no folder is passed over. A folder that
+        is a symlink comes without entries, and a symlink that leads nowhere is left out. The tree is empty when the
+        folder of the project is gone from the disk. NotFoundError for a slug no project has.
         """
         project_slug = self._get_project(current_user, project_slug, AccessLevel.READ).slug
-        return self._core.services.file.list_files(project_slug, open_paths)
+        return self._core.services.file.list_files(project_slug, open_paths, all_files)
 
     def get_file(self, current_user: User, project_slug: str, path: str) -> File:
         """The file *path* of project *project_slug*: how to show it, its size, and its text when shown as text. Read access.

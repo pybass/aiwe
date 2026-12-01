@@ -13,12 +13,13 @@ class FileService(Service):
     A `.git` folder is never listed or read.
     """
 
-    def list_files(self, project_slug: str, open_paths: Collection[str]) -> list[FileEntry]:
+    def list_files(self, project_slug: str, open_paths: Collection[str], all_files: bool) -> list[FileEntry]:
         """The folder of project *project_slug* as a tree; empty when the folder is gone.
 
-        Only a folder that *open_paths* names, with every folder above it, comes with its entries.
+        Only a folder that *open_paths* names, with every folder above it in the tree, comes with its entries. With
+        *all_files* the tree is the folder as it is on the disk; without, the main view that `FileEntry.tree` describes.
         """
-        return FileEntry.tree(self.core.projects_dir / project_slug, open_paths)
+        return FileEntry.tree(self.core.projects_dir / project_slug, open_paths, all_files)
 
     def get_file_path(self, project_slug: str, path: str) -> Path:
         """Where the file *path* of project *project_slug* is on the disk, with every `..` and symlink resolved.

@@ -1,8 +1,19 @@
 // The script of the files pane on a project page. It runs where its tag stands, after the tree. The tree holds the
 // entries of the open folders alone, so this script tells the server which folders are open, and fetches the tree
-// again when the user opens one that came without its entries.
+// again when the user opens one that came without its entries. It also turns the tree of all files on and off.
 {
   const tree = document.getElementById("files");
+
+  // The button of the heading gives the tree of all files, or the main view again. A cookie keeps the choice, one for
+  // every project: the server reads it with each page and each fetch of the tree.
+  const button = document.querySelector(".all-files");
+  button.addEventListener("click", () => {
+    const all = !document.cookie.includes("all_files=1");
+    document.cookie = `all_files=1; path=/; samesite=lax; max-age=${all ? 31536000 : 0}`;
+    button.firstElementChild.hidden = all;
+    button.lastElementChild.hidden = !all;
+    tree.dispatchEvent(new Event("files"));
+  });
 
   // Every fetch of the tree names the open folders.
   tree.addEventListener("htmx:config:request", (event) => {

@@ -5,7 +5,7 @@ from fastapi.requests import Request
 from fastapi.responses import FileResponse, HTMLResponse
 
 from aiwe.core.api import Api
-from aiwe.web.project_frame import project_frame
+from aiwe.web.project_frame import project_frame, shows_all_files
 from aiwe.web.templating import templates
 
 
@@ -16,22 +16,22 @@ def create_router(api: Api) -> APIRouter:
     @router.get("/files/{path:path}", response_class=HTMLResponse)
     def file_page(request: Request, project_slug: str, path: str) -> HTMLResponse:
         """One file of a project, shown by its kind."""
-        current_user = request.state.user
-        file = api.get_file(current_user, project_slug, path)
-        context = {**project_frame(api, current_user, project_slug, file.path), "file": file}
+        file = api.get_file(request.state.user, project_slug, path)
+        context = {**project_frame(api, request, project_slug, file.path), "file": file}
         return templates.TemplateResponse(request, "file/file.html", context)
 
     @router.get("/tree", response_class=HTMLResponse)
     def file_tree(request: Request, project_slug: str, path: str = "") -> HTMLResponse:
         """The tree of the project's files as its pages show it, with the entries of the folders named by `open` alone.
 
-        *path* is the file the asking page shows, marked in the tree.
+        *path* is the file the asking page shows, marked in the tree. The tree is the main view, or all files when
+        the browser asked for them.
         """
         current_user = request.state.user
         open_paths = request.query_params.getlist("open")
         context = {
             "project": api.get_project(current_user, project_slug),
-            "files": api.list_files(current_user, project_slug, open_paths),
+            "files": api.list_files(current_user, project_slug, open_paths, shows_all_files(request)),
             "open_paths": open_paths,
             "current_path": path,
         }

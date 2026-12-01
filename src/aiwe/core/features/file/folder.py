@@ -1,6 +1,7 @@
 """A project folder as the app shows it: its files as a tree, and one file with its text. Also the files a user uploads there.
 
-`.aiwe` in a project folder is the app's own place, outside the history. The app shows it like any other folder.
+`.aiwe` in a project folder is the app's own place, outside the history. The tree of all files shows it like any other
+folder; the main view shows only its uploads and drafts.
 """
 
 import shutil
@@ -15,6 +16,15 @@ from aiwe.core.errors import InvalidOperationError, NotFoundError
 UPLOADS_DIR = ".aiwe/uploads"  # from the project folder: the files users sent with their messages
 
 
+class Special(StrEnum):
+    """A file or folder the main view of a tree sets apart from the others, as its path from the project folder."""
+
+    README = "README.md"
+    RULES = "RULES.md"
+    UPLOADS = UPLOADS_DIR
+    DRAFTS = ".aiwe/drafts"
+
+
 @dataclass(frozen=True)
 class FileEntry:
     """One file or folder of a project, as a tree of the folder lists it."""
@@ -22,35 +32,59 @@ class FileEntry:
     name: str
     path: str  # from the project folder, with `/` between the parts: `recipes/menu.md`
     is_dir: bool
+    special: Special | None  # set only in the main view; None = an entry like any other
     children: list[FileEntry]  # the entries of an open folder; empty for a file, a closed folder, and a symlinked one
 
     @staticmethod
-    def tree(root: Path, open_paths: Collection[str]) -> list[FileEntry]:
+    def tree(root: Path, open_paths: Collection[str], all_files: bool) -> list[FileEntry]:
         """The project folder *root* as a tree; empty when *root* is gone.
 
-        A folder comes with its entries only when *open_paths* names it and every folder above it, each by its path
-        from *root*: a folder may hold thousands of files, and only what the user opened is read. No `.git` folder is
-        in the tree.
+        With *all_files* the tree is the folder as it is on the disk. Without, it is the main view, made for a person:
+        the special files first, then the folders and the files of the project, then the special folders. It leaves out
+        `AGENTS.md` of *root*, every name that starts with a dot, and every folder that holds nothing but such names.
+
+        A folder comes with its entries only when *open_paths* names it and every folder above it in the tree, each by
+        its path from *root*: a folder may hold thousands of files, and only what the user opened is read. No `.git`
+        folder is in the tree.
         """
         if not root.is_dir():
             return []
-        return FileEntry._entries(root, root, open_paths)
+        entries = FileEntry._entries(root, root, open_paths, all_files)
+        if all_files:
+            return entries
+        set_apart = [
+            FileEntry._entry(root, root / special, open_paths, all_files, special)
+            for special in Special
+            if (root / special).exists() and not _is_empty_folder(root / special)
+        ]
+        return [entry for entry in set_apart if not entry.is_dir] + entries + [entry for entry in set_apart if entry.is_dir]
 
     @staticmethod
-    def _entries(root: Path, folder: Path, open_paths: Collection[str]) -> list[FileEntry]:
-        """The entries of *folder*: folders first, then files, both by name. `.aiwe` of *root* comes last."""
+    def _entries(root: Path, folder: Path, open_paths: Collection[str], all_files: bool) -> list[FileEntry]:
+        """The entries of *folder*: folders first, then files, both by name. `.aiwe` of *root* comes last.
+
+        Without *all_files* it leaves out what the main view hides, and the special entries.
+        """
         entries = []
         for path in sorted(folder.iterdir(), key=lambda p: (p == root / ".aiwe", not p.is_dir(), p.name.casefold())):
             # A symlink that leads nowhere does not exist.
             if path.name == ".git" or not path.exists():
                 continue
-            is_dir = path.is_dir()
             rel = path.relative_to(root).as_posix()
-            # A symlinked folder is not entered: it may lead out of the project, or back to a parent and never end.
-            entered = is_dir and not path.is_symlink() and rel in open_paths
-            children = FileEntry._entries(root, path, open_paths) if entered else []
-            entries.append(FileEntry(name=path.name, path=rel, is_dir=is_dir, children=children))
+            if not all_files and (path.name.startswith(".") or rel == "AGENTS.md" or rel in Special or _is_empty_folder(path)):
+                continue
+            entries.append(FileEntry._entry(root, path, open_paths, all_files, None))
         return entries
+
+    @staticmethod
+    def _entry(root: Path, path: Path, open_paths: Collection[str], all_files: bool, special: Special | None) -> FileEntry:
+        """The entry of *path*, with its own entries when *open_paths* names it and it is a folder."""
+        is_dir = path.is_dir()
+        rel = path.relative_to(root).as_posix()
+        # A symlinked folder is not entered: it may lead out of the project, or back to a parent and never end.
+        entered = is_dir and not path.is_symlink() and rel in open_paths
+        children = FileEntry._entries(root, path, open_paths, all_files) if entered else []
+        return FileEntry(name=path.name, path=rel, is_dir=is_dir, special=special, children=children)
 
 
 class FileKind(StrEnum):
@@ -155,6 +189,14 @@ def save_upload(root: Path, name: str, file: BinaryIO) -> str:
             n += 1
             continue
         return target.relative_to(root).as_posix()
+
+
+def _is_empty_folder(path: Path) -> bool:
+    """Whether *path* is a folder that holds nothing but names that start with a dot: the main view shows no such folder.
+
+    A symlinked folder is never empty here: it may lead out of the project, so it is not read.
+    """
+    return path.is_dir() and not path.is_symlink() and all(entry.name.startswith(".") for entry in path.iterdir())
 
 
 # A file with any other suffix is TEXT.

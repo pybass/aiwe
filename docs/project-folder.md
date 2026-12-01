@@ -133,8 +133,14 @@ first chat file.
   after a git error it is empty.
 - A path from a client must stay inside the project folder after every `..` and symlink is resolved.
   A `.git` folder is never listed or served.
-- `.aiwe` is shown whole, as the last folder of the tree: it is made for the user, who may look at all
-  of it.
+- The tree has two views. The main view is made for a person. `README.md` and `RULES.md` come first,
+  then the folders and the files of the project, then `uploads/` and `drafts/` of `.aiwe`. Each of
+  these four has an icon.
+- The main view leaves out `AGENTS.md`, every name that starts with a dot, and with it the rest of
+  `.aiwe`. It also leaves out a folder that holds nothing but such names.
+- `Show all` gives the folder as it is on the disk, with `.aiwe` whole, as its last folder. The browser
+  keeps the choice, one for every project.
+- A file the main view leaves out still opens by its link.
 - A project file may come from a tricked agent. Markdown is shown with its raw HTML as text, and a
   file opened by itself is served in a sandbox, so that neither runs a script.
 - A page loads images only from the app. An image from another site could carry the user's data
