@@ -10,11 +10,11 @@ their history and the chats, and an agent started there can read them all.
 - `README.md`: the front page of the project, for people: what the project is, its key facts, links
   to its important files. The user and agents edit it. Agents read it at the start of every run.
   Created as `# <name>`.
-- `RULES.md`: the rules of the project for its agents. Created empty. More under
-  [Rules of a project](#rules-of-a-project).
+- `RULES.md`: the rules of the project for its agents. Created empty; a folder with none gets an empty
+  one when the app starts. More under [Rules of a project](#rules-of-a-project).
 - `AGENTS.md`: the app's rules for agents, with the rules of the server and of the project in them.
-  The app writes it again before every run of an agent, when its text is not current; nobody else
-  edits it. It is not in the history.
+  The app writes it again when it starts and before every run of an agent, when its text is not
+  current; nobody else edits it. It is not in the history.
 - `.gitignore`: created with `/AGENTS.md` and `.DS_Store`; after that it is the project's file.
 
 The rules for agents live in the template of `AGENTS.md`,

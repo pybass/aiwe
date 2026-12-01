@@ -37,8 +37,19 @@ class ProjectService(Service):
 
     @override
     def on_start(self) -> None:
-        """Make the system project when the admin has none yet."""
+        """Make the system project when the admin has none yet, and bring the app's files of every project folder up to date.
+
+        A folder made by an older version of the app gets an empty `RULES.md` when it has none, and `AGENTS.md` as this
+        version writes it.
+        """
         self.create_system_project()
+        for row in self.core.db.conn.execute("SELECT slug FROM projects").fetchall():
+            folder = self.core.projects_dir / row["slug"]
+            if not folder.is_dir():  # a folder deleted by hand must not keep the app from starting
+                continue
+            if not (folder / "RULES.md").exists():
+                (folder / "RULES.md").write_text("")
+            self.write_agents_md(row["slug"])
 
     def write_agents_md(self, project_slug: str) -> None:
         """Write `AGENTS.md`, the app's rules for agents, into the folder of project *project_slug*, unless it is current.
