@@ -684,6 +684,11 @@ button.link:enabled:hover {
   text-decoration: underline;
 }
 
+/* A link that deletes keeps the colour of danger. */
+button.link.danger {
+  color: var(--danger);
+}
+
 .stack {
   display: grid;
   gap: .9rem;
@@ -994,7 +999,15 @@ body:has(.shell) main {
   padding-left: 1.4rem;
 }
 
-.tree a,
+/* The row of a file holds its name and the button of its menu. The menu is in the row too: a rule for the name must
+   not reach the link inside it. */
+.tree .file {
+  display: flex;
+  align-items: center;
+  border-radius: .4rem;
+}
+
+.tree .file > a,
 .tree summary {
   display: flex;
   gap: .4rem;
@@ -1003,6 +1016,12 @@ body:has(.shell) main {
   border-radius: .4rem;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+/* The name takes the row, and is broken before it pushes the button out. */
+.tree .file > a {
+  flex: 1;
+  min-width: 0;
 }
 
 .tree summary {
@@ -1014,14 +1033,18 @@ body:has(.shell) main {
   display: none;
 }
 
-.tree a:hover,
+.tree .file:hover,
+.tree .file:has(:popover-open),
 .tree summary:hover {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.tree .file > a:hover {
   text-decoration: none;
 }
 
 /* The file the page shows. */
-.tree a[aria-current] {
+.tree .file:has(> [aria-current]) {
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
 
@@ -1030,9 +1053,47 @@ body:has(.shell) main {
   outline-offset: -2px;
 }
 
+.tree .more {
+  margin-right: .35rem;
+}
+
+/* With a pointer the button of a menu shows only on the row in use, and on the row of the file the page shows. It
+   keeps its room while hidden, so a long name is broken the same way with it and without. A touch screen has no
+   hover: there the button always shows. */
+@media (hover: hover) {
+  .tree .file:not(:hover, :focus-within, :has(:popover-open), :has(> [aria-current])) .more {
+    visibility: hidden;
+  }
+}
+
+/* The menu of a file opens under its row, right edges in line: the row of the open menu is the anchor. The shadow
+   sets it off from the rows it covers. Until its content comes it does not show. */
+.tree .file:has(> :popover-open) {
+  anchor-name: --file-menu;
+}
+
+.tree .menu {
+  position-anchor: --file-menu;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .14);
+}
+
+.tree .menu:empty {
+  display: none;
+}
+
+/* The first line of the menu of a file: its size, and how long ago it changed. */
+.menu .about {
+  display: flex;
+  gap: .75rem;
+  justify-content: space-between;
+  padding-block: .5rem;
+  color: var(--muted);
+  font-size: .8rem;
+}
+
 /* The mark before a name: an arrow for a folder, an icon for a special entry, nothing for any other file. Each is
    1rem wide, so the names of one folder stand in line. */
-.tree a::before,
+.tree .file > a::before,
 .tree summary::before {
   flex: none;
   width: 1rem;
@@ -1073,22 +1134,11 @@ body:has(.shell) main {
   border-top: 1px solid var(--line);
 }
 
-/* The text of a file sits in the middle of the page, in line with a chat, and so does the last line under it. */
+/* The text of a file sits in the middle of the page, in line with a chat. */
 .markdown,
-.page > pre,
-.markdown ~ .file-end,
-.page > pre ~ .file-end {
+.page > pre {
   max-width: 42rem;
   margin-inline: auto;
-}
-
-/* The last line of a file page, under a rule: the link that downloads the file, and its size. */
-.file-end {
-  display: flex;
-  gap: .75rem;
-  margin-block: 1.5rem 1rem;
-  padding-top: .75rem;
-  border-top: 1px solid var(--line);
 }
 
 .page img {

@@ -1,0 +1,21 @@
+{#- The menu of one file of a tree, from `project`, `file`, `access` and `shown`: whether the page shows this file.
+    The row of the file fetches it into its popover when the user opens it. It names the size of the file and how
+    long ago it changed, copies its path, downloads it, and at `full` deletes a file that may be deleted. `files.js`
+    copies the path, and asks the question of `data-confirm` before the form is sent. -#}
+{% set url = "/projects/" ~ project.slug %}
+{% set path = file.path | urlencode %}
+<div class="about"><span>{{ file.size | filesizeformat }}</span><span>changed {{ file.modified_at | age }}</span></div>
+<div>
+  <button type="button" class="link" data-copy="{{ file.path }}">Copy path</button>
+  <a href="{{ url }}/raw/{{ path }}" download>Download</a>
+</div>
+{% if access == "full" and file.deletable %}
+<div>
+  {# For the file the page shows it is a plain form: the page of the project opens in place of the file. For any other
+     file htmx posts it and the page stays. The answer then has no body: it fires `files`, and the tree comes anew,
+     without the row. The menu is deleted, as the menu of a chat is. Only a file of the project is in the history. #}
+  <form {% if shown %}method="post" action="{{ url }}/delete/{{ path }}"{% else %}hx-post="{{ url }}/delete/{{ path }}" hx-target="closest .menu" hx-swap="delete"{% endif %} data-confirm="Delete {{ file.path }}?{% if file.path.startswith(".aiwe/") %} It is not in the history: it cannot be brought back.{% endif %}">
+    <button class="link danger">Delete</button>
+  </form>
+</div>
+{% endif %}

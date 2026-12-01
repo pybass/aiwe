@@ -1,7 +1,8 @@
 {#- The tree of a project's files, from `project`, `files`, `open_paths` and `current_path`: the path of the file the
     page shows, or an empty string. The frame of a project page includes it, and fetches it again to follow new files.
     A folder has an id, so a folder the user opened stays open when the tree is drawn anew. A special entry has its
-    icon, one of the symbols of the frame, and a note that shows over its row. -#}
+    icon, one of the symbols of the frame, and a note that shows over its row. A file has a menu, which comes empty:
+    its button fetches `file/menu.html` into it when the user opens it, and tells it when the page shows the file. -#}
 {% set notes = {
   "README": "What the project is. Agents read it at every start.",
   "RULES": "The rules of the project for its agents.",
@@ -21,7 +22,11 @@
       {% if entry.path in open_paths %}<ul>{{ loop(entry.children) }}</ul>{% endif %}
     </details>
     {% else %}
-    <a href="/projects/{{ project.slug }}/files/{{ entry.path | urlencode }}"{% if note %} title="{{ note }}"{% endif %}{% if entry.path == current_path %} aria-current="page"{% endif %}>{{ icon }}{{ entry.name }}</a>
+    <div class="file">
+      <a href="/projects/{{ project.slug }}/files/{{ entry.path | urlencode }}"{% if note %} title="{{ note }}"{% endif %}{% if entry.path == current_path %} aria-current="page"{% endif %}>{{ icon }}{{ entry.name }}</a>
+      <button type="button" class="more" popovertarget="file-menu-{{ entry.path | urlencode }}" hx-get="/projects/{{ project.slug }}/menu/{{ entry.path | urlencode }}{% if entry.path == current_path %}?shown=1{% endif %}" hx-target="next .menu" aria-label="Menu of the file">⋯</button>
+      <div class="menu" id="file-menu-{{ entry.path | urlencode }}" popover></div>
+    </div>
     {% endif %}
   </li>
   {% endfor %}

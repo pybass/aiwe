@@ -32,8 +32,8 @@ agents work is in [agents-work.md](agents-work.md).
 - A user with `propose` also creates chats, names a chat that has no title, writes proposals, and
   changes and deletes their own. It is the level for a user who asks agents through another user.
 - A user with full access writes to the agents open to them, sends and declines proposals, stops
-  agents, renames chats, sets models, uses the trash, and changes the access list. They create chats
-  too, and write no proposal.
+  agents, renames chats, sets models, uses the trash, deletes files, and changes the access list. They
+  create chats too, and write no proposal.
 - A user with full access opens the project to other users, at any level, and takes it back. Nobody
   changes their own level, so a project always keeps a user with full access.
 - The admin has no access of their own: a project is open to the admin only when its list names them.

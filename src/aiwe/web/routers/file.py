@@ -1,11 +1,11 @@
-"""The file pages: the page that shows one file of a project, the bytes of that file, and the tree of the files."""
+"""The file pages: the page that shows one file of a project, the bytes of that file, the tree of files, the menu of a file."""
 
 from fastapi import APIRouter
 from fastapi.requests import Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from aiwe.core.api import Api
-from aiwe.web.project_frame import project_frame, shows_all_files
+from aiwe.web.project_frame import project_frame, refresh_panes, shows_all_files
 from aiwe.web.templating import templates
 
 
@@ -49,5 +49,32 @@ def create_router(api: Api) -> APIRouter:
         if file_path.suffix.lower() != ".pdf":
             headers["Content-Security-Policy"] = "sandbox"
         return FileResponse(file_path, headers=headers)
+
+    @router.get("/menu/{path:path}", response_class=HTMLResponse)
+    def file_menu(request: Request, project_slug: str, path: str, shown: bool = False) -> HTMLResponse:
+        """The menu of one file, which its row in the tree fetches when the user opens it.
+
+        `shown` says the asking page shows this file: its menu then deletes it with a plain form.
+        """
+        current_user = request.state.user
+        context = {
+            "project": api.get_project(current_user, project_slug),
+            "access": api.get_project_access(current_user, project_slug),
+            "file": api.get_file(current_user, project_slug, path),
+            "shown": shown,
+        }
+        return templates.TemplateResponse(request, "file/menu.html", context)
+
+    @router.post("/delete/{path:path}")
+    def file_delete(request: Request, project_slug: str, path: str) -> Response:
+        """Delete a file, from its menu in the tree.
+
+        The menu of the file the page shows posts a plain form: the page of the project opens in place of the file.
+        The menu of any other file posts by htmx: the page stays and fetches the tree again.
+        """
+        api.delete_file(request.state.user, project_slug, path)
+        if "HX-Request" in request.headers:
+            return Response(headers=refresh_panes("files"))
+        return RedirectResponse(f"/projects/{project_slug}", status_code=303)
 
     return router

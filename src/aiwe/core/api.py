@@ -205,10 +205,10 @@ class Api:
         project. One with `propose` also creates chats, names a chat that has no title, writes proposals, and changes
         and deletes their own: the level for a user who writes to no agent and asks through another user. One with
         `full` writes to the agents open to them, sends and declines proposals, stops agents, renames and trashes
-        chats, sets models, and changes this list; they create chats too, and write no proposal. A proposal a user
-        wrote stays when their level changes. The change holds from the user's next request. Nobody changes their own
-        level, so a project always keeps a user with `full`. NotFoundError for a slug no project has, or an unknown
-        user; InvalidOperationError for the caller's own username, or any other level.
+        chats, sets models, deletes files, and changes this list; they create chats too, and write no proposal. A
+        proposal a user wrote stays when their level changes. The change holds from the user's next request. Nobody
+        changes their own level, so a project always keeps a user with `full`. NotFoundError for a slug no project
+        has, or an unknown user; InvalidOperationError for the caller's own username, or any other level.
         """
         project = self._get_project(current_user, project_slug, AccessLevel.FULL)
         if username == current_user.username:
@@ -217,10 +217,9 @@ class Api:
 
     # --- Files ---
     # A file is named by its path from the project folder, with `/` between the parts, such as `recipes/menu.md`.
-    # Every method here takes the slug of the project and needs read access. The files are read from the disk at every
-    # call, so a change an agent made shows at once. A `.git` folder is never listed or read. `.aiwe`, the app's own
-    # place in the folder, is read like any other folder: the chats as text, the files users sent, and the drafts and
-    # working files of agents.
+    # Every method here takes the slug of the project. The files are read from the disk at every call, so a change an
+    # agent made shows at once. A `.git` folder is never listed or read. `.aiwe`, the app's own place in the folder, is
+    # read like any other folder: the chats as text, the files users sent, and the drafts and working files of agents.
 
     def list_files(
         self, current_user: User, project_slug: str, open_paths: Collection[str] = (), all_files: bool = False
@@ -252,8 +251,10 @@ class Api:
         are `image`; `.pdf` is `pdf`; any other is `text`. Only `markdown` and `text` come with the text. Such a
         file over 2 MB, or one that is not UTF-8, is `binary` and has no text: a client can only hand it over through
         `get_file_path`. The text is whatever an agent wrote: a client that shows it must not let it run as HTML.
-        NotFoundError for a slug no project has, and for a path that names no file: nothing is there, it is a
-        folder, it is in a `.git` folder, or it leads out of the project folder, by `..` or by a symlink.
+        `modified_at` is when the content last changed; for a file of `.aiwe/uploads/` that is when it was sent.
+        `deletable` says whether `delete_file` takes the file, whoever asks: a client offers that only to a user with
+        full access. NotFoundError for a slug no project has, and for a path that names no file: nothing is there, it
+        is a folder, it is in a `.git` folder, or it leads out of the project folder, by `..` or by a symlink.
         """
         return self._core.services.file.get_file(self._get_project(current_user, project_slug, AccessLevel.READ).slug, path)
 
@@ -267,6 +268,26 @@ class Api:
         symlink.
         """
         return self._core.services.file.get_file_path(self._get_project(current_user, project_slug, AccessLevel.READ).slug, path)
+
+    def delete_file(self, current_user: User, project_slug: str, path: str) -> None:
+        """Delete the file *path* of project *project_slug* from the disk. Full access.
+
+        For a file the user no longer needs, such as one sent by mistake. Only a file with `deletable` set goes: one
+        the main view of `list_files` shows, but `README.md` and `RULES.md`. That is a file of the project, or one of
+        `.aiwe/uploads/` or `.aiwe/drafts/`, with no name on its way that starts with a dot. The rest is the app's or
+        the agents'. Only a file goes, never a folder, and a folder left empty stays. A path that is a symlink deletes
+        the file it leads to.
+
+        A file of the project stays in the history as the last commit took it, and the next commit records that it is
+        gone; what no commit took is lost, such as a file git ignores or a change made since. A file of `.aiwe` is
+        outside the history: it is gone for good. A message or a proposal that named a deleted file keeps the path,
+        which then names nothing; `send_proposal` leaves such a file out. Allowed while an agent writes in the
+        project: the agent then finds no file there.
+
+        NotFoundError for a slug no project has, and for a path that names no file, as in `get_file`;
+        InvalidOperationError for a file that is not `deletable`.
+        """
+        self._core.services.file.delete_file(self._get_project(current_user, project_slug, AccessLevel.FULL).slug, path)
 
     # --- Chats ---
     # A chat is in one project, and its id is unique in the whole app. A method names a chat that exists by *chat_id*
@@ -392,12 +413,12 @@ class Api:
         stands to its end and left open. Each is saved as a new file in `.aiwe/uploads/` of the project of the chat,
         under the last part of its name: a name with folders in it, as some browsers send, loses them. A file there is
         never overwritten: when the name is taken, `-2`, `-3` and so on come before its suffix. The uploads are outside
-        the history of the project, and the app never deletes one. The size has no limit. The message keeps the paths
-        of its files from the project folder, such as `.aiwe/uploads/scan.pdf`, in `attachments`, and the agent gets
-        them as a list after the text, so it can read the files. An agent that missed the message gets the list too,
-        with the message. The agent may move a file into the project: the message still names the old path. A message
-        refused once a file is saved leaves it in the uploads: for a later file with a bad name, or an agent that
-        takes no message now. Sending it again saves the files once more.
+        the history of the project, and the app deletes one only through `delete_file`. The size has no limit. The
+        message keeps the paths of its files from the project folder, such as `.aiwe/uploads/scan.pdf`, in
+        `attachments`, and the agent gets them as a list after the text, so it can read the files. An agent that
+        missed the message gets the list too, with the message. The agent may move a file into the project: the
+        message still names the old path. A message refused once a file is saved leaves it in the uploads: for a
+        later file with a bad name, or an agent that takes no message now. Sending it again saves the files once more.
 
         An agent that still writes an answer to the user in this chat starts no second one. It gets the message while
         it works, at its next step, and the answer it writes covers this message too. The message then names that

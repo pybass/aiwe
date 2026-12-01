@@ -1,9 +1,9 @@
-"""The files of a project: listing them as a tree, and reading one."""
+"""The files of a project: listing them as a tree, reading one, and deleting one."""
 
 from collections.abc import Collection
 from pathlib import Path
 
-from aiwe.core.features.file.folder import File, FileEntry, resolve_inside
+from aiwe.core.features.file.folder import File, FileEntry, delete_file, resolve_inside
 from aiwe.core.service import Service
 
 
@@ -36,3 +36,11 @@ class FileService(Service):
         project folder.
         """
         return File.read(self.core.projects_dir / project_slug, path)
+
+    def delete_file(self, project_slug: str, path: str) -> None:
+        """Delete the file *path* of project *project_slug* from the disk; a folder it leaves empty stays.
+
+        NotFoundError for a path that names no file the app shows; InvalidOperationError for a file whose `deletable`
+        is false.
+        """
+        delete_file(self.core.projects_dir / project_slug, path)

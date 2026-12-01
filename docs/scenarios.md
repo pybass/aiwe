@@ -55,37 +55,39 @@ The cases use three agents:
 
 15. **The user sends a file.** The user picks a photo of a bill and writes: "Claude, add this bill
     to the table." Claude reads the file.
+16. **A file nobody needs.** A kid sent five photos with a proposal, two of them by mistake. The
+    parent deletes the two, then sends the proposal.
 
 ## Sharing a project
 
-16. **Read together.** A user opens the project with health notes to another user, to read. That
+17. **Read together.** A user opens the project with health notes to another user, to read. That
     user sees its chats and files, and cannot write there.
-17. **Work together.** A user opens the trips project to another user with full access. Both write
+18. **Work together.** A user opens the trips project to another user with full access. Both write
     to agents there.
-18. **A shared tablet.** The admin makes a user for the tablet, who may not create projects. Two
+19. **A shared tablet.** The admin makes a user for the tablet, who may not create projects. Two
     projects are opened to it, to read. The kids read them and can change nothing.
-19. **Take it back.** A user with full access removes another user from the project. That user no
+20. **Take it back.** A user with full access removes another user from the project. That user no
     longer sees it.
 
 ## Chats
 
-20. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. The user puts it
+21. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. The user puts it
     in the trash: it leaves the list, and agents no longer read it. The user can take it back.
 
 ## Rules for agents
 
-21. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
+22. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
     in Russian." From then on every agent follows it in every project.
-22. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
+23. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
     weights in grams." From then on every agent follows it in that project.
 
 ## Agents and subscriptions
 
-23. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
+24. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
     to the first user and Codex to the second. Each writes only to their own agent. Both read all
     the answers.
-24. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
+25. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
     a proposal: "Explain fractions with pizza." A parent reads it and sends it to Claude as their
     own message. The kid reads the answer.
-25. **Change before sending.** The parent makes the proposal clearer first, then sends it.
-26. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
+26. **Change before sending.** The parent makes the proposal clearer first, then sends it.
+27. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.

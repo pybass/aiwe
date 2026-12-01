@@ -72,8 +72,8 @@ first chat file.
 - The `.ignore` does not open `trash/`, so those tools skip it: an agent that searches the chats finds
   no chat of the trash. It may still read a file there by its path.
 - `uploads/`: the files a user sent with a message or a proposal. Only the app adds a file, under the
-  name the user gave; a taken name gets `-2`, `-3` before its suffix. The app never overwrites or
-  deletes one: it may be the user's only copy.
+  name the user gave; a taken name gets `-2`, `-3` before its suffix. The app never overwrites one,
+  and deletes one only when a user asks: it may be the user's only copy.
 - A message keeps the paths of its files. An agent gets them after the text of the message.
 - An agent moves a file the project will keep into the project. The message still names the old path.
 - `drafts/`: previews, test conversions, variants to choose from, and big files built again and again,
@@ -146,6 +146,15 @@ first chat file.
 - `Show all` gives the folder as it is on the disk, with `.aiwe` whole, as its last folder. The browser
   keeps the choice, one for every project.
 - A file the main view leaves out still opens by its link.
+- A file in the tree has a menu. It names the size of the file and how long ago it changed, copies its
+  path, and downloads the file. The tree fetches a menu when the user opens it.
+- A user with full access deletes a file from its menu. Only a file the main view shows goes, and not
+  `README.md` or `RULES.md`: the rest is the app's or the agents'. No folder is deleted: one left
+  empty leaves the main view by itself.
+- A deleted file of the project stays in the history as the last commit took it; what no commit took
+  is lost. An upload or a draft is outside the history and gone for good. The app asks before it
+  deletes, and says of a file of `.aiwe` that it cannot be brought back.
+- A message that named a deleted file keeps the path, which then leads nowhere.
 - A project file may come from a tricked agent. Markdown is shown with its raw HTML as text, and a
   file opened by itself is served in a sandbox, so that neither runs a script.
 - A page loads images only from the app. An image from another site could carry the user's data

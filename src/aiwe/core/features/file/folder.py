@@ -1,4 +1,4 @@
-"""A project folder as the app shows it: its files as a tree, and one file with its text. Also the files a user uploads there.
+"""A project folder as the app shows it: its files as a tree, and one file with its text. Also a file a user uploads or deletes.
 
 `.aiwe` in a project folder is the app's own place, outside the history. The tree of all files shows it like any other
 folder; the main view shows only its uploads and drafts.
@@ -7,6 +7,7 @@ folder; the main view shows only its uploads and drafts.
 import shutil
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import BinaryIO
@@ -104,6 +105,8 @@ class File:
     path: str  # from the project folder, with `/` between the parts, every `..` and symlink resolved
     kind: FileKind
     size: int  # in bytes
+    modified_at: datetime  # when its content last changed, in UTC
+    deletable: bool  # whether `delete_file` takes it
     text: str | None  # the content of a MARKDOWN or TEXT file; None for any other kind
 
     @staticmethod
@@ -114,17 +117,25 @@ class File:
         """
         full = resolve_inside(root, path)
         kind = _KIND_BY_SUFFIX.get(full.suffix.lower(), FileKind.TEXT)
-        size = full.stat().st_size
+        stat = full.stat()
         text = None
         if kind in (FileKind.MARKDOWN, FileKind.TEXT):
             try:
                 # A file over 2 MB is never put into a page.
-                text = full.read_bytes().decode() if size <= 2 * 1024 * 1024 else None
+                text = full.read_bytes().decode() if stat.st_size <= 2 * 1024 * 1024 else None
             except UnicodeDecodeError:
                 text = None
             if text is None:
                 kind = FileKind.BINARY
-        return File(path=full.relative_to(root.resolve()).as_posix(), kind=kind, size=size, text=text)
+        rel = full.relative_to(root.resolve()).as_posix()
+        return File(
+            path=rel,
+            kind=kind,
+            size=stat.st_size,
+            modified_at=datetime.fromtimestamp(stat.st_mtime, UTC),
+            deletable=_is_deletable(rel),
+            text=text,
+        )
 
 
 def resolve_inside(root: Path, path: str) -> Path:
@@ -189,6 +200,34 @@ def save_upload(root: Path, name: str, file: BinaryIO) -> str:
             n += 1
             continue
         return target.relative_to(root).as_posix()
+
+
+def delete_file(root: Path, path: str) -> None:
+    """Delete the file *path* of the project folder *root* from the disk, as a user asked.
+
+    A path that is a symlink deletes the file it leads to. NotFoundError as `resolve_inside`; InvalidOperationError for
+    a file a user may not delete: `File.deletable` says which.
+    """
+    full = resolve_inside(root, path)
+    if not _is_deletable(full.relative_to(root.resolve()).as_posix()):
+        raise InvalidOperationError(f"{path} cannot be deleted")
+    full.unlink()
+
+
+def _is_deletable(path: str) -> bool:
+    """Whether a user may delete the file *path*, given from the project folder with every `..` and symlink resolved.
+
+    A file the main view of a tree shows, but `README.md` and `RULES.md`: a file of the project, an upload or a draft.
+    The rest is the app's or the agents'.
+    """
+    # Without regard to case: macOS finds `README.md` under the name `readme.md` too.
+    if path.casefold() in ("readme.md", "rules.md", "agents.md"):
+        return False
+    for folder in (Special.UPLOADS, Special.DRAFTS):
+        if path.startswith(f"{folder}/"):
+            path = path.removeprefix(f"{folder}/")
+            break
+    return not any(part.startswith(".") for part in path.split("/"))
 
 
 def _is_empty_folder(path: Path) -> bool:
