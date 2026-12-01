@@ -8,7 +8,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, BinaryIO, override
 
-from aiwe.core.db.models import Answer, FileChange, Message, Proposal, UserMessage, message_from_row
+from aiwe.core.db.models import Answer, Chat, FileChange, Message, Proposal, UserMessage, message_from_row
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.agent.contract import AgentAnswer, AgentStep, Kill, Send
 from aiwe.core.features.file.folder import make_aiwe_dir, save_upload
@@ -74,7 +74,28 @@ class MessageService(Service):
         InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a bad file name, or an
         agent that cannot take the message now. NotFoundError for an id no chat has, or an id no agent has.
         """
-        self._send(chat_id, user_id, agent_id, text, files, None)
+        self._send(self._get_chat_outside_trash(chat_id).project_slug, chat_id, user_id, agent_id, text, files, None, {})
+
+    def create_chat_with_message(
+        self,
+        project_slug: str,
+        user_id: int,
+        agent_id: int,
+        text: str,
+        files: list[tuple[str, BinaryIO]],
+        model_settings: dict[int, tuple[str, str | None]],
+    ) -> Chat:
+        """Add a chat to the project with the message of user *user_id* as its first, and have agent *agent_id* answer it.
+
+        The message is sent as `send_message` sends one. *model_settings* is what agents write with in the chat, by
+        agent id: the model and the effort, as `AgentService.set_model_setting` takes them. The chat, its settings and
+        the message are stored in one transaction: a message that is refused leaves no chat.
+
+        The errors of `send_message` and of `AgentService.set_model_setting`. NotFoundError also for a slug no project
+        has.
+        """
+        chat_id = self._send(project_slug, None, user_id, agent_id, text, files, None, model_settings)
+        return self.core.services.chat.get_chat(chat_id)
 
     def send_proposal(self, proposal_id: int, user_id: int, agent_id: int, text: str, files: list[tuple[str, BinaryIO]]) -> None:
         """Send *text* to agent *agent_id* as the message of user *user_id*, and delete proposal *proposal_id*.
@@ -87,7 +108,8 @@ class MessageService(Service):
         The errors of `send_message`. NotFoundError also for an id no proposal has.
         """
         proposal = self.get_proposal(proposal_id)
-        self._send(proposal.chat_id, user_id, agent_id, text, files, proposal)
+        project_slug = self._get_chat_outside_trash(proposal.chat_id).project_slug
+        self._send(project_slug, proposal.chat_id, user_id, agent_id, text, files, proposal, {})
 
     def ask(self, token: str, agent_id: int, text: str) -> Answer:
         """Have agent *agent_id* answer the question *text* of the agent that holds *token*, and return that answer.
@@ -244,10 +266,7 @@ class MessageService(Service):
         """
         if not text.strip():
             raise InvalidOperationError("the proposal is empty")
-        chat = self.core.services.chat.get_chat(chat_id)
-        if chat.in_trash:
-            raise InvalidOperationError("the chat is in the trash: restore it first")
-        root = self.core.projects_dir / chat.project_slug
+        root = self.core.projects_dir / self._get_chat_outside_trash(chat_id).project_slug
         attachments = json.dumps([save_upload(root, name, file) for name, file in files], ensure_ascii=False)
         now = datetime.now(UTC).isoformat(timespec="seconds")
         with self.core.db.transaction() as conn:
@@ -258,6 +277,26 @@ class MessageService(Service):
             )
             if conn.execute(sql, (user_id, text, attachments, now, chat_id)).rowcount == 0:
                 raise InvalidOperationError("the chat is in the trash: restore it first")
+
+    def create_chat_with_proposal(self, project_slug: str, user_id: int, text: str, files: list[tuple[str, BinaryIO]]) -> Chat:
+        """Add a chat to the project with a proposal of user *user_id* as the first thing written there.
+
+        The proposal is as `create_proposal` writes one. The chat and the proposal are stored in one transaction: a
+        proposal that is refused leaves no chat.
+
+        InvalidOperationError for an empty text or a bad file name. NotFoundError for a slug no project has.
+        """
+        if not text.strip():
+            raise InvalidOperationError("the proposal is empty")
+        project_id = self.core.services.project.get_project(project_slug).id
+        root = self.core.projects_dir / project_slug
+        attachments = json.dumps([save_upload(root, name, file) for name, file in files], ensure_ascii=False)
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        with self.core.db.transaction() as conn:
+            chat_id = self.core.services.chat.create_chat(project_id).id
+            sql = "INSERT INTO proposals (chat_id, user_id, text, attachments, created_at) VALUES (?, ?, ?, ?, ?)"
+            conn.execute(sql, (chat_id, user_id, text, attachments, now))
+        return self.core.services.chat.get_chat(chat_id)
 
     def update_proposal(self, proposal_id: int, text: str) -> None:
         """Give the proposal the text *text*, as given. Its files stay, and so does the time it was written.
@@ -281,20 +320,37 @@ class MessageService(Service):
         with self.core.db.transaction() as conn:
             self._delete_proposal(conn, proposal_id)
 
-    def _send(
-        self, chat_id: int, user_id: int, agent_id: int, text: str, files: list[tuple[str, BinaryIO]], proposal: Proposal | None
-    ) -> None:
-        """Store the message of user *user_id* in the chat and have agent *agent_id* answer it: the work of `send_message`.
+    def _get_chat_outside_trash(self, chat_id: int) -> Chat:
+        """Chat *chat_id*, for a message or a proposal that is written there.
 
-        With *proposal*, a proposal of this chat, the message also gets its files, and the proposal is deleted in the
-        transaction that stores the message.
+        NotFoundError for an id no chat has; InvalidOperationError for a chat in the trash, where nobody writes.
         """
-        if not text.strip():
-            raise InvalidOperationError("the message is empty")
         chat = self.core.services.chat.get_chat(chat_id)
         if chat.in_trash:
             raise InvalidOperationError("the chat is in the trash: restore it first")
-        root = self.core.projects_dir / chat.project_slug
+        return chat
+
+    def _send(
+        self,
+        project_slug: str,
+        chat_id: int | None,
+        user_id: int,
+        agent_id: int,
+        text: str,
+        files: list[tuple[str, BinaryIO]],
+        proposal: Proposal | None,
+        model_settings: dict[int, tuple[str, str | None]],
+    ) -> int:
+        """Store the message of user *user_id* in chat *chat_id* of project *project_slug*, and have agent *agent_id* answer it.
+
+        The work of `send_message`; gives the id of the chat. None for *chat_id* = the message starts a chat: the
+        transaction that stores the message first makes the chat, with *model_settings* as its settings. With
+        *proposal*, a proposal of the chat, the message also gets its files, and the proposal is deleted in that
+        transaction.
+        """
+        if not text.strip():
+            raise InvalidOperationError("the message is empty")
+        root = self.core.projects_dir / project_slug
         agent = self.core.services.agent.get_agent(agent_id)
         # After the checks above, so a message they refuse leaves no file. Not under the lock: a large file takes long.
         attachments = [save_upload(root, name, file) for name, file in files]
@@ -307,6 +363,11 @@ class MessageService(Service):
         # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
         with self._lock:
             with self.core.db.transaction() as conn:
+                if chat_id is None:
+                    # Both services write in this transaction: a refusal below undoes the chat too.
+                    chat_id = self.core.services.chat.create_chat(self.core.services.project.get_project(project_slug).id).id
+                    for setting_agent_id, setting in model_settings.items():
+                        self.core.services.agent.set_model_setting(setting_agent_id, None, chat_id, *setting)
                 if proposal is not None:
                     # First: a refusal below undoes it, so the proposal goes only when its message is stored.
                     self._delete_proposal(conn, proposal.id)
@@ -334,7 +395,7 @@ class MessageService(Service):
                             f"{agent.name} takes no more into the answer it writes: send the message again in a moment"
                         )
                     writing.added.append(agent_text)
-                    return
+                    return chat_id
                 sql = (
                     "INSERT INTO messages (chat_id, kind, user_id, text, attachments, created_at)"
                     " VALUES (?, 'user', ?, ?, ?, ?) RETURNING id"
@@ -347,6 +408,7 @@ class MessageService(Service):
                 )
                 message_id = int(conn.execute(sql, (chat_id, user_message_id, agent_id, model, effort, now)).fetchone()[0])
             self._start_writing(message_id, chat_id, agent_id, None)
+        return chat_id
 
     @staticmethod
     def _delete_proposal(conn: sqlite3.Connection, proposal_id: int) -> None:

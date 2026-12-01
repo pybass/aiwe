@@ -291,16 +291,65 @@ class Api:
 
     # --- Chats ---
     # A chat is in one project, and its id is unique in the whole app. A method names a chat that exists by *chat_id*
-    # alone, never with the slug of its project.
+    # alone, never with the slug of its project. No chat is made empty: a chat is made with the first thing written
+    # in it, a message or a proposal. A client that offers a new chat shows a form and calls nothing until the user
+    # sends it.
 
-    def create_chat(self, current_user: User, project_slug: str) -> Chat:
-        """Add a chat to project *project_slug* and return it. Propose access.
+    def create_chat_with_message(
+        self,
+        current_user: User,
+        project_slug: str,
+        agent_id: int,
+        text: str,
+        files: list[tuple[str, BinaryIO]],
+        model_settings: dict[int, tuple[str, str | None]],
+    ) -> Chat:
+        """Add a chat to project *project_slug* with the user's first message. Full access, and the agent open to the user.
+
+        The chat is returned. Agent *agent_id* answers the message. It is sent as `send_message` sends one to a chat
+        where no agent writes, and all that method says of *text*, *files* and the answer holds here.
+
+        *model_settings* is what agents write with in the new chat, by agent id: the model and the effort, as
+        `set_chat_model_setting` takes them. They are stored as the settings of the chat before the answer starts, so
+        the first answer is written with them. An agent with no key writes with the default: what
+        `get_new_chat_model_setting` gives as `used`. A key may name any agent, such as one that agent *agent_id*
+        will ask.
 
         The chat starts with no title: its `title` is empty, and its `shown_title` stands in for it. The agent that
-        answers the user there names it, through `name_chat`, and a user may name it through `rename_chat`.
-        NotFoundError for a slug no project has.
+        answers names it, through `name_chat`, and a user may name it through `rename_chat`.
+
+        The chat, its settings and the message are stored together. A call that is refused leaves no chat and uses no
+        chat id; a file saved before the refusal stays in the uploads.
+
+        NotFoundError for a slug no project has, or an id no agent has, a key of *model_settings* too; ForbiddenError
+        also for an agent that is not open to the user; InvalidOperationError for an empty text or one of whitespace
+        only, a file whose name has no file name in it or has a control character, a model of *model_settings* its
+        agent's CLI does not offer, or an effort that is not a level of its model.
         """
-        return self._core.services.chat.create_chat(self._get_project(current_user, project_slug, AccessLevel.PROPOSE).id)
+        project_slug = self._get_project(current_user, project_slug, AccessLevel.FULL).slug
+        self._ensure_open(current_user, agent_id)
+        return self._core.services.message.create_chat_with_message(
+            project_slug, current_user.id, agent_id, text, files, model_settings
+        )
+
+    def create_chat_with_proposal(
+        self, current_user: User, project_slug: str, text: str, files: list[tuple[str, BinaryIO]]
+    ) -> Chat:
+        """Add a chat to project *project_slug* with a proposal of *current_user* in it. Only a user with `propose`.
+
+        The chat is returned. How a user who writes to no agent starts a chat. The proposal is as `create_proposal`
+        writes one: *text* is stored as given, and *files* are saved in `.aiwe/uploads/` of the project. The chat
+        starts with no title and no message, with the mark `proposal`. It stays when the proposal is declined or
+        deleted. The chat and the proposal are stored together: a call that is refused leaves no chat; a file saved
+        before the refusal stays in the uploads. NotFoundError for a slug no project has; ForbiddenError for a user
+        with `read` or `full`; InvalidOperationError for an empty text or one of whitespace only, or a file whose
+        name has no file name in it or has a control character.
+        """
+        project = self._core.services.project.get_project(project_slug)
+        level = self._ensure_access(current_user, project.id, AccessLevel.PROPOSE, f"project {project_slug} not found")
+        if level == AccessLevel.FULL:
+            raise ForbiddenError("with full access you write to an agent yourself, not a proposal")
+        return self._core.services.message.create_chat_with_proposal(project.slug, current_user.id, text, files)
 
     def rename_chat(self, current_user: User, chat_id: int, title: str) -> None:
         """Give chat *chat_id* the title *title*. Full access, whatever title it has; propose access while it has none.
@@ -719,6 +768,17 @@ class Api:
         """
         project_id = self._get_project(current_user, project_slug, AccessLevel.FULL).id
         self._core.services.agent.set_model_setting(agent_id, project_id, None, model, effort)
+
+    def get_new_chat_model_setting(self, current_user: User, project_slug: str, agent_id: int) -> ModelSetting:
+        """What agent *agent_id* writes with in a chat of project *project_slug* that is not made yet. Read access.
+
+        For a form that writes the first message of a new chat: it shows the setting for each agent, and gives the
+        picks of the user to `create_chat_with_message`. Such a chat sets nothing itself: `model` and `effort` are
+        None. Its default is what the project gives: the setting of the project, else of the app, else the choice of
+        the CLI. Nothing is stored. NotFoundError for a slug no project has.
+        """
+        project_id = self._get_project(current_user, project_slug, AccessLevel.READ).id
+        return self._core.services.agent.get_new_chat_model_setting(agent_id, project_id)
 
     def get_chat_model_setting(self, current_user: User, chat_id: int, agent_id: int) -> ModelSetting:
         """What agent *agent_id* writes with in chat *chat_id*. Read access.

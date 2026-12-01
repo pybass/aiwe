@@ -1,0 +1,86 @@
+{#- What the user may write on the page of a chat, under its messages. With `full` and an agent of `open_agents`,
+    the agents open to the user, it is the form that sends a message to one of them. With `propose` it is the same
+    form without the agents: it writes a proposal. Anyone else gets a line that says why there is no form.
+
+    The page of a chat gives `chat`. The page of a new chat gives none: no chat is made yet. Its form posts to the
+    project, the first message or proposal makes the chat, and the answer opens the page of that chat. -#}
+{% from "model_setting.html" import used_name %}
+{% set proposing = access == "propose" %}
+{% if access == "read" %}
+<p class="muted">You may only read this project.</p>
+{% elif proposing or open_agents %}
+{# The script shows one of these while the page cannot reach the server or the sign-in is gone. The link opens a new
+   tab, so the files picked here stay. #}
+<p class="notice" data-lost="offline" role="alert" hidden>No connection to the server. This page may be out of date.</p>
+<p class="notice" data-lost="login" role="alert" hidden>You are signed out. <a href="/login" target="_blank">Sign in</a> in a new tab, then go on here.</p>
+{# Why the server refused the last message or the last pick of a model, in its own words. #}
+<p class="notice refused" role="alert" hidden></p>
+{# htmx posts the form and puts the messages it gets back in place of the list. drop: a second Send while one is on
+   its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
+   on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
+   to write. id: on the page of a new chat the lists of models, which stand after the form, are its fields. #}
+<form class="compose" id="compose" tabindex="-1" hx-post="{% if chat is defined %}/chats/{{ chat.id }}{% else %}/projects/{{ project.slug }}/chats/new{% endif %}/{{ "proposals" if proposing else "messages" }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
+  {# The form may hold a proposal of the list over it: the script puts its text into the message and its id here.
+     The form then sends that proposal as the user's message, or, for its author, gives it the new text. The line
+     under this says so, and its button gives the form back. #}
+  <input type="hidden" name="proposal_id">
+  <div class="from">
+    {% if proposing %}
+    <span>Your proposal. You change its text: its files stay as they are.</span>
+    {% else %}
+    <span>Proposal of <b></b>. Change it as you like: it goes to the agent as your own message.</span>
+    {% endif %}
+    <button type="button" class="link">Cancel</button>
+  </div>
+  <textarea name="text" rows="3" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
+  {# Hidden: the script lists its files below, each with a button that takes it back. #}
+  <input type="file" name="files" multiple hidden>
+  <ul class="files" aria-label="Files to send"></ul>
+  <div class="line">
+    {% if proposing %}
+    <span class="muted">A user with full access reads it and sends it to an agent.</span>
+    {% else %}
+    {# Only the agents open to the user. None is checked when the agent the form would start on is not among them. #}
+    <div class="pick" role="radiogroup" aria-label="Agent">
+      {% for agent in open_agents %}
+      <label><input type="radio" name="agent_id" value="{{ agent.id }}" required{% if agent.id == picked_id %} checked{% endif %}> {{ agent.name }}</label>
+      {% endfor %}
+    </div>
+    {# Names what the picked agent writes with, and opens the lists of every agent, which stand after the form. #}
+    <button type="button" class="small held" popovertarget="chat-models" title="Models of this chat">{% for agent in open_agents if agent.id == picked_id %}{{ used_name(model_settings[agent.id]) }}{% endfor %}</button>
+    {% endif %}
+    {% if speech_models %}
+    {# The microphone starts a dictation and stops it. The arrow opens the speech models, which stand after the form;
+       with one model there is nothing to pick. #}
+    <div class="speech">
+      <button type="button" class="mic" aria-label="Dictate" title="Dictate"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+      {% if speech_models|length > 1 %}
+      <button type="button" class="which" popovertarget="speech-models" aria-label="Speech model" title="Speech model">▾</button>
+      {% endif %}
+    </div>
+    {% endif %}
+    <button type="button" class="attach">Add files</button>
+    {# `data-holding` is what the button says while the form holds a proposal. #}
+    <button class="primary" data-holding="{{ "Save" if proposing else "Send as my message" }}">{{ "Propose" if proposing else "Send" }}</button>
+  </div>
+</form>
+{% if not proposing %}
+{% include "chat/models.html" %}
+<script src="/static/model_setting.js"></script>
+{% endif %}
+{% if speech_models %}
+{# The speech models of voxo, in a box over the microphone. The script marks the one the browser keeps as picked. No
+   part of the form: a pick is not sent with a message. #}
+<div class="sheet speech-models" id="speech-models" popover>
+  <p class="muted">Speech model</p>
+  {% for model in speech_models %}
+  <label><input type="radio" name="speech_model" value="{{ model }}"> {{ model }}</label>
+  {% endfor %}
+</div>
+{% endif %}
+<script src="/static/chat.js"></script>
+{% elif agents %}
+<p class="muted">No agent is open to you, so you write to none. The admin opens an agent to a user.</p>
+{% else %}
+<p class="muted">No agent to write to yet: the admin adds a Claude or Codex CLI on the Admin page.</p>
+{% endif %}

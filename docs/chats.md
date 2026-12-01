@@ -1,8 +1,17 @@
 # Chats
 
-How chats behave in aiwe, in detail: their titles, the agent a chat starts on, the form that sends a
-message, dictation, their list, the trash, and how a chat shows its messages. How agents write in a chat
-is in [agents-work.md](agents-work.md).
+How chats behave in aiwe, in detail: how a chat is made, their titles, the agent a chat starts on, the
+form that sends a message, dictation, their list, the trash, and how a chat shows its messages. How agents
+write in a chat is in [agents-work.md](agents-work.md).
+
+## Creating a chat
+
+- `New chat` opens a page with the form, and makes no chat. The first message sent there makes the chat.
+  For a user with `propose` the first proposal does.
+- The chat is stored together with that message or proposal: one the app refuses leaves no chat.
+- So no chat is made empty. A chat has nothing in it only when its one proposal was declined or deleted.
+- The models picked on that page go with the first message:
+  [agents-work.md](agents-work.md#models-and-effort).
 
 ## Naming a chat
 

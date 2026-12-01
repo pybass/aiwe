@@ -46,6 +46,8 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - The form that sends a message names the setting of the picked agent, on a button that opens the settings
   of every agent. A change is saved by itself, not with a message. So the user sets the model of an agent
   that another agent will ask.
+- A new chat is not made until its first message, so nothing can be saved for it. A change on its page
+  goes with that message, and is stored as the setting of the chat before the agent starts.
 - A setting that names a model or an effort the CLI no longer offers is passed over, as if not set.
 - A run names its model and effort, and the answer keeps them. With none named, the CLIs differ in
   what a resumed session runs on.

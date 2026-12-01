@@ -540,8 +540,10 @@ main:has(> .projects) {
   white-space: nowrap;
 }
 
-/* The button that adds a chat stays smaller than a title. */
-.last-chats button {
+/* The link that adds a chat is no title: it keeps the colour of a link and its own width, and stays smaller. */
+.last-chats .add {
+  flex: none;
+  color: var(--accent);
   font-size: .9rem;
 }
 
@@ -804,7 +806,7 @@ body:has(.shell) main {
   text-decoration: none;
 }
 
-/* The button that adds a chat, and the one that shows all files, are plain text beside the heading, not set as a
+/* The link that adds a chat, and the button that shows all files, are plain text beside the heading, not set as a
    heading. */
 .pane h2 .add,
 .pane h2 .all-files {

@@ -1,4 +1,4 @@
-"""The chats of a project around its pages: the button that creates one, their list in the chats pane, a title, the trash."""
+"""The chats of a project around its pages: their list in the chats pane, a title, the trash."""
 
 from fastapi import APIRouter
 from fastapi.requests import Request
@@ -13,12 +13,6 @@ from aiwe.web.templating import templates
 def create_router(api: Api) -> APIRouter:
     """The router of the list of chats; every route acts for the signed-in user in `request.state.user`."""
     router = APIRouter()
-
-    @router.post("/projects/{project_slug}/chats")
-    def chat_create(request: Request, project_slug: str) -> RedirectResponse:
-        """Create a chat with no title and open it."""
-        chat = api.create_chat(request.state.user, project_slug)
-        return RedirectResponse(f"/chats/{chat.id}", status_code=303)
 
     @router.get("/projects/{project_slug}/chats", response_class=HTMLResponse)
     def chat_list(request: Request, project_slug: str, current: int | None = None) -> HTMLResponse:

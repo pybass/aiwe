@@ -34,6 +34,20 @@
     document.addEventListener("htmx:after:swap", (event) => {
       if (event.target.closest(".models")) showHeld();
     });
+    // On the page of a new chat the lists are fields of this form: a pick is not saved, it goes with the first
+    // message. So no row comes anew, and the row of a changed list is given its pick here. `model_setting.js` has
+    // set the effort list by now.
+    document.querySelector(".models").addEventListener("change", (event) => {
+      if (event.target.form !== form) return;
+      const row = event.target.closest(".row");
+      const model = row.querySelector(".model");
+      const effort = row.querySelector(".effort");
+      row.dataset.default ??= row.dataset.used;  // nothing was picked yet: the row named the default
+      row.dataset.used = model.value
+        ? [model.selectedOptions[0].text, effort.disabled ? "" : effort.value].filter(Boolean).join(" · ")
+        : row.dataset.default;
+      showHeld();
+    });
   }
 
   // The files to send: picked, pasted into the message, or dropped on the page. They are kept here and written to the

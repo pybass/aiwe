@@ -2,23 +2,35 @@
     the form opens, in a box over it. The box stands after the form and is no part of it: each row is a form of its
     own. Save of a row stores the pick of that row, and htmx puts this block anew in place of itself. Each row also
     names what its agent writes with: `chat.js` shows it on the button for the picked agent. The page loads
-    `model_setting.js` for the lists. -#}
+    `model_setting.js` for the lists.
+
+    The page of a new chat gives no `chat`: nothing can be stored yet. A row there is no form and has no Save. Its
+    lists are fields of the form of the page, as `model-<agent id>` and `effort-<agent id>`, so the picks go with
+    the first message. -#}
 {% from "model_setting.html" import model_setting_lists, used_name %}
 <div class="sheet models" id="chat-models" popover>
   <ul class="rows">
     {% for agent in agents %}
     <li class="row" data-agent="{{ agent.id }}" data-used="{{ used_name(model_settings[agent.id]) }}">
       <b>{{ agent.name }}</b>
-      {% if model_settings[agent.id].models %}
+      {% if not model_settings[agent.id].models %}
+      <span class="muted">its CLI gave no models: the CLI chooses</span>
+      {% elif chat is defined %}
       <form class="line" hx-post="/chats/{{ chat.id }}/agents/{{ agent.id }}/model" hx-target="closest .models" hx-swap="outerMorph">
         {{ model_setting_lists(model_settings[agent.id], agent.name, labels=false) }}
         <button>Save</button>
       </form>
       {% else %}
-      <span class="muted">its CLI gave no models: the CLI chooses</span>
+      <span class="line">
+        {{ model_setting_lists(model_settings[agent.id], agent.name, labels=false, form_id="compose", name_suffix="-" ~ agent.id) }}
+      </span>
       {% endif %}
     </li>
     {% endfor %}
   </ul>
+  {% if chat is defined %}
   <p class="hint">What each agent writes with in this chat, also when another agent asks it. Default is the setting of the project.</p>
+  {% else %}
+  <p class="hint">What each agent writes with in the new chat, also when another agent asks it. A pick is saved with the first message. Default is the setting of the project.</p>
+  {% endif %}
 </div>

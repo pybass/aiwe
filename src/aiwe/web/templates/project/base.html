@@ -47,9 +47,9 @@
   </div>
   <div class="handle" data-pane="chats" title="Drag to change the width. Double-click for the default width."></div>
   <aside class="pane">
-    <h2>Chats{% if access != "read" %} <button class="link add" form="chat-new">+ New chat</button>{% endif %}</h2>
-    {# The form of the button: a heading may hold no form. A user who only reads has no button. #}
-    <form id="chat-new" method="post" action="/projects/{{ project.slug }}/chats"></form>
+    {# The link makes no chat: the first message or proposal written on its page does. A user who only reads has no
+       link. #}
+    <h2>Chats{% if access != "read" %} <a class="add" href="/projects/{{ project.slug }}/chats/new">+ New chat</a>{% endif %}</h2>
     {% include "project/chats.html" %}
   </aside>
 </div>

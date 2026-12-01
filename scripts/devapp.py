@@ -103,14 +103,17 @@ def post(args: argparse.Namespace) -> None:
     """Send a form and print the status, the redirect and the body.
 
     A 303 with a redirect is a success, and so is the 200 of a sent message, with the messages of its chat as the
-    body. A 4xx prints the app's reason and ends with exit code 1.
+    body. The first message of a new chat gives a 200 with the page of the chat it made as the redirect. A 4xx prints
+    the app's reason and ends with exit code 1.
     """
     fields = [pair.split("=", 1) for pair in args.field]
     files = [pair.split("=", 1) for pair in args.file]
     if any(len(pair) != 2 for pair in fields + files):
         sys.exit("every field and every file is key=value")
     reply = request("POST", args.path, login(args.user), fields, [(name, Path(path)) for name, path in files])
-    sys.stdout.write(f"{reply.status} {reply.headers.get('location', '')}\n{reply.body}")
+    # A form that htmx posts names the page it leads to in `HX-Redirect`.
+    redirect = reply.headers.get("location") or reply.headers.get("hx-redirect", "")
+    sys.stdout.write(f"{reply.status} {redirect}\n{reply.body}")
     if reply.status >= 400:
         sys.exit(1)
 

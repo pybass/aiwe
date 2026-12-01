@@ -122,7 +122,7 @@ first chat file.
   [the list of chats](chats.md#the-list-of-chats). The marks are those of the moment the page was
   loaded.
 - A project where the user only reads or only proposes is marked so in the list. A user who may create a
-  chat in a project has a button for it there.
+  chat in a project has a link for it there.
 - To a user with full access the list names the other users of the project.
 - A project opens at its `README.md`.
 - The files of a project are read from the disk at every request: agents change them at any time.

@@ -222,6 +222,15 @@ class AgentService(Service):
         default_model, default_effort = next((setting for setting in above if setting is not None), cli_choice)
         return ModelSetting(models, model, effort, default_model, default_effort)
 
+    def get_new_chat_model_setting(self, agent_id: int, project_id: int) -> ModelSetting:
+        """What the agent writes with in a chat of the project that is not made yet.
+
+        Such a chat sets nothing itself, and its default is what the project gives: the setting of the project, else
+        of the app, else the choice of the CLI.
+        """
+        setting = self.get_model_setting(agent_id, project_id=project_id)
+        return ModelSetting(setting.models, None, None, *setting.used())
+
     def set_model_setting(
         self, agent_id: int, project_id: int | None, chat_id: int | None, model: str | None, effort: str | None
     ) -> None:

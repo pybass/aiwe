@@ -1,0 +1,17 @@
+{#- The page of a new chat. No chat is made yet, so it has no messages: only what the user may write, which is
+    `chat/form.html`. The first message or proposal makes the chat, and the page of that chat opens. -#}
+{% extends "project/base.html" %}
+{% block title %}New chat — aiwe{% endblock %}
+{% block breadcrumb %}
+{{ super() }}
+<span class="muted">/</span>
+<span aria-current="page">New chat</span>
+{% endblock %}
+{% block project %}
+{# The box the page of a chat has its messages in: it takes the height the form leaves, and the script of the form
+   looks for it. #}
+<div class="messages">
+  <div><p class="muted">No messages yet.</p></div>
+</div>
+{% include "chat/form.html" %}
+{% endblock %}

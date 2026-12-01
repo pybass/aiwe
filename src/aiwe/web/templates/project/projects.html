@@ -32,7 +32,7 @@
           {% endfor %}
           {# A user who only reads creates no chat. #}
           {% if overview.level != "read" %}
-          <li><form method="post" action="/projects/{{ project.slug }}/chats"><button class="link">+ New chat</button></form></li>
+          <li><a class="add" href="/projects/{{ project.slug }}/chats/new">+ New chat</a></li>
           {% endif %}
         </ul>
       </li>

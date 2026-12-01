@@ -94,8 +94,14 @@ class Db:
         One at a time, under the lock: SQLite takes one writer at a time, and a second one that waits for it fails
         after five seconds. IMMEDIATE makes the transaction a writer from its start: one that reads first would fail
         on its write if another process had written in between.
+
+        A call inside a transaction of the same thread opens no second one: its statements join the outer one, which
+        commits or rolls back all of them. So a service may call another service inside its transaction.
         """
         conn = self.conn
+        if conn.in_transaction:
+            yield conn
+            return
         with self._write_lock:
             conn.execute("BEGIN IMMEDIATE")
             try:

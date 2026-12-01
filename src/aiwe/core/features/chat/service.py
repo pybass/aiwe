@@ -41,7 +41,10 @@ class ChatService(Service):
         self._unread: set[int] = set()
 
     def create_chat(self, project_id: int) -> Chat:
-        """Add a chat with no title to the project: the first agent that answers in it names it."""
+        """Add a chat with no title to the project: the first agent that answers in it names it.
+
+        Only for the transaction that stores the first message or the first proposal of the chat: no chat is left empty.
+        """
         with self.core.db.transaction() as conn:
             sql = "INSERT INTO chats (project_id, title, created_at) VALUES (?, '', ?) RETURNING id"
             chat_id = int(conn.execute(sql, (project_id, datetime.now(UTC).isoformat(timespec="seconds"))).fetchone()[0])

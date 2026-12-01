@@ -1,4 +1,7 @@
-"""The page of one chat: its messages and proposals, the form that writes them, and the lists that set the models of agents."""
+"""The page of one chat: its messages and proposals, the form that writes them, and the lists that set the models of agents.
+
+Also the page of a new chat: the same form, which makes the chat with its first message or proposal.
+"""
 
 from fastapi import APIRouter, HTTPException
 from fastapi.requests import Request
@@ -62,6 +65,25 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         )
         return templates.TemplateResponse(request, "chat/messages.html", context, headers=refresh_panes("files", "chats"))
 
+    def form_parts(current_user: User, project_slug: str, agents: list[Agent], last_agent_id: int | None) -> dict[str, object]:
+        """What `form.html` shows besides the models: *agents*, those of the project, the one it starts on, the speech models.
+
+        *last_agent_id* is the agent written to last in the chat; None for a chat with no answer, and for a new chat.
+        """
+        open_agents = api.list_open_agents(current_user)
+        default_agent_id = api.get_project(current_user, project_slug).default_agent_id
+        # The form starts on the agent written to last in the chat. A chat with no answer starts on the default agent
+        # of its project, else on the default agent of the app.
+        start_id = last_agent_id or default_agent_id or next((agent.id for agent in agents if agent.is_default), None)
+        return {
+            "agents": agents,
+            "open_agents": open_agents,  # the form offers only these
+            # None when that agent is not open to the user: the form then starts on no agent, and the user picks one.
+            "picked_id": start_id if any(agent.id == start_id for agent in open_agents) else None,
+            # The models a dictation can use now. With none the form has no microphone.
+            "speech_models": api.list_speech_models(current_user),
+        }
+
     @router.get("/chats/{chat_id}", response_class=HTMLResponse)
     def chat_page(request: Request, chat_id: int) -> HTMLResponse:
         """One chat: its messages and proposals, and the form that writes one. The chat is read from then on."""
@@ -70,25 +92,56 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         api.mark_chat_read(current_user, chat_id)  # before the chats pane is read, so it shows this chat as read
         messages = api.list_messages(current_user, chat_id)
         agents = api.list_project_agents(current_user, chat.project_slug)
-        open_agents = api.list_open_agents(current_user)
         last_agent_id = next((message.agent_id for message in reversed(messages) if isinstance(message, Answer)), None)
-        default_agent_id = api.get_project(current_user, chat.project_slug).default_agent_id
-        # The form starts on the agent written to last in this chat. A chat with no answer starts on the default agent
-        # of its project, else on the default agent of the app.
-        start_id = last_agent_id or default_agent_id or next((agent.id for agent in agents if agent.is_default), None)
         context = {
             **project_frame(api, request, chat.project_slug),
             **message_list(current_user, chat, messages, agents),
-            "agents": agents,
-            "open_agents": open_agents,  # the form offers only these
-            # None when that agent is not open to the user: the form then starts on no agent, and the user picks one.
-            "picked_id": start_id if any(agent.id == start_id for agent in open_agents) else None,
+            **form_parts(current_user, chat.project_slug, agents, last_agent_id),
             # By agent id: what the agent writes with in this chat, and the models the page offers for it.
             "model_settings": {agent.id: api.get_chat_model_setting(current_user, chat_id, agent.id) for agent in agents},
-            # The models a dictation can use now. With none the form has no microphone.
-            "speech_models": api.list_speech_models(current_user),
         }
         return templates.TemplateResponse(request, "chat/chat.html", context)
+
+    @router.get("/projects/{project_slug}/chats/new", response_class=HTMLResponse)
+    def chat_new_page(request: Request, project_slug: str) -> HTMLResponse:
+        """The page of a new chat of the project: the form alone. It makes no chat: the first message or proposal does."""
+        current_user = request.state.user
+        agents = api.list_project_agents(current_user, project_slug)
+        context = {
+            **project_frame(api, request, project_slug),
+            **form_parts(current_user, project_slug, agents, None),
+            # By agent id: what the agent writes with in a new chat, and the models the page offers for it.
+            "model_settings": {
+                agent.id: api.get_new_chat_model_setting(current_user, project_slug, agent.id) for agent in agents
+            },
+        }
+        return templates.TemplateResponse(request, "chat/new.html", context)
+
+    @router.post("/projects/{project_slug}/chats/new/messages")
+    def chat_create_with_message(request: Request, project_slug: str, form: Form, files: Files) -> Response:
+        """Create a chat with the user's message to an agent as its first, with the files added to it, and open the chat.
+
+        The lists of models of the page post `model-<agent id>` and `effort-<agent id>` for each agent: a pick becomes
+        the setting of that agent in the chat. The default posts no model.
+        """
+        agent_id = form.get("agent_id", "")
+        if not agent_id.isdecimal():
+            raise HTTPException(status_code=400, detail="pick an agent")
+        text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
+        model_settings: dict[int, tuple[str, str | None]] = {}
+        for name, model in form.items():
+            setting_agent_id = name.removeprefix("model-")
+            if name.startswith("model-") and setting_agent_id.isdecimal():
+                model_settings[int(setting_agent_id)] = (model, form.get(f"effort-{setting_agent_id}"))
+        chat = api.create_chat_with_message(request.state.user, project_slug, int(agent_id), text, files, model_settings)
+        return Response(headers={"HX-Redirect": f"/chats/{chat.id}"})  # htmx posted the form: it opens the chat
+
+    @router.post("/projects/{project_slug}/chats/new/proposals")
+    def chat_create_with_proposal(request: Request, project_slug: str, form: Form, files: Files) -> Response:
+        """Create a chat with the user's proposal in it, with its files, and open the chat."""
+        text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
+        chat = api.create_chat_with_proposal(request.state.user, project_slug, text, files)
+        return Response(headers={"HX-Redirect": f"/chats/{chat.id}"})  # htmx posted the form: it opens the chat
 
     @router.get("/messages/{message_id}", response_class=HTMLResponse)
     def message_part(request: Request, message_id: int, untitled: bool = False) -> HTMLResponse:

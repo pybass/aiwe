@@ -67,6 +67,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 
 - Moving between pages is plain navigation: a link, or a form answered with a 303. htmx is only for what
   changes while the user stays on a page.
+- A form that must keep what the user wrote when the app refuses it posts by htmx. When it leads to
+  another page, the answer names that page in `HX-Redirect`.
 - A part of a page that follows an agent fetches itself again every second. It stops when the server gives
   it without the trigger of that fetch.
 - The answer to an error is never swapped into a page. A script may show its text in a line made for it.
@@ -98,6 +100,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 - Such a class holds only what any reader of the row needs: how to build it from a row, and what
   follows from its own fields. A rule of an operation stays in the feature.
 - Every write goes through `Db.transaction()`.
+- A transaction opened inside another on the same thread joins it. So a service that must store its rows
+  together with those of another service calls that service inside its own transaction.
 - Every schema change adds a migration and makes the same change in the full schema. A released
   migration never changes. A test checks that the two give the same tables.
 - A migration runs with the foreign keys off, so it may make a table again. The runner checks the
