@@ -113,6 +113,16 @@ pre {
   font-size: .85rem;
 }
 
+/* A phone is a window under 40rem wide. A block like this one holds what differs there, and stands after the rules it
+   changes. On a phone the page keeps less room at its sides. */
+@media (max-width: 40rem) {
+  main,
+  .top,
+  .bottom {
+    padding-inline: 1rem;
+  }
+}
+
 /* The word sets the baseline, so it stays in line with the links of the header; the mark is centred beside it.
    The margin sets the breadcrumb a little apart. */
 .brand {
@@ -513,6 +523,8 @@ main:has(> .projects) {
    in one line, with a mark or without. */
 .last-chats {
   display: grid;
+  /* Without the zero minimum a long title makes the column as wide as itself, past the edge of the sheet. */
+  grid-template-columns: minmax(0, 1fr);
   gap: .2rem;
   margin: 0;
   padding: 0 0 0 1.05rem;
@@ -555,6 +567,39 @@ main:has(> .projects) {
   flex: none;
   color: var(--accent);
   font-size: .9rem;
+}
+
+/* On a phone a project stands over its last chats. A finger needs a taller target than a pointer, so a tap anywhere
+   on a project opens it, and a tap anywhere on the line of a chat opens the chat. */
+@media (max-width: 40rem) {
+  .projects .rows > li {
+    display: block;
+    padding: .2rem 1rem .35rem;
+  }
+
+  .projects .rows > li > div {
+    position: relative;
+    padding: .6rem 0;
+  }
+
+  .last-chats {
+    gap: 0;
+  }
+
+  /* The line over a chat starts at its title: the line between two projects runs from edge to edge. */
+  .last-chats li {
+    position: relative;
+    min-height: 2.75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  /* The link of a project and the link of a chat take the taps of the whole box they stand in. */
+  .projects .rows > li > div > a::after,
+  .last-chats a::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
 }
 
 /* A path or a setting in a table. Its column is as wide as it needs: the text beside it is broken first. */
