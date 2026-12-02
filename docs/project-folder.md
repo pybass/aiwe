@@ -58,7 +58,8 @@ answer another agent.
 - A new slug renames the folder. The files, their history and the chats move with it.
 - The app refuses a new slug while an agent writes in the project: its CLI works in the folder.
 - The old address is not kept. A link to a page or a file of the project then leads nowhere, or to a
-  project that took the slug since. A link to a chat still works: it names the chat by its id.
+  project that took the slug since. A link to a chat still works: the app finds the chat by its id and
+  leads to its new address.
 - An agent goes on in the session it has in a chat: its CLI finds a session by its id, not by the folder.
   It may still try a path it remembers from before.
 - The slug of the system project does not change: the app finds that project by it.

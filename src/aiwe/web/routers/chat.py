@@ -5,7 +5,7 @@ Also the page of a new chat: the same form, which makes the chat with its first 
 
 from fastapi import APIRouter, HTTPException
 from fastapi.requests import Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from aiwe.core.api import Api
 from aiwe.core.db.models import Agent, Answer, Chat, MessageStatus, User, UserMessage
@@ -84,11 +84,19 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             "speech_models": api.list_speech_models(current_user),
         }
 
-    @router.get("/chats/{chat_id}", response_class=HTMLResponse)
-    def chat_page(request: Request, chat_id: int) -> HTMLResponse:
-        """One chat: its messages and proposals, and the form that writes one. The chat is read from then on."""
+    # `:int` keeps `new` out: that address is the page of a new chat.
+    @router.get("/projects/{project_slug}/chats/{chat_id:int}", response_class=HTMLResponse)
+    def chat_page(request: Request, project_slug: str, chat_id: int) -> Response:
+        """One chat: its messages and proposals, and the form that writes one. The chat is read from then on.
+
+        The id alone names the chat. An address with the slug of another project, such as one from before the project
+        changed its slug, leads to the address the chat has now.
+        """
         current_user = request.state.user
         chat = api.get_chat(current_user, chat_id)
+        if chat.project_slug != project_slug:
+            # Not a permanent redirect: a browser would keep it, and the project may get the old slug back.
+            return RedirectResponse(f"/projects/{chat.project_slug}/chats/{chat_id}")
         api.mark_chat_read(current_user, chat_id)  # before the chats pane is read, so it shows this chat as read
         messages = api.list_messages(current_user, chat_id)
         agents = api.list_project_agents(current_user, chat.project_slug)
@@ -134,14 +142,16 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             if name.startswith("model-") and setting_agent_id.isdecimal():
                 model_settings[int(setting_agent_id)] = (model, form.get(f"effort-{setting_agent_id}"))
         chat = api.create_chat_with_message(request.state.user, project_slug, int(agent_id), text, files, model_settings)
-        return Response(headers={"HX-Redirect": f"/chats/{chat.id}"})  # htmx posted the form: it opens the chat
+        # htmx posted the form: it opens the chat
+        return Response(headers={"HX-Redirect": f"/projects/{project_slug}/chats/{chat.id}"})
 
     @router.post("/projects/{project_slug}/chats/new/proposals")
     def chat_create_with_proposal(request: Request, project_slug: str, form: Form, files: Files) -> Response:
         """Create a chat with the user's proposal in it, with its files, and open the chat."""
         text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
         chat = api.create_chat_with_proposal(request.state.user, project_slug, text, files)
-        return Response(headers={"HX-Redirect": f"/chats/{chat.id}"})  # htmx posted the form: it opens the chat
+        # htmx posted the form: it opens the chat
+        return Response(headers={"HX-Redirect": f"/projects/{project_slug}/chats/{chat.id}"})
 
     @router.get("/messages/{message_id}", response_class=HTMLResponse)
     def message_part(request: Request, message_id: int, untitled: bool = False) -> HTMLResponse:

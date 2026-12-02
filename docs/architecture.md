@@ -55,7 +55,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 - `Api` checks who may act, then calls a service. Access rules live there and nowhere else.
 - `Api` holds only the check and the call. A rule that does not depend on who acts lives in a service.
 - A method names a thing by its own key alone: a project by its slug, a chat or a message by its id. It
-  never takes the parent too, since the two could disagree. The same goes for a URL.
+  never takes the parent too, since the two could disagree. The same goes for a URL a page posts to or
+  fetches.
 - A method that checks access takes the `User` that the client resolved from the session, not a token.
   The parameter is always named `current_user`.
 - A method for an agent that acts on the app takes the token of the agent's run in place of a user.
@@ -67,6 +68,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 
 - Moving between pages is plain navigation: a link, or a form answered with a 303. htmx is only for what
   changes while the user stays on a page.
+- The address of a page names the parent too, so that a person reads where they are. When the two
+  disagree, the own key holds: the page redirects to its right address.
 - A form that must keep what the user wrote when the app refuses it posts by htmx. When it leads to
   another page, the answer names that page in `HX-Redirect`.
 - A part of a page that follows an agent fetches itself again every second. It stops when the server gives

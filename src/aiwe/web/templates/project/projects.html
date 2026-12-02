@@ -24,7 +24,7 @@
           {% for chat in overview.last_chats %}
           <li>
             {{ chat_mark(overview.marks.get(chat.id)) }}
-            <a href="/chats/{{ chat.id }}"{% if not chat.title %} class="muted"{% endif %} title="{{ chat.shown_title }}">{{ chat.shown_title }}</a>
+            <a href="/projects/{{ chat.project_slug }}/chats/{{ chat.id }}"{% if not chat.title %} class="muted"{% endif %} title="{{ chat.shown_title }}">{{ chat.shown_title }}</a>
             <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
           </li>
           {% else %}

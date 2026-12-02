@@ -63,9 +63,10 @@ def create_router(api: Api) -> APIRouter:
         The page of the chat posts a plain form and is shown anew, with the form that sends a message. The menu of a
         chat the page does not show posts by htmx: the page stays and fetches the list of chats again.
         """
-        api.restore_chat(request.state.user, chat_id)
+        current_user = request.state.user
+        api.restore_chat(current_user, chat_id)
         if "HX-Request" in request.headers:
             return Response(headers=refresh_panes("chats"))
-        return RedirectResponse(f"/chats/{chat_id}", status_code=303)
+        return RedirectResponse(f"/projects/{api.get_chat(current_user, chat_id).project_slug}/chats/{chat_id}", status_code=303)
 
     return router

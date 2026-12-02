@@ -28,7 +28,7 @@
 {% macro row(chat) %}
 {% set mark = marks.get(chat.id) %}
 <li id="chat-{{ chat.id }}" style="anchor-name: --chat-{{ chat.id }}">
-  <a href="/chats/{{ chat.id }}"{% if not chat.title %} class="muted"{% endif %}{% if chat.id == current_chat_id %} aria-current="page"{% endif %} title="{{ chat.shown_title }}">
+  <a href="/projects/{{ chat.project_slug }}/chats/{{ chat.id }}"{% if not chat.title %} class="muted"{% endif %}{% if chat.id == current_chat_id %} aria-current="page"{% endif %} title="{{ chat.shown_title }}">
     {{- chat_mark(mark) -}}
     {{ chat.shown_title }}</a>
   <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>

@@ -298,7 +298,7 @@ def main() -> None:
         return p
 
     p = command(get)
-    p.add_argument("path", help="a path of the app, such as /chats/1")
+    p.add_argument("path", help="a path of the app, such as /projects/agent-x/chats/1")
     p = command(post)
     p.add_argument("path")
     p.add_argument("field", nargs="*", help="key=value, as the page's form would send it")
