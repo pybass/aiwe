@@ -167,6 +167,42 @@ pre {
   white-space: nowrap;
 }
 
+/* On a phone the header of a page with a breadcrumb has two lines. The first holds the mark of the app without its
+   word, the place and the account. The second holds the page the breadcrumb ends with. */
+@media (max-width: 40rem) {
+  /* Centred: without its word the brand has no baseline to stand on. */
+  .top:has(.place) {
+    align-items: center;
+  }
+
+  /* The word loses its size, not its place in the page: a screen reader still names the link. */
+  .top:has(.place) .brand {
+    gap: 0;
+    margin-right: 0;
+    font-size: 0;
+  }
+
+  /* The place takes the room the line has left, and a longer name is cut short. A line as tall as its letters would
+     cut their tails off. */
+  .place {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .top > .muted:has(+ [aria-current]) {
+    display: none;
+  }
+
+  .top > [aria-current] {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
 /* The auto margin keeps the button at the right end, after the breadcrumb. */
 .account {
   margin-left: auto;
@@ -868,6 +904,52 @@ body:has(.shell) main {
   font: .95rem/1.5 system-ui, sans-serif;
 }
 
+/* The link to the other pane is for a phone, which shows one pane at a time. */
+.pane h2 .tab {
+  display: none;
+}
+
+/* On a phone the frame has one column and shows one thing at a time: the page, or a pane in its place while the
+   address ends with the id of that pane. */
+@media (max-width: 40rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .handle,
+  .pane:not(:target),
+  .shell:has(> .pane:target) > .page {
+    display: none;
+  }
+
+  /* The text of the page stands in line with the header, as the text of a pane does. */
+  .page {
+    padding-inline: .6rem;
+  }
+
+  /* The heading of a pane is the line that switches the panes: the chats, the files, then the buttons of the pane. */
+  .pane > h2 {
+    gap: 1.4rem;
+    justify-content: flex-start;
+    margin-block: .25rem;
+  }
+
+  .pane h2 .tab {
+    display: block;
+    color: var(--muted);
+  }
+
+  /* As tall as a finger needs. */
+  .pane h2 a,
+  .pane h2 button {
+    padding-block: .6rem;
+  }
+
+  .pane h2 .add {
+    margin-left: auto;
+  }
+}
+
 /* A zero basis: the field shrinks to leave the button on its line. */
 .pane input {
   flex: 1;
@@ -1120,6 +1202,19 @@ body:has(.shell) main {
 @media (hover: hover) {
   .tree .file:not(:hover, :focus-within, :has(:popover-open), :has(> [aria-current])) .more {
     visibility: hidden;
+  }
+}
+
+/* On a phone a row of the chats or of the files is as tall as a finger needs, and so is the button of its menu. */
+@media (max-width: 40rem) {
+  .chats a,
+  .tree .file > a,
+  .tree summary {
+    padding-block: .625rem;
+  }
+
+  .more {
+    padding: .625rem .6rem;
   }
 }
 

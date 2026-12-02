@@ -14,7 +14,7 @@
       {% set project = overview.project %}
       <li>
         <div>
-          <a href="/projects/{{ project.slug }}"><b>{{ project.name }}</b></a>{% if overview.level != "full" %} <small class="muted">{{ "read only" if overview.level == "read" else "you propose" }}</small>{% endif %}
+          <a href="/projects/{{ project.slug }}#chats-pane"><b>{{ project.name }}</b></a>{% if overview.level != "full" %} <small class="muted">{{ "read only" if overview.level == "read" else "you propose" }}</small>{% endif %}
           {% if overview.description %}<div class="about muted">{{ overview.description }}</div>{% endif %}
           {% if overview.shared_with %}
           <div class="shared muted"><svg viewBox="0 0 16 16" role="img"><title>Shared with</title><circle cx="8" cy="4.8" r="3.3"/><path d="M1.8 15.5c0-3.6 2.8-6 6.2-6s6.2 2.4 6.2 6z"/></svg>{{ overview.shared_with | join(", ") }}</div>
