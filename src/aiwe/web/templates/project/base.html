@@ -22,6 +22,7 @@
 {% block content %}
 {% set current_chat_id = chat.id if chat is defined else none %}
 {% set current_path = file.path if file is defined else "" %}
+<script src="/static/copy.js"></script>
 {# Before the shell: the script sets the widths of the panes before the shell is drawn. #}
 <script src="/static/panes.js"></script>
 <div class="shell{% if front is defined %} front{% endif %}">

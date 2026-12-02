@@ -1,8 +1,9 @@
 {#- The chats of a project as the chats pane lists them, from `project`, `chats`, `marks`, `access` and
     `current_chat_id`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
     id: the mark before the title, for a chat that has one. A chat with no title yet is muted. After the title stands
-    how long ago something last happened in the chat. At `full` each chat has a menu. At `propose` only a chat with
-    no title has one, to name it. The menu and the field that renames the chat are placed by the row of the chat,
+    how long ago something last happened in the chat. At `full` and at `propose` each chat has a menu, which copies
+    the link to the chat. At `full` it also renames the chat and moves it to the trash or back; at `propose` it
+    names only a chat with no title. The menu and the field that renames the chat are placed by the row of the chat,
     which gives them an anchor name of its own.
 
     The chats in the trash stand under the rest, folded away with their count; the fold is there only while the
@@ -32,23 +33,26 @@
     {{- chat_mark(mark) -}}
     {{ chat.shown_title }}</a>
   <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
-  {% if access == "full" or (access == "propose" and not chat.title and not chat.in_trash) %}
+  {% set can_rename = not chat.in_trash and (access == "full" or not chat.title) %}
+  {% if access != "read" %}
   <button type="button" class="more" popovertarget="chat-menu-{{ chat.id }}" aria-label="Menu of the chat">⋯</button>
   <div class="menu" id="chat-menu-{{ chat.id }}" popover style="position-anchor: --chat-{{ chat.id }}">
     <div>
-      {% if chat.in_trash %}
-      <form {{ posts(chat, "restore") }}><button class="link">Restore</button></form>
-      {% else %}
+      {# The link to the chat, as an agent takes it in a message. `copy.js` copies it. #}
+      <button type="button" class="link" data-copy="chats/{{ chat.id }}"><span>Copy link</span><span>Copied</span></button>
+      {% if can_rename %}
       {# The browser closes the menu when it opens the field. #}
       <button type="button" class="link" commandfor="chat-rename-{{ chat.id }}" command="show-modal">Rename</button>
-      {% if access == "full" %}
+      {% endif %}
+      {% if access == "full" and chat.in_trash %}
+      <form {{ posts(chat, "restore") }}><button class="link">Restore</button></form>
+      {% elif access == "full" %}
       {# The app refuses a chat where an agent writes. #}
       <form {{ posts(chat, "trash") }}><button class="link"{% if mark == "working" %} disabled title="An agent works here"{% endif %}>Move to trash</button></form>
       {% endif %}
-      {% endif %}
     </div>
   </div>
-  {% if not chat.in_trash %}
+  {% if can_rename %}
   <dialog class="rename" id="chat-rename-{{ chat.id }}" closedby="any" style="position-anchor: --chat-{{ chat.id }}" aria-label="Rename the chat">
     {# The answer has no body: it fires `chats`, and the list comes anew. The field is deleted, not left to the
        morph, which would keep it open; the list brings a closed one. #}

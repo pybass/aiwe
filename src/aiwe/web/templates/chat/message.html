@@ -11,10 +11,20 @@
     wrote.
 
     The text of an agent is shown as Markdown; a relative link in it leads to a file of the project, from the project
-    folder. Safe: the filter shows its raw HTML as text. -#}
-{#- What an answer to the user and an answer to a question both show: the agent, the text, and the steps so far. -#}
-{% macro answer_parts(answer) %}
-  <div class="meta"><b>{{ agent_names[answer.agent_id] }}</b>{% if answer.model %} <span class="muted">{{ model_names[answer.agent_id].get(answer.model, answer.model) }}{% if answer.effort %} · {{ answer.effort }}{% endif %}</span>{% endif %}</div>
+    folder, or to a chat. Safe: the filter shows its raw HTML as text. The text of the user is shown as written, with
+    the links to chats in it. Safe: the filter escapes it.
+
+    The id of the item is the id of the message: the address of the page that ends with it stands at the message. -#}
+{#- The button that copies the link to message `message_id`, as an agent takes it in a message. `copy.js` copies it,
+    and the button then shows its second icon for a moment. -#}
+{% macro link_button(message_id) -%}
+<button type="button" class="copy-link" data-copy="chats/{{ chat.id }}#{{ message_id }}" title="Copy link" aria-label="Copy link"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.9 9.1a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.9.9M9.1 6.9a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.9-.9"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></button>
+{%- endmacro %}
+{#- What an answer to the user and an answer to a question both show: the agent, the text, and the steps so far.
+    `linked` gives the button that copies the link, once the answer has ended: the text file of the chat lacks an
+    answer that is still written. -#}
+{% macro answer_parts(answer, linked=false) %}
+  <div class="meta"><b>{{ agent_names[answer.agent_id] }}</b>{% if answer.model %} <span class="muted">{{ model_names[answer.agent_id].get(answer.model, answer.model) }}{% if answer.effort %} · {{ answer.effort }}{% endif %}</span>{% endif %}{% if linked and answer.status != "writing" %} {{ link_button(answer.id) }}{% endif %}</div>
   {% if answer.text is not none %}
   <div class="markdown">{{ answer.text | markdown(chat.project_slug) | safe }}</div>
   {% endif %}
@@ -29,18 +39,20 @@
   {% endif %}
 {% endmacro %}
 {% set writing = message.kind == "answer" and message.status == "writing" %}
-<li class="message{% if message.kind == "user" %} mine{% endif %}"{% if writing %} hx-get="/messages/{{ message.id }}{% if not chat.title %}?untitled=1{% endif %}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+<li class="message{% if message.kind == "user" %} mine{% endif %}" id="{{ message.id }}"{% if writing %} hx-get="/messages/{{ message.id }}{% if not chat.title %}?untitled=1{% endif %}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
   {% if message.kind == "user" %}
+  {# It stands outside the box, at its left. #}
+  {{ link_button(message.id) }}
   {% if message.added_to_id %}
   <div class="meta muted">added while {{ agent_names[writers[message.added_to_id]] }} worked</div>
   {% endif %}
-  <div class="text">{{ message.text }}</div>
+  <div class="text">{{ message.text | chat_links(chat.project_slug) | safe }}</div>
   {# A link leads nowhere once an agent has moved the file into the project. #}
   {% for path in message.attachments %}
   <div><a href="/projects/{{ chat.project_slug }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
   {% endfor %}
   {% else %}
-  {{ answer_parts(message) }}
+  {{ answer_parts(message, linked=true) }}
   {% if talks[message.id] %}
   {# Open while the agent writes: the answer is drawn anew every second, and a fold the user opened would close. #}
   <details class="talk"{% if writing %} open{% endif %}>

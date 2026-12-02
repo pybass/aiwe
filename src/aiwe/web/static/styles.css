@@ -782,6 +782,12 @@ button.link.danger {
   color: var(--danger);
 }
 
+/* A button that copies holds two children: what it shows, and what it shows for a moment once it has copied. */
+[data-copy]:not(.copied) > :last-child,
+[data-copy].copied > :first-child {
+  display: none;
+}
+
 .stack {
   display: grid;
   gap: .9rem;
@@ -1349,8 +1355,10 @@ body:has(.shell) main {
   overflow-wrap: anywhere;
 }
 
-/* A message of the user is a box at the right; the text of an agent has none. */
+/* A message of the user is a box at the right; the text of an agent has none. The button that copies its link is
+   placed by the box. */
 .message.mine {
+  position: relative;
   align-self: flex-end;
   max-width: 85%;
   padding: .55rem .85rem;
@@ -1369,6 +1377,90 @@ body:has(.shell) main {
 
 .message .text {
   white-space: pre-wrap;
+}
+
+/* The button that copies the link to a message stays quiet: a link, then a tick once it has copied. On an answer it
+   stands after the name of the agent. */
+.copy-link {
+  padding: .1rem .35rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  line-height: 1;
+  vertical-align: -.15rem;
+}
+
+.copy-link:hover {
+  color: var(--ink);
+}
+
+.copy-link.copied {
+  color: var(--accent);
+}
+
+.copy-link svg {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A message of the user has no such line: the button stands outside its box, at the left. The padding at its right
+   closes the gap to the box, so the pointer does not leave the message on its way there. */
+.message.mine .copy-link {
+  position: absolute;
+  top: .45rem;
+  right: 100%;
+  padding-right: .6rem;
+}
+
+/* The button is the first child of the box and takes no room in it: what comes after it starts the box. */
+.message.mine > .copy-link + * {
+  margin-top: 0;
+}
+
+/* With a pointer the button shows only on the message in use. It keeps its room while hidden, so the line of the
+   agent does not move. A touch screen has no hover: there the button always shows. */
+@media (hover: hover) {
+  .message:not(:hover, :focus-within) .copy-link {
+    visibility: hidden;
+  }
+}
+
+/* The message the address of the page ends with, as a link to a message does. The line around it is drawn inside the
+   message: the box of the messages cuts off what sticks out of it. */
+.message:target {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -2px;
+  border-radius: .4rem;
+}
+
+/* An answer has no box of its own: it gets room inside the line. */
+.message:not(.mine):target {
+  padding: .5rem .75rem;
+}
+
+/* A link to a chat or to a file of the project, in the text of a message or of a proposal: an icon before the name
+   tells the two apart, and from a link to another site, which has none. The icon is the padding of a word joiner, so
+   no line breaks between it and the name. It is a file of the app: a page loads no image from a `data:` address. */
+:is(.message, .proposal) a:is(.chat-link, .file-link)::before {
+  content: "\2060";
+  margin-right: .2em;
+  padding-left: .95em;
+  background: currentColor;
+  mask: var(--icon) left center / .95em .95em no-repeat;
+}
+
+.chat-link {
+  --icon: url("/static/chat-link.svg");
+}
+
+.file-link {
+  --icon: url("/static/file-link.svg");
 }
 
 .message .markdown > :first-child {

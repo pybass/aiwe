@@ -261,8 +261,9 @@
     send.textContent = proposal ? send.dataset.holding : sendText;
     // Whose proposal it is; the form of its author does not name them.
     form.querySelector(".from b")?.replaceChildren(proposal?.querySelector("b").textContent ?? "");
-    // A sent proposal takes its files along, and the user may add more. An edit changes the text alone.
-    kept = proposal && pick ? [...proposal.querySelectorAll("a")].map((link) => link.textContent) : [];
+    // A sent proposal takes its files along, and the user may add more. An edit changes the text alone. A link to a
+    // chat in the text is no file.
+    kept = proposal && pick ? [...proposal.querySelectorAll("a:not(.chat-link)")].map((link) => link.textContent) : [];
     setFiles(proposal && !pick ? [] : files);
     if (proposal) form.text.focus();
   };

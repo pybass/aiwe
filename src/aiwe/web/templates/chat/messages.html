@@ -26,7 +26,7 @@
       {% set own = access == "propose" and proposal.user_id == request.state.user.id %}
       <li class="proposal" data-proposal="{{ proposal.id }}">
         <div class="meta"><b>{{ proposal.username }}</b> <span class="muted">proposes · <time datetime="{{ proposal.created_at.isoformat() }}">{{ proposal.created_at | age }}</time></span></div>
-        <div class="text">{{ proposal.text }}</div>
+        <div class="text">{{ proposal.text | chat_links(chat.project_slug) | safe }}</div>
         {% for path in proposal.attachments %}
         <div><a href="/projects/{{ chat.project_slug }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
         {% endfor %}

@@ -3,6 +3,7 @@
 import posixpath
 import re
 from datetime import UTC, datetime
+from html import escape
 from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -16,6 +17,9 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 _markdown = MarkdownIt("js-default", {"html": False})
 # For the text of a chat: an agent writes it for a terminal, where every line break shows.
 _chat_markdown = MarkdownIt("js-default", {"html": False, "breaks": True})
+# How a text names a chat of its project, and one message of it: `chats/12`, `chats/12#345`. It is the end of the
+# address of the chat page, and of that page at the message.
+_CHAT_LINK = r"chats/\d+(?:#\d+)?"
 
 
 def _render_markdown(text: str, project_slug: str, path: str | None = None) -> str:
@@ -23,21 +27,41 @@ def _render_markdown(text: str, project_slug: str, path: str | None = None) -> s
 
     *path* is the file the text is from. None = the text of a chat message: every line break of it is kept.
 
-    A link or an image with no scheme and no host leads to a file of the project: from the folder of *path*, or from
-    the project folder when it starts with `/` or the text is from no file.
+    A link to `chats/<id>` or `chats/<id>#<message id>` leads to that chat of the project, or to that message of it.
+    Any other link or image with no scheme and no host leads to a file of the project: from the folder of *path*, or
+    from the project folder when it starts with `/` or the text is from no file. Such a link has the class
+    `chat-link` or `file-link`.
     """
     markdown = _chat_markdown if path is None else _markdown
     tokens = markdown.parse(text)
     routes = {"link_open": ("href", "files"), "image": ("src", "raw")}
     for token in (child for block in tokens for child in block.children or [] if child.type in routes):
         attr, route = routes[token.type]
+        address = str(token.attrGet(attr))
+        if token.type == "link_open" and re.fullmatch(_CHAT_LINK, address):
+            token.attrSet("href", f"/projects/{project_slug}/{address}")
+            token.attrSet("class", "chat-link")
         # The path, then the `?query#fragment` after it. A link that is only a fragment stays in the page.
-        if match := re.fullmatch(r"(?![a-zA-Z][a-zA-Z0-9+.-]*:|//)([^?#]+)(.*)", str(token.attrGet(attr)), re.DOTALL):
+        elif match := re.fullmatch(r"(?![a-zA-Z][a-zA-Z0-9+.-]*:|//)([^?#]+)(.*)", address, re.DOTALL):
             # Joined from `/`, which stands for the project folder, so `..` cannot climb out of it.
             target = posixpath.normpath(posixpath.join("/", posixpath.dirname(path or ""), unquote(match[1])))
             token.attrSet(attr, f"/projects/{project_slug}/{route}{quote(target)}{match[2]}")
+            if token.type == "link_open":
+                token.attrSet("class", "file-link")
     html: str = markdown.renderer.render(tokens, markdown.options, {})
     return html
+
+
+def _link_chats(text: str, project_slug: str) -> str:
+    """The HTML of *text*, a message or a proposal as a user wrote it; a template must mark it `safe`.
+
+    The text is escaped. Each `chats/<id>` and `chats/<id>#<message id>` in it is a link to that chat of project
+    *project_slug*, or to that message of it, with the class `chat-link`. One inside a longer path, such as
+    `.aiwe/chats/12.txt`, stays text. No chat is looked up: a link to a chat that is not there leads to a page that
+    says so.
+    """
+    link = rf'<a class="chat-link" href="/projects/{project_slug}/\g<0>">\g<0></a>'
+    return re.sub(rf"(?<![\w/.]){_CHAT_LINK}(?![\w/]|\.\w)", link, escape(text))
 
 
 def _format_elapsed(moment: datetime) -> str:
@@ -66,6 +90,7 @@ def _format_age(moment: datetime) -> str:
 
 
 templates.env.filters["markdown"] = _render_markdown
+templates.env.filters["chat_links"] = _link_chats
 templates.env.filters["elapsed"] = _format_elapsed
 templates.env.filters["age"] = _format_age
 templates.env.globals["version"] = version("aiwe")

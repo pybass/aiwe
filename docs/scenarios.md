@@ -73,27 +73,32 @@ The cases use three agents:
 
 21. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. The user puts it
     in the trash: it leaves the list, and agents no longer read it. The user can take it back.
+22. **Point to another chat.** In a new chat the user pastes a link: "We chose the boiler in
+    `chats/12`. Claude, find the prices there." Claude reads that chat. The user clicks the link to
+    open it.
+23. **Point to one message.** The user copies the link to one answer: "Claude, save the table from
+    `chats/12#345` to a file." Claude reads that answer, not the whole chat.
 
 ## Rules for agents
 
-22. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
+24. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
     in Russian." From then on every agent follows it in every project.
-23. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
+25. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
     weights in grams." From then on every agent follows it in that project.
 
 ## Agents and subscriptions
 
-24. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
+26. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
     to the first user and Codex to the second. Each writes only to their own agent. Both read all
     the answers.
-25. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
+27. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
     a proposal: "Explain fractions with pizza." A parent reads it and sends it to Claude as their
     own message. The kid reads the answer.
-26. **Change before sending.** The parent makes the proposal clearer first, then sends it.
-27. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
+28. **Change before sending.** The parent makes the proposal clearer first, then sends it.
+29. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
 
 ## Projects
 
-28. **A new name.** The project `italy-2026` grew into all the trips of the family. The user names it
+30. **A new name.** The project `italy-2026` grew into all the trips of the family. The user names it
     "Trips" and changes its slug to `trips`. The files and the chats stay, and the agents remember
     their work.

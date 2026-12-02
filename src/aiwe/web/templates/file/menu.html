@@ -1,12 +1,12 @@
 {#- The menu of one file of a tree, from `project`, `file`, `access` and `shown`: whether the page shows this file.
     The row of the file fetches it into its popover when the user opens it. It names the size of the file and how
-    long ago it changed, copies its path, downloads it, and at `full` deletes a file that may be deleted. `files.js`
-    copies the path, and asks the question of `data-confirm` before the form is sent. -#}
+    long ago it changed, copies its path, downloads it, and at `full` deletes a file that may be deleted. `copy.js`
+    copies the path, and `files.js` asks the question of `data-confirm` before the form is sent. -#}
 {% set url = "/projects/" ~ project.slug %}
 {% set path = file.path | urlencode %}
 <div class="about"><span>{{ file.size | filesizeformat }}</span><span>changed {{ file.modified_at | age }}</span></div>
 <div>
-  <button type="button" class="link" data-copy="{{ file.path }}">Copy path</button>
+  <button type="button" class="link" data-copy="{{ file.path }}"><span>Copy path</span><span>Copied</span></button>
   <a href="{{ url }}/raw/{{ path }}" download>Download</a>
 </div>
 {% if access == "full" and file.deletable %}

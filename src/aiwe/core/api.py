@@ -540,9 +540,10 @@ class Api:
         rules of the server in it are `RULES.md` of the system project as it is then, and the rules of the project
         are its own `RULES.md`.
 
-        When the answer is final, the app also writes the whole chat as text to `.aiwe/chats/<chat_id>.txt` of the
-        project folder, over the file that is there: every message with its author and whom it is for, the questions
-        of the agents and the answers to them included. Agents search these files; no client reads them.
+        When the message is stored, and again when the answer is final, the app writes the whole chat as text to
+        `.aiwe/chats/<chat_id>.txt` of the project folder, over the file that is there: every message with its author
+        and whom it is for, the questions of the agents and the answers to them included, without an answer that is
+        still written. Agents search these files; no client reads them.
 
         NotFoundError for an id no chat has, or an id no agent has; ForbiddenError also for an agent that is not open
         to the user;

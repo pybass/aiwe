@@ -69,7 +69,8 @@ class MessageService(Service):
         once: the answer is `writing` from now on, and the agent writes it in a thread, with the model and the effort
         set for it in the chat. An agent that still writes an answer to the user in this chat starts no second one: the
         message goes into the run that goes on. *files* come each as its name and its open file. They are saved in the
-        uploads of the project once the first checks pass, so a message refused later leaves them there.
+        uploads of the project once the first checks pass, so a message refused later leaves them there. The text file
+        of the chat is written again at once, with the message in it and without the answer.
 
         InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a bad file name, or an
         agent that cannot take the message now. NotFoundError for an id no chat has, or an id no agent has.
@@ -395,19 +396,22 @@ class MessageService(Service):
                             f"{agent.name} takes no more into the answer it writes: send the message again in a moment"
                         )
                     writing.added.append(agent_text)
-                    return chat_id
-                sql = (
-                    "INSERT INTO messages (chat_id, kind, user_id, text, attachments, created_at)"
-                    " VALUES (?, 'user', ?, ?, ?, ?) RETURNING id"
-                )
-                user_message_id = int(conn.execute(sql, (chat_id, user_id, text, stored_attachments, now)).fetchone()[0])
-                model, effort = self.core.services.agent.get_model_setting(agent_id, chat_id=chat_id).used()
-                sql = (
-                    "INSERT INTO messages (chat_id, kind, reply_to_id, agent_id, model, effort, created_at)"
-                    " VALUES (?, 'answer', ?, ?, ?, ?, ?) RETURNING id"
-                )
-                message_id = int(conn.execute(sql, (chat_id, user_message_id, agent_id, model, effort, now)).fetchone()[0])
-            self._start_writing(message_id, chat_id, agent_id, None)
+                else:
+                    sql = (
+                        "INSERT INTO messages (chat_id, kind, user_id, text, attachments, created_at)"
+                        " VALUES (?, 'user', ?, ?, ?, ?) RETURNING id"
+                    )
+                    user_message_id = int(conn.execute(sql, (chat_id, user_id, text, stored_attachments, now)).fetchone()[0])
+                    model, effort = self.core.services.agent.get_model_setting(agent_id, chat_id=chat_id).used()
+                    sql = (
+                        "INSERT INTO messages (chat_id, kind, reply_to_id, agent_id, model, effort, created_at)"
+                        " VALUES (?, 'answer', ?, ?, ?, ?, ?) RETURNING id"
+                    )
+                    message_id = int(conn.execute(sql, (chat_id, user_message_id, agent_id, model, effort, now)).fetchone()[0])
+            if written is None:
+                self._start_writing(message_id, chat_id, agent_id, None)  # type: ignore[possibly-undefined]  # set above when `written` is None
+        # With the message in it, before any answer: a link to the message leads an agent of another chat to this file.
+        self.write_chat_file(chat_id)
         return chat_id
 
     @staticmethod

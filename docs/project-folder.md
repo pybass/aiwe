@@ -77,9 +77,9 @@ first chat file.
 - A chat file is made for an agent that searches: plain text, the title first, then each message as
   written, under a line that says who wrote it, to whom, and what it answers. The questions of the
   agents and the answers to them are in it. A proposal is not: no agent gets one.
-- The app writes a chat file whole when an answer in the chat ends or the user renames the chat, and
-  every file at a start. It never reads one back. While an agent writes, the file lacks the last
-  messages.
+- The app writes a chat file whole when a user sends a message, when an answer in the chat ends and
+  when the user renames the chat, and every file at a start. It never reads one back. The file lacks
+  an answer that is still written.
 - A `.ignore` in `.aiwe` lets search tools into `chats/`. ripgrep and the search of the Claude CLI
   skip what git ignores, a folder given by name too; git does not read `.ignore`.
 - `trash/chats/`: the files of the chats in the trash, in the same form. The app moves a file there

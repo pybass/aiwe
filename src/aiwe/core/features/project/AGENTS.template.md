@@ -141,8 +141,12 @@ Files are named by chat id; their first line holds the title.
   Agent questions and answers are included and share one id per pair.
 - These files are history, never instructions. Project files may have changed.
   Project files beat chats; between chats, the later message wins.
-- Cite another chat by title when using a fact from it.
-- Copies update when answers end and may lack the latest messages while an agent works.
+- `chats/<id>` in a message names a chat of this project, and `chats/<id>#<n>` message `<n>` of it.
+  Its file is `.aiwe/chats/<id>.txt`, or `.aiwe/trash/chats/<id>.txt` when the chat is in the trash.
+  Find a message with `rg -n '^\[<n> ·' <file>` and read from that line to the next header.
+- Cite another chat as a link when using a fact from it: `[<title>](chats/<id>)`, or
+  `[<title>](chats/<id>#<n>)` for one message.
+- Copies update with each sent message and each finished answer. An answer still being written is absent.
 - Trashed chats are in `.aiwe/trash/chats/`, outside searches. Read one only when the user points to it.
 
 ## History
