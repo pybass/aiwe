@@ -1,5 +1,5 @@
 {% extends "project/base.html" %}
-{% block title %}{{ file.path }} — aiwe{% endblock %}
+{% block title %}{{ project.name if front is defined else file.path }} — aiwe{% endblock %}
 {% block project %}
 {% set raw = "/projects/" ~ project.slug ~ "/raw/" ~ (file.path | urlencode) %}
 {% if file.kind == "markdown" %}

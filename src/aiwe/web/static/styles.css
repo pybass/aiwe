@@ -909,16 +909,19 @@ body:has(.shell) main {
   display: none;
 }
 
-/* On a phone the frame has one column and shows one thing at a time: the page, or a pane in its place while the
-   address ends with the id of that pane. */
+/* On a phone the frame has one column and shows one thing at a time. A page stands alone, without the panes. The front
+   page of a project shows a pane in its place: the chats, or the files while the address ends with the id of their
+   pane. */
 @media (max-width: 40rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .handle,
-  .pane:not(:target),
-  .shell:has(> .pane:target) > .page {
+  .shell:not(.front) > .pane,
+  .front > .page,
+  .front > #files-pane:not(:target),
+  .front:has(> #files-pane:target) > #chats-pane {
     display: none;
   }
 

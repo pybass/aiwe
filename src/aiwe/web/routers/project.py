@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, HTTPException
 from fastapi.requests import Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from aiwe.core.api import Api
 from aiwe.web.form import Form
@@ -33,11 +33,15 @@ def create_router(api: Api) -> APIRouter:
         return RedirectResponse(f"/projects/{project_slug}", status_code=303)
 
     @router.get("/projects/{project_slug}", response_class=HTMLResponse)
-    def project_page(request: Request, project_slug: str) -> Response:
-        """One project of the user: it opens at its `README.md`, and with no file open when it has none."""
-        if any(entry.path == "README.md" and not entry.is_dir for entry in api.list_files(request.state.user, project_slug)):
-            return RedirectResponse(f"/projects/{project_slug}/files/README.md", status_code=303)
-        return templates.TemplateResponse(request, "project/project.html", project_frame(api, request, project_slug))
+    def project_page(request: Request, project_slug: str) -> HTMLResponse:
+        """The front page of one project of the user: it shows its `README.md`, and no file when it has none."""
+        current_user = request.state.user
+        # `front` tells the frame it is the front page: the header names no file there, and a phone lists the chats.
+        context = {**project_frame(api, request, project_slug), "front": True}
+        if any(entry.path == "README.md" and not entry.is_dir for entry in api.list_files(current_user, project_slug)):
+            context["file"] = api.get_file(current_user, project_slug, "README.md")
+            return templates.TemplateResponse(request, "file/file.html", context)
+        return templates.TemplateResponse(request, "project/project.html", context)
 
     @router.get("/projects/{project_slug}/settings/name", response_class=HTMLResponse)
     def name_page(request: Request, project_slug: str) -> HTMLResponse:

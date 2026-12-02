@@ -139,7 +139,8 @@ first chat file.
 - A project where the user only reads or only proposes is marked so in the list. A user who may create a
   chat in a project has a link for it there.
 - To a user with full access the list names the other users of the project.
-- A project opens at its `README.md`.
+- The address of a project shows its `README.md`. On a phone it lists the chats and the files of the
+  project, and the file opens from that list.
 - The files of a project are read from the disk at every request: agents change them at any time.
 - The tree of files on a page is read again when the user sends a message, when an answer ends, and
   when the user asks for it. It is not read while an agent writes: that would walk the folder every

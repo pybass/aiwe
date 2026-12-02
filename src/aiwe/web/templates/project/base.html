@@ -4,16 +4,17 @@
     so such a page has no title of its own. `access` is the user's level in the project: the pages offer what changes
     the project only at `full`, and a new chat also at `propose`.
 
-    On a phone the frame shows the page alone. A pane shows in its place while the address ends with the id of the
-    pane: the link in the heading of a pane leads to the other, and a link to the project leads to its chats. -#}
+    The front page of a project gives `front`: the header names no file there. On a phone the frame shows the page
+    alone, and on the front page a pane in its place: the chats, or the files while the address ends with the id of
+    their pane. The link in the heading of a pane leads to the other. -#}
 {% extends "base.html" %}
 {% block breadcrumb %}
 <span class="muted">/</span>
-<a class="place" href="/projects/{{ project.slug }}#chats-pane">{{ project.name }}</a>
+<a class="place" href="/projects/{{ project.slug }}">{{ project.name }}</a>
 {% if chat is defined %}
 <span class="muted">/</span>
 {% include "chat/crumb.html" %}
-{% elif file is defined %}
+{% elif file is defined and front is not defined %}
 <span class="muted">/</span>
 <span aria-current="page" title="{{ file.path }}">{{ file.path }}</span>
 {% endif %}
@@ -23,7 +24,7 @@
 {% set current_path = file.path if file is defined else "" %}
 {# Before the shell: the script sets the widths of the panes before the shell is drawn. #}
 <script src="/static/panes.js"></script>
-<div class="shell">
+<div class="shell{% if front is defined %} front{% endif %}">
   <aside class="pane" id="files-pane">
     {# The second button names the view it gives: all files of the folder, or the main view again. `files.js` swaps
        its two names. #}
