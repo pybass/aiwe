@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% from "model_setting.html" import model_name %}
+{% from "model_setting.html" import model_title %}
 {% block title %}agents — aiwe{% endblock %}
 {% block admin %}
 <div class="head">
@@ -20,7 +20,7 @@
       <tr>
         <td><a href="/admin/agents/{{ agent.name }}">{{ agent.name }}</a>{% if agent.is_default %} <span class="muted">default</span>{% endif %}</td>
         <td>{{ agent.kind }}</td>
-        <td>{% if setting.models %}{{ model_name(setting, model, effort) }}{% else %}<span class="muted">the CLI chooses</span>{% endif %}</td>
+        <td>{% if setting.models %}{{ model_title(setting, model, effort) }}{% else %}<span class="muted">the CLI chooses</span>{% endif %}</td>
         <td>{% for key, value in agent.options.items() %}<code>{{ key }}={{ value }}</code>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td>
         <td>{% if open_to[agent.name] %}{{ open_to[agent.name] | join(", ") }}{% else %}<span class="muted">nobody</span>{% endif %}</td>
         {# A check is a real run of the agent, so the admin checks only an agent that is open to them. #}
