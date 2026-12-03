@@ -1,8 +1,10 @@
 """The Jinja environment every page is rendered through, with its filters."""
 
+import hashlib
 import posixpath
 import re
 from datetime import UTC, datetime
+from functools import cache
 from html import escape
 from importlib.metadata import version
 from pathlib import Path
@@ -89,8 +91,19 @@ def _format_age(moment: datetime) -> str:
     return f"{moment:%b} {moment.day}" if moment.year == now.year else f"{moment:%b %Y}"
 
 
+@cache
+def _static_with_hash(name: str) -> str:
+    """The address of the static file *name*, with a hash of its content, so that no cache serves an old copy.
+
+    The file is read once: it changes only with the app, and the dev app restarts on a change.
+    """
+    digest = hashlib.sha256((Path(__file__).parent / "static" / name).read_bytes()).hexdigest()[:8]
+    return f"/static/{name}?v={digest}"
+
+
 templates.env.filters["markdown"] = _render_markdown
 templates.env.filters["chat_links"] = _link_chats
 templates.env.filters["elapsed"] = _format_elapsed
 templates.env.filters["age"] = _format_age
 templates.env.globals["version"] = version("aiwe")
+templates.env.globals["static_with_hash"] = _static_with_hash

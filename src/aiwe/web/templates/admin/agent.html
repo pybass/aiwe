@@ -32,7 +32,7 @@
   {{ model_setting_lists(model_setting, agent.name, default=false) }}
   <button class="primary">Save</button>
 </form>
-<script src="/static/model_setting.js"></script>
+<script src="{{ static_with_hash('model_setting.js') }}"></script>
 {% else %}
 <p class="muted">Its CLI gave no models, or has not answered yet: the CLI chooses.</p>
 {% endif %}

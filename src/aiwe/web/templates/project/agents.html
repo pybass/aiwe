@@ -41,7 +41,7 @@
     {% endfor %}
   </ul>
 </div>
-<script src="/static/model_setting.js"></script>
+<script src="{{ static_with_hash('model_setting.js') }}"></script>
 {% else %}
 <p class="muted">No agent yet: the admin adds a Claude or Codex CLI on the Admin page.</p>
 {% endif %}

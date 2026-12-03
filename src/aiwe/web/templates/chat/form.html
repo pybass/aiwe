@@ -68,7 +68,7 @@
 </form>
 {% if not proposing %}
 {% include "chat/models.html" %}
-<script src="/static/model_setting.js"></script>
+<script src="{{ static_with_hash('model_setting.js') }}"></script>
 {% endif %}
 {% if speech_models %}
 {# The speech models of voxo, in a box over the microphone. The script marks the one the browser keeps as picked. No
@@ -80,7 +80,7 @@
   {% endfor %}
 </div>
 {% endif %}
-<script src="/static/chat.js"></script>
+<script src="{{ static_with_hash('chat.js') }}"></script>
 {% elif agents %}
 <p class="muted">No agent is open to you, so you write to none. The admin opens an agent to a user.</p>
 {% else %}

@@ -22,9 +22,9 @@
 {% block content %}
 {% set current_chat_number = chat.chat_number if chat is defined else none %}
 {% set current_path = file.path if file is defined else "" %}
-<script src="/static/copy.js"></script>
+<script src="{{ static_with_hash('copy.js') }}"></script>
 {# Before the shell: the script sets the widths of the panes before the shell is drawn. #}
-<script src="/static/panes.js"></script>
+<script src="{{ static_with_hash('panes.js') }}"></script>
 <div class="shell{% if front is defined %} front{% endif %}">
   <aside class="pane" id="files-pane">
     {# The second button names the view it gives: all files of the folder, or the main view again. `files.js` swaps
@@ -44,7 +44,7 @@
     <div id="files" hx-get="/projects/{{ project.dirname }}/tree?path={{ current_path | urlencode }}" hx-trigger="files, click from:.refresh" hx-swap="innerMorph" hx-sync="queue last">
       {% include "project/tree.html" %}
     </div>
-    <script src="/static/files.js"></script>
+    <script src="{{ static_with_hash('files.js') }}"></script>
   </aside>
   <div class="handle" data-pane="files" title="Drag to change the width. Double-click for the default width."></div>
   <div class="page">

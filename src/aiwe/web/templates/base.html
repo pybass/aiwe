@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}aiwe{% endblock %}</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="{{ static_with_hash('styles.css') }}">
   {# noSwap: htmx swaps in the answer to an error like any other, and its text must not land in the page.
      morphIgnore: a morph leaves `open` as it is, so what the user unfolded stays unfolded; the other name is the
      default of htmx, which this list replaces. #}
