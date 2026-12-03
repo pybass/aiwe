@@ -1,4 +1,4 @@
-"""What the adapters of the CLI agents share: their settings, the check that a CLI answers, and the process of one run."""
+"""What the adapters of the CLI agents share: their options, the check that a CLI answers, and the process of one run."""
 
 import contextlib
 import os
@@ -14,7 +14,7 @@ from typing import IO, Protocol
 
 from aiwe.core.db.models import Agent
 from aiwe.core.errors import InvalidOperationError
-from aiwe.core.features.agent.contract import AgentAnswer, AgentCheck, AgentRunListener, AgentStep
+from aiwe.core.features.agent.contract import AgentCheck, AgentRunListener, AgentRunResult, AgentStep
 
 CHECK_PROMPT = "Reply with one word: ok"
 
@@ -37,25 +37,25 @@ class CliTalk(Protocol):
         """Give the agent one more message of the user and return at once; False once the agent takes no more."""
         ...
 
-    def answer(self, exit_code: int, stderr: str) -> AgentAnswer:
-        """What the run gave, asked once the CLI is gone: a run that was killed or broke is an answer with `error`."""
+    def result(self, exit_code: int, stderr: str) -> AgentRunResult:
+        """What the run gave, asked once the CLI is gone: a run that was killed or broke is a result with `error`."""
         ...
 
 
 def run_cli(
     argv: list[str], cwd: Path, env: dict[str, str], listener: AgentRunListener, open_talk: Callable[[CliInput], CliTalk]
-) -> AgentAnswer:
-    """Run the CLI *argv* in the folder *cwd* until it exits, and return the answer of its talk.
+) -> AgentRunResult:
+    """Run the CLI *argv* in the folder *cwd* until it exits, and return the result of its talk.
 
     *open_talk* gets the input of the CLI once it runs, and writes the first lines there; the CLI exits only once the
     talk closes that input. *listener* hears the start of the CLI, every line of its output as it comes with the steps
     the talk read out of it, and its exit. Of a line the talk calls partial it hears only the steps: a CLI prints
-    hundreds of them for one text, and each text comes whole in a later line. A CLI that is not in the PATH is an
-    answer with `error`, and *listener* hears nothing of it.
+    hundreds of them for one text, and each text comes whole in a later line. A CLI that is not in the PATH is a
+    result with `error`, and *listener* hears nothing of it.
     """
     binary = shutil.which(argv[0])
     if binary is None:
-        return AgentAnswer(text=None, error=f"{argv[0]} is not in the PATH of the app", session_id=None)
+        return AgentRunResult(text=None, error=f"{argv[0]} is not in the PATH of the app", agent_session_id=None)
     argv = [binary, *argv[1:]]
     with subprocess.Popen(  # noqa: S603 -- fixed argv, resolved binary, no shell; the prompt only travels over stdin
         argv,
@@ -91,7 +91,7 @@ def run_cli(
             cli_input.end()  # after the kill: a write that waits for the CLI breaks once the CLI is gone
     stderr = "".join(stderr_parts)
     listener.exited(proc.returncode, stderr)
-    return talk.answer(proc.returncode, stderr)
+    return talk.result(proc.returncode, stderr)
 
 
 def check_cli(agent: Agent, home_variable: str, argv: list[str]) -> AgentCheck:
@@ -123,22 +123,22 @@ def check_cli(agent: Agent, home_variable: str, argv: list[str]) -> AgentCheck:
 def cli_env(agent: Agent, home_variable: str) -> dict[str, str]:
     """The environment of the agent's CLI: that of the app, with the agent's home in *home_variable* when it has one."""
     env = dict(os.environ)
-    if "home_dir" in agent.settings:
-        env[home_variable] = agent.settings["home_dir"]
+    if "home_dir" in agent.options:
+        env[home_variable] = agent.options["home_dir"]
     return env
 
 
-def validate_cli_settings(settings: dict[str, str]) -> None:
-    """Refuse settings a CLI agent cannot hold.
+def validate_cli_options(options: dict[str, str]) -> None:
+    """Refuse options a CLI agent cannot hold.
 
-    A CLI takes one setting, `home_dir`: the absolute path of an existing folder, the CLI's home that holds another
+    A CLI takes one option, `home_dir`: the absolute path of an existing folder, the CLI's home that holds another
     login. InvalidOperationError for any other key, and for a `home_dir` that is not such a path.
     """
     # A mistyped key must not pass: without `home_dir` the agent runs with the login of the server's account.
-    for key in settings:
+    for key in options:
         if key != "home_dir":
-            raise InvalidOperationError(f"a CLI agent has no setting {key}: it takes home_dir")
-    home_dir = settings.get("home_dir")
+            raise InvalidOperationError(f"a CLI agent has no option {key}: it takes home_dir")
+    home_dir = options.get("home_dir")
     if home_dir is not None and not (Path(home_dir).is_absolute() and Path(home_dir).is_dir()):
         raise InvalidOperationError(f"{home_dir} is not the absolute path of an existing folder")
 

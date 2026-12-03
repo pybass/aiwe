@@ -10,7 +10,7 @@ their history and the chats, and an agent started there can read them all.
 
 - `README.md`: the front page of the project, for people: what the project is, its key facts, links
   to its important files. The user and agents edit it. Agents read it at the start of every run.
-  Created as `# <name>`.
+  Created as `# <title>`.
 - `RULES.md`: the rules of the project for its agents. Created empty; a folder with none gets an empty
   one when the app starts. More under [Rules of a project](#rules-of-a-project).
 - `AGENTS.md`: the app's rules for agents, with the rules of the server and of the project in them.
@@ -36,7 +36,7 @@ answer another agent.
 
 ## The system project
 
-- The app makes one project by itself, with the slug `system`: when the first admin is created, or
+- The app makes one project by itself, with the folder name `system`: when the first admin is created, or
   at a start on a server whose admin has none yet. The admin has full access to it. In all else it
   is a project like any other: chats, files, history, access.
 - Its `RULES.md` holds the rules of the server, which the admin sets for every agent in every
@@ -49,20 +49,20 @@ answer another agent.
   every project. And it lets the agent read and change files outside the folder, on the whole server:
   such a change has no history, so the agent names it in its answer.
 
-## Name and slug
+## Title and folder name
 
-- A project has a name and a slug. The name is what people see: any text. The slug names the folder,
-  `projects/<slug>/`, and the address of the project.
+- A project has a title and a folder name. The title is what people see: any text. The folder name is
+  the name of `projects/<folder name>/`, and it stands in the address of the project.
 - A user with full access changes each of them in the settings of the project.
-- A new name changes nothing in the folder: `README.md` keeps its title.
-- A new slug renames the folder. The files, their history and the chats move with it.
-- The app refuses a new slug while an agent writes in the project: its CLI works in the folder.
-- The old address is not kept. A link to a page or a file of the project then leads nowhere, or to a
-  project that took the slug since. A link to a chat still works: the app finds the chat by its id and
-  leads to its new address.
+- A new title changes nothing in the folder: `README.md` keeps its heading.
+- A new folder name renames the folder. The files, their history and the chats move with it.
+- The app refuses a new folder name while an agent writes in the project: its CLI works in the folder.
+- The old address is not kept. An address of a page, a chat or a file of the project then leads nowhere,
+  or to a project that took the folder name since. A link `chats/<chat number>` written in the project
+  still works: it names no folder.
 - An agent goes on in the session it has in a chat: its CLI finds a session by its id, not by the folder.
   It may still try a path it remembers from before.
-- The slug of the system project does not change: the app finds that project by it.
+- The folder name of the system project does not change: the app finds that project by it.
 
 ## `.aiwe`
 
@@ -71,15 +71,15 @@ first chat file.
 
 - It is outside the history. A `.gitignore` inside it says so, not a line in the `.gitignore` of the
   project: that file is the project's, and may lose the line.
-- `chats/`: a copy of every chat outside the trash as text, one file per chat, `<chat id>.txt`. The
+- `chats/`: a copy of every chat outside the trash as text, one file per chat, `<chat number>.txt`. The
   app writes it from the database; agents only read it. With it a copied folder holds its chats, and
   an agent started there needs no app to read them.
 - A chat file is made for an agent that searches: plain text, the title first, then each message as
   written, under a line that says who wrote it, to whom, and what it answers. The questions of the
   agents and the answers to them are in it. A proposal is not: no agent gets one.
-- The app writes a chat file whole when a user sends a message, when an answer in the chat ends and
-  when the user renames the chat, and every file at a start. It never reads one back. The file lacks
-  an answer that is still written.
+- The app writes a chat file whole when a user sends a message, when an answer in the chat ends, when
+  the user renames the chat and when the admin renames an agent that wrote in it, and every file at a
+  start. It never reads one back. The file lacks an answer that is still written.
 - A `.ignore` in `.aiwe` lets search tools into `chats/`. ripgrep and the search of the Claude CLI
   skip what git ignores, a folder given by name too; git does not read `.ignore`.
 - `trash/chats/`: the files of the chats in the trash, in the same form. The app moves a file there
@@ -99,7 +99,7 @@ first chat file.
 - Work the user asked for is not a draft, even while it still changes: it goes into the project, where
   the history keeps its versions. A change the user wants to see before it is made goes into
   `drafts/`.
-- `scratch/`: the working files of agents, one folder per chat, `<chat id>/`. The app makes the folder
+- `scratch/`: the working files of agents, one folder per chat, `<chat number>/`. The app makes the folder
   before an agent starts. The agents of one chat share it.
 - An agent gets the folder as `TMPDIR`, so the temporary files of the commands it runs land there, not
   in the temp folder of the system. The CLI of an agent still keeps its own temporary files where it

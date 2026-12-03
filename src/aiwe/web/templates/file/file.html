@@ -1,10 +1,10 @@
 {% extends "project/base.html" %}
-{% block title %}{{ project.name if front is defined else file.path }} — aiwe{% endblock %}
+{% block title %}{{ project.title if front is defined else file.path }} — aiwe{% endblock %}
 {% block project %}
-{% set raw = "/projects/" ~ project.slug ~ "/raw/" ~ (file.path | urlencode) %}
+{% set raw = "/projects/" ~ project.dirname ~ "/raw/" ~ (file.path | urlencode) %}
 {% if file.kind == "markdown" %}
 {# Safe: the filter shows raw HTML of the file as text. #}
-<div class="markdown">{{ file.text | markdown(project.slug, file.path) | safe }}</div>
+<div class="markdown">{{ file.text | markdown(project.dirname, file.path) | safe }}</div>
 {% elif file.kind == "image" %}
 <img src="{{ raw }}" alt="">
 {% elif file.kind == "pdf" %}

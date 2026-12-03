@@ -10,7 +10,7 @@
 {% extends "base.html" %}
 {% block breadcrumb %}
 <span class="muted">/</span>
-<a class="place" href="/projects/{{ project.slug }}">{{ project.name }}</a>
+<a class="place" href="/projects/{{ project.dirname }}">{{ project.title }}</a>
 {% if chat is defined %}
 <span class="muted">/</span>
 {% include "chat/crumb.html" %}
@@ -20,7 +20,7 @@
 {% endif %}
 {% endblock %}
 {% block content %}
-{% set current_chat_id = chat.id if chat is defined else none %}
+{% set current_chat_number = chat.chat_number if chat is defined else none %}
 {% set current_path = file.path if file is defined else "" %}
 <script src="/static/copy.js"></script>
 {# Before the shell: the script sets the widths of the panes before the shell is drawn. #}
@@ -41,7 +41,7 @@
        that may have changed the files fires it, and so does `files.js`. The morph changes only what differs, so the
        open folders stay. Of the fetches asked for while one is on its way only the last is sent: it names every
        folder open by then. #}
-    <div id="files" hx-get="/projects/{{ project.slug }}/tree?path={{ current_path | urlencode }}" hx-trigger="files, click from:.refresh" hx-swap="innerMorph" hx-sync="queue last">
+    <div id="files" hx-get="/projects/{{ project.dirname }}/tree?path={{ current_path | urlencode }}" hx-trigger="files, click from:.refresh" hx-swap="innerMorph" hx-sync="queue last">
       {% include "project/tree.html" %}
     </div>
     <script src="/static/files.js"></script>
@@ -54,7 +54,7 @@
   <aside class="pane" id="chats-pane">
     {# The link makes no chat: the first message or proposal written on its page does. A user who only reads has no
        link. #}
-    <h2>Chats <a class="tab" href="#files-pane">Files</a>{% if access != "read" %} <a class="add" href="/projects/{{ project.slug }}/chats/new">+ New chat</a>{% endif %}</h2>
+    <h2>Chats <a class="tab" href="#files-pane">Files</a>{% if access != "read" %} <a class="add" href="/projects/{{ project.dirname }}/chats/new">+ New chat</a>{% endif %}</h2>
     {% include "project/chats.html" %}
   </aside>
 </div>

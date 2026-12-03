@@ -34,7 +34,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
     @router.post("/users/{username}/password")
     def user_set_password(request: Request, username: str, form: Form) -> RedirectResponse:
         """Set the user's password and sign them out everywhere."""
-        api.set_password(request.state.user, username, form.get("password", ""))
+        api.set_user_password(request.state.user, username, form.get("password", ""))
         return RedirectResponse("/admin/users", status_code=303)
 
     @router.post("/users/{username}/delete")
@@ -50,16 +50,17 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
         agents = api.list_agents(user)
         context = {
             "agents": agents,
-            "model_settings": {agent.id: api.get_app_model_setting(user, agent.id) for agent in agents},
-            # By agent id: the usernames the agent is open to.
+            "model_settings": {agent.name: api.get_app_model_setting(user, agent.name) for agent in agents},
+            # By agent name: the usernames the agent is open to.
             "open_to": {
-                agent.id: [username for username, is_open in api.list_agent_access(user, agent.id).items() if is_open]
+                agent.name: [username for username, is_open in api.list_agent_access(user, agent.name).items() if is_open]
                 for agent in agents
             },
         }
         return templates.TemplateResponse(request, "admin/agents.html", context)
 
-    @router.get("/agents/new", response_class=HTMLResponse)
+    # Not under `/agents/`: there `new` would be taken for the name of an agent.
+    @router.get("/new-agent", response_class=HTMLResponse)
     def agent_new_page(request: Request) -> HTMLResponse:
         """The form for a new agent."""
         return templates.TemplateResponse(request, "admin/agent_new.html")
@@ -67,64 +68,67 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
     @router.post("/agents")
     def agent_create(request: Request, form: Form) -> RedirectResponse:
         """Add an agent and open its page: the agent is open to no user until the admin opens it there."""
-        agent = api.create_agent(request.state.user, form.get("kind", ""), form.get("name", ""), form.get("settings", ""))
-        return RedirectResponse(f"/admin/agents/{agent.id}", status_code=303)
+        agent = api.create_agent(request.state.user, form.get("kind", ""), form.get("name", ""), form.get("options", ""))
+        return RedirectResponse(f"/admin/agents/{agent.name}", status_code=303)
 
-    @router.get("/agents/{agent_id}", response_class=HTMLResponse)
-    def agent_page(request: Request, agent_id: int) -> HTMLResponse:
+    @router.get("/agents/{agent_name}", response_class=HTMLResponse)
+    def agent_page(request: Request, agent_name: str) -> HTMLResponse:
         """One agent: the forms that change it, open it to users and set what it writes with.
 
         Under them are the buttons that make it the default agent and delete it.
         """
         user = request.state.user
         context = {
-            "agent": api.get_agent(user, agent_id),
-            "agent_access": api.list_agent_access(user, agent_id),
-            "model_setting": api.get_app_model_setting(user, agent_id),
+            "agent": api.get_agent(user, agent_name),
+            "agent_access": api.list_agent_access(user, agent_name),
+            "model_setting": api.get_app_model_setting(user, agent_name),
         }
         return templates.TemplateResponse(request, "admin/agent.html", context)
 
-    @router.post("/agents/{agent_id}")
-    def agent_update(request: Request, agent_id: int, form: Form) -> RedirectResponse:
+    @router.post("/agents/{agent_name}")
+    def agent_update(request: Request, agent_name: str, form: Form) -> RedirectResponse:
         """Change the agent."""
-        api.update_agent(request.state.user, agent_id, form.get("name", ""), form.get("settings", ""))
+        api.update_agent(request.state.user, agent_name, form.get("name", ""), form.get("options", ""))
         return RedirectResponse("/admin/agents", status_code=303)
 
-    @router.post("/agents/{agent_id}/access")
-    def agent_set_access(request: Request, agent_id: int, form: Form) -> RedirectResponse:
+    @router.post("/agents/{agent_name}/access")
+    def agent_set_access(request: Request, agent_name: str, form: Form) -> RedirectResponse:
         """Open the agent to the users whose checkbox is checked, and close it to the others.
 
         A checkbox is named by its username.
         """
         user = request.state.user
-        for username, is_open in api.list_agent_access(user, agent_id).items():
+        for username, is_open in api.list_agent_access(user, agent_name).items():
             if (username in form) != is_open:
-                api.set_agent_access(user, agent_id, username, username in form)
-        return RedirectResponse(f"/admin/agents/{agent_id}", status_code=303)
+                api.set_agent_access(user, agent_name, username, username in form)
+        return RedirectResponse(f"/admin/agents/{agent_name}", status_code=303)
 
-    @router.post("/agents/{agent_id}/model")
-    def agent_set_model(request: Request, agent_id: int, form: Form) -> RedirectResponse:
+    @router.post("/agents/{agent_name}/model")
+    def agent_set_model(request: Request, agent_name: str, form: Form) -> RedirectResponse:
         """Set what the agent writes with in the app; the empty `model` leaves it to the choice of its CLI."""
-        api.set_app_model_setting(request.state.user, agent_id, form.get("model"), form.get("effort"))
-        return RedirectResponse(f"/admin/agents/{agent_id}", status_code=303)
+        api.set_app_model_setting(request.state.user, agent_name, form.get("model"), form.get("effort"))
+        return RedirectResponse(f"/admin/agents/{agent_name}", status_code=303)
 
-    @router.post("/agents/{agent_id}/default")
-    def agent_set_default(request: Request, agent_id: int) -> RedirectResponse:
+    @router.post("/agents/{agent_name}/default")
+    def agent_set_default(request: Request, agent_name: str) -> RedirectResponse:
         """Make the agent the default agent of the app: a new chat starts on it in a project that names none."""
-        api.set_app_default_agent(request.state.user, agent_id)
-        return RedirectResponse(f"/admin/agents/{agent_id}", status_code=303)
+        api.set_app_default_agent(request.state.user, agent_name)
+        return RedirectResponse(f"/admin/agents/{agent_name}", status_code=303)
 
-    @router.post("/agents/{agent_id}/delete")
-    def agent_delete(request: Request, agent_id: int) -> RedirectResponse:
+    @router.post("/agents/{agent_name}/delete")
+    def agent_delete(request: Request, agent_name: str) -> RedirectResponse:
         """Delete the agent."""
-        api.delete_agent(request.state.user, agent_id)
+        api.delete_agent(request.state.user, agent_name)
         return RedirectResponse("/admin/agents", status_code=303)
 
-    @router.post("/agents/{agent_id}/check", response_class=HTMLResponse)
-    def agent_check(request: Request, agent_id: int) -> HTMLResponse:
+    @router.post("/agents/{agent_name}/check", response_class=HTMLResponse)
+    def agent_check(request: Request, agent_name: str) -> HTMLResponse:
         """Check that the agent works and show what the check gave; it may take a minute."""
         # Rendered here, not after a redirect: the result is stored nowhere.
-        context = {"agent": api.get_agent(request.state.user, agent_id), "check": api.check_agent(request.state.user, agent_id)}
+        context = {
+            "agent": api.get_agent(request.state.user, agent_name),
+            "check": api.check_agent(request.state.user, agent_name),
+        }
         return templates.TemplateResponse(request, "admin/agent_check.html", context)
 
     @router.get("/software", response_class=HTMLResponse)

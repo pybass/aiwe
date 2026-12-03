@@ -64,7 +64,7 @@ def create_app(api: Api, port: int, config: Config) -> FastAPI:
     # Named by the port: a browser keeps one cookie jar per host, whatever the port, so two apps on 127.0.0.1, such as
     # the dev app and the real one, would overwrite each other's session.
     cookie = f"aiwe_{port}"
-    # For an agent, not a browser: the token of the agent's answer opens them, and they come with no `Origin`.
+    # For an agent, not a browser: the answer token of the agent opens them, and they come with no `Origin`.
     agent_paths = {"/api/ask", "/api/title"}
 
     def require_own_page(request: Request) -> None:

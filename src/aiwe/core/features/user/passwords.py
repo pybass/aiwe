@@ -1,4 +1,4 @@
-"""The hashes the app stores in place of a password and of a session token."""
+"""The hashes the app stores in place of a password and of the token of a user session."""
 
 import hashlib
 import hmac
@@ -21,9 +21,9 @@ def password_matches(password: str, password_hash: str) -> bool:
     return hmac.compare_digest(bytes.fromhex(digest), _scrypt(password, bytes.fromhex(salt)))
 
 
-def token_hash(token: str) -> str:
-    """The value of `sessions.token_hash` for the token in a browser's cookie."""
-    return hashlib.sha256(token.encode()).hexdigest()
+def token_hash(session_token: str) -> str:
+    """The value of `user_sessions.token_hash` for the token in a browser's cookie."""
+    return hashlib.sha256(session_token.encode()).hexdigest()
 
 
 def _scrypt(password: str, salt: bytes) -> bytes:

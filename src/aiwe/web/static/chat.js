@@ -28,7 +28,7 @@
   if (pick) {
     const held = form.querySelector(".held");
     const showHeld = () => {
-      held.textContent = document.querySelector(`.models [data-agent="${form.elements.agent_id.value}"]`).dataset.used;
+      held.textContent = document.querySelector(`.models [data-agent="${form.elements.agent_name.value}"]`).dataset.used;
     };
     pick.addEventListener("change", showHeld);
     document.addEventListener("htmx:after:swap", (event) => {
@@ -243,11 +243,11 @@
   const draftKey = `draft:${location.pathname}`;
   form.text.value = localStorage.getItem(draftKey) ?? "";
   form.text.addEventListener("input", () => {
-    if (!form.elements.proposal_id.value) localStorage.setItem(draftKey, form.text.value);
+    if (!form.elements.proposal_number.value) localStorage.setItem(draftKey, form.text.value);
   });
 
   // A proposal in the form. `Send…` on a proposal puts it there for a user who may send it, and `Edit` for its
-  // author: the form then posts the id of the proposal with its text. Cancel gives the form back.
+  // author: the form then posts the number of the proposal with its text. Cancel gives the form back.
   const send = form.querySelector(".primary");
   const sendText = send.textContent;
   // Put *proposal*, an item of the list of proposals, into the form. With null the form lets go of the one it holds
@@ -256,7 +256,7 @@
     document.querySelector(".proposal.picked")?.classList.remove("picked");
     proposal?.classList.add("picked");
     form.classList.toggle("holding", Boolean(proposal));
-    form.elements.proposal_id.value = proposal?.dataset.proposal ?? "";
+    form.elements.proposal_number.value = proposal?.dataset.proposal ?? "";
     form.text.value = proposal ? proposal.querySelector(".text").textContent : localStorage.getItem(draftKey) ?? "";
     send.textContent = proposal ? send.dataset.holding : sendText;
     // Whose proposal it is; the form of its author does not name them.
@@ -281,7 +281,7 @@
     // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent. It
     // gives up the focus, so it folds and the answer gets its height. After a proposal the unsent text is back.
     refused.hidden = true;
-    if (form.elements.proposal_id.value) hold(null);
+    if (form.elements.proposal_number.value) hold(null);
     else {
       form.text.value = "";
       localStorage.removeItem(draftKey);

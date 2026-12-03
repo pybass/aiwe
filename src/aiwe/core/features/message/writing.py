@@ -3,19 +3,20 @@
 import threading
 from dataclasses import dataclass, field
 
+from aiwe.core.db.models import MessageKey
 from aiwe.core.features.agent.contract import AgentStep, Kill, Send
 
 
 @dataclass
-class MessageWriting:
+class AnswerWriting:
     """The writing of one answer that goes on now; its fields are guarded by the lock of `MessageService`."""
 
     thread: threading.Thread  # the thread the agent writes in
     # An answer to a question only: the answer to the user whose agent asked the question. None = an answer to the user.
-    parent_answer_id: int | None
+    asking_answer_key: MessageKey | None
     # An answer to the user only: what `aiwe ask` and `aiwe title` of its agent name the answer by. None once the agent
     # is gone, so nothing is asked for an answer that ends.
-    token: str | None
+    answer_token: str | None
     kill: Kill | None = None  # None until the agent has started
     send: Send | None = None  # None until the agent has started
     added: list[str] = field(default_factory=list)  # the user's messages added to this answer so far, in order

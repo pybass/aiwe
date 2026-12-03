@@ -52,7 +52,7 @@ The dev app is `just dev`: port 3000, data in `./data`. It restarts on a change 
   `sqlite3 -readonly data/aiwe.db "PRAGMA user_version"`.
 - Check a change there with `uv run scripts/devapp.py <command>`; `--help` lists the commands. Write no
   `curl` calls or scripts of your own for it. Never start a second app.
-- Create each project made for a check in the dev app, with the slug `agent-<task>`. Leave it in place:
+- Create each project made for a check in the dev app, with the dirname `agent-<task>`. Leave it in place:
   the user deletes it.
 - `wait` is the only way to wait for an agent. Never poll a page for an expected text: an agent that
   answers otherwise would leave you waiting.

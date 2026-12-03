@@ -4,29 +4,29 @@
 {% block admin %}
 <div class="head">
   <h1>Agents</h1>
-  <a class="primary" href="/admin/agents/new">Add an agent</a>
+  <a class="primary" href="/admin/new-agent">Add an agent</a>
 </div>
 {% if agents %}
 <div class="sheet">
   <table>
     <thead>
-      <tr><th>Name</th><th>Kind</th><th>Model</th><th>Settings</th><th>Open to</th><th></th></tr>
+      <tr><th>Name</th><th>Kind</th><th>Model</th><th>Options</th><th>Open to</th><th></th></tr>
     </thead>
     <tbody>
       {% for agent in agents %}
       {# What the agent writes with where no project and no chat sets it. #}
-      {% set setting = model_settings[agent.id] %}
+      {% set setting = model_settings[agent.name] %}
       {% set model, effort = setting.used() %}
       <tr>
-        <td><a href="/admin/agents/{{ agent.id }}">{{ agent.name }}</a>{% if agent.is_default %} <span class="muted">default</span>{% endif %}</td>
+        <td><a href="/admin/agents/{{ agent.name }}">{{ agent.name }}</a>{% if agent.is_default %} <span class="muted">default</span>{% endif %}</td>
         <td>{{ agent.kind }}</td>
         <td>{% if setting.models %}{{ model_name(setting, model, effort) }}{% else %}<span class="muted">the CLI chooses</span>{% endif %}</td>
-        <td>{% for key, value in agent.settings.items() %}<code>{{ key }}={{ value }}</code>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td>
-        <td>{% if open_to[agent.id] %}{{ open_to[agent.id] | join(", ") }}{% else %}<span class="muted">nobody</span>{% endif %}</td>
+        <td>{% for key, value in agent.options.items() %}<code>{{ key }}={{ value }}</code>{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">none</span>{% endfor %}</td>
+        <td>{% if open_to[agent.name] %}{{ open_to[agent.name] | join(", ") }}{% else %}<span class="muted">nobody</span>{% endif %}</td>
         {# A check is a real run of the agent, so the admin checks only an agent that is open to them. #}
         <td class="end">
-          {% if request.state.user.username in open_to[agent.id] %}
-          <form method="post" action="/admin/agents/{{ agent.id }}/check"><button class="small">Check</button></form>
+          {% if request.state.user.username in open_to[agent.name] %}
+          <form method="post" action="/admin/agents/{{ agent.name }}/check"><button class="small">Check</button></form>
           {% else %}
           <span class="muted">open it to yourself to check</span>
           {% endif %}

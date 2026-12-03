@@ -3,7 +3,7 @@
 {#- The settings pages of a project, each as the end of its address and its name: the account menu and the menu of
     the settings frame both list them. A page inside a project gives `project` and `access`, the user's level in it:
     the menu lists the settings only at `full`. -#}
-{%- set settings_pages = [("name", "Name and slug"), ("access", "Access"), ("agents", "Agents")] -%}
+{%- set settings_pages = [("title", "Title and folder name"), ("access", "Access"), ("agents", "Agents")] -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -37,9 +37,9 @@
   <nav class="menu" id="account-menu" popover aria-label="Account">
     {% if project is defined and access == "full" %}
     <div role="group" aria-labelledby="account-menu-project">
-      <span class="muted" id="account-menu-project">{{ project.name }}</span>
+      <span class="muted" id="account-menu-project">{{ project.title }}</span>
       {% for page, name in settings_pages %}
-      {% set href = "/projects/" + project.slug + "/settings/" + page %}
+      {% set href = "/projects/" + project.dirname + "/settings/" + page %}
       <a href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </div>

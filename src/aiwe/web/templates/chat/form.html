@@ -4,7 +4,7 @@
 
     The page of a chat gives `chat`. The page of a new chat gives none: no chat is made yet. Its form posts to the
     project, the first message or proposal makes the chat, and the answer opens the page of that chat. -#}
-{% from "model_setting.html" import used_name %}
+{% from "model_setting.html" import used_title %}
 {% set proposing = access == "propose" %}
 {% if access == "read" %}
 <p class="muted">You may only read this project.</p>
@@ -19,11 +19,11 @@
    its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
    on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
    to write. id: on the page of a new chat the lists of models, which stand after the form, are its fields. #}
-<form class="compose" id="compose" tabindex="-1" hx-post="{% if chat is defined %}/chats/{{ chat.id }}{% else %}/projects/{{ project.slug }}/chats/new{% endif %}/{{ "proposals" if proposing else "messages" }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
-  {# The form may hold a proposal of the list over it: the script puts its text into the message and its id here.
+<form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/chats/{{ chat.chat_number if chat is defined else "new" }}/{{ "proposals" if proposing else "messages" }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
+  {# The form may hold a proposal of the list over it: the script puts its text into the message and its number here.
      The form then sends that proposal as the user's message, or, for its author, gives it the new text. The line
      under this says so, and its button gives the form back. #}
-  <input type="hidden" name="proposal_id">
+  <input type="hidden" name="proposal_number">
   <div class="from">
     {% if proposing %}
     <span>Your proposal. You change its text: its files stay as they are.</span>
@@ -43,11 +43,11 @@
     {# Only the agents open to the user. None is checked when the agent the form would start on is not among them. #}
     <div class="pick" role="radiogroup" aria-label="Agent">
       {% for agent in open_agents %}
-      <label><input type="radio" name="agent_id" value="{{ agent.id }}" required{% if agent.id == picked_id %} checked{% endif %}> {{ agent.name }}</label>
+      <label><input type="radio" name="agent_name" value="{{ agent.name }}" required{% if agent.name == picked_name %} checked{% endif %}> {{ agent.name }}</label>
       {% endfor %}
     </div>
     {# Names what the picked agent writes with, and opens the lists of every agent, which stand after the form. #}
-    <button type="button" class="small held" popovertarget="chat-models" title="Models of this chat">{% for agent in open_agents if agent.id == picked_id %}{{ used_name(model_settings[agent.id]) }}{% endfor %}</button>
+    <button type="button" class="small held" popovertarget="chat-models" title="Models of this chat">{% if picked_name %}{{ used_title(model_settings[picked_name]) }}{% endif %}</button>
     {% endif %}
     {% if speech_models %}
     {# The microphone starts a dictation and stops it. The arrow opens the speech models, which stand after the form;

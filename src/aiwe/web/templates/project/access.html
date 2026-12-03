@@ -1,7 +1,7 @@
 {#- Who may open the project, from `levels`: every user by username, with their level, none for a user with no
     access. Each row but the user's own is a form that sets one level. -#}
 {% extends "project/settings.html" %}
-{% block title %}Access — {{ project.name }} — aiwe{% endblock %}
+{% block title %}Access — {{ project.title }} — aiwe{% endblock %}
 {% block settings %}
 <div class="head">
   <h1>Access</h1>
@@ -15,7 +15,7 @@
       <span><b>{{ username }}</b> <span class="muted">{{ level }}, you</span></span>
       {% else %}
       <b>{{ username }}</b>
-      <form class="line" method="post" action="/projects/{{ project.slug }}/settings/access">
+      <form class="line" method="post" action="/projects/{{ project.dirname }}/settings/access">
         <input type="hidden" name="username" value="{{ username }}">
         <select name="level" aria-label="Access of {{ username }}">
           <option value=""{% if level is none %} selected{% endif %}>No access</option>

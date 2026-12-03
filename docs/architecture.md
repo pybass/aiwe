@@ -32,10 +32,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 - Services may call each other in both directions. A parent feature and its children need each other,
   so this is expected, not a fault.
 - A service never asks who acts. It trusts its caller; a user comes in as data.
-- A service method takes ids and plain values, never a record such as `Chat`. It reads what it needs
-  itself, so it never works on a stale copy. It returns records.
-- A parameter or variable that holds an id is named for what it points to: `chat_id`, `user_id`,
-  never a bare `id`. The same goes for a slug: `project_slug`.
+- A service method takes [keys](#keys) and plain values, never a record such as `Chat`. It reads what
+  it needs itself, so it never works on a stale copy. It returns records.
 - An agent run is one start of an agent's CLI. Nothing else is called a run.
 - `service.py` of a feature holds one class, the service: the code that needs `self.core`. A small type
   the service returns may stand above it.
@@ -47,6 +45,41 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 - A module starts with what it gives: its service, or its public classes and functions. The private
   helpers come below, and their names start with an underscore.
 
+## Keys
+
+- No table has an id that the database makes. A row is named by a key a person can read, so a row
+  tells what it is without a join.
+- A thing that stands by itself is named by one text: a project by its dirname, a user by its username,
+  an agent by its name.
+- A thing inside another is numbered there, from 1. Its key is the key of the parent and that number:
+  a chat is `project_dirname` and `chat_number`, a message is the key of its chat and `message_number`.
+- The numbers of a project depend on no other project. So the data of a project can move to another
+  server with every key as it is, and what names a chat or a message outside the database stays right:
+  a link, a file name, a commit.
+- A number is given in the transaction that stores the row: the largest of the parent plus one. No
+  number is given twice: where rows are deleted, the parent keeps the last number it gave.
+- A table that holds data of a project starts with `project_dirname`. So the rows of a project are found
+  the same way in every table.
+- A column, parameter or variable that holds a key is named for what it points to: `project_dirname`,
+  `username`, `agent_name`. Only the own table of a thing has the short form: `projects.dirname`,
+  `agents.name`. A number is written in full there too: `chat_number`, never a bare `number`.
+- A text for people, any and not unique, is a `title`: of a project, of a chat.
+- One word names one thing. Where two things share a word, each name says whose it is:
+  `user_sessions` and `session_token` for a signed-in browser, `agent_session_id` for the session
+  of an agent.
+- In code a key of several parts is one object: `ChatKey`, `MessageKey` or `ProposalKey`, which stand in
+  `core/db/models.py`. A parameter that holds one is `chat_key`, `message_key` or `proposal_key`. The
+  parts are not passed one by one: two numbers side by side are swapped with no error.
+- Every query names the whole key. A join of two messages that leaves out the chat takes rows of
+  another chat and raises no error.
+- A key that is a text may change; a number never does. Every reference to such a key has
+  `ON UPDATE CASCADE`, so one `UPDATE` of the key changes every row that holds it.
+- The cascade works only with the foreign keys on. A migration runs with them off, so a migration
+  changes no key.
+- Code that changes a key first checks that no agent writes an answer that holds it: the thread of an
+  answer holds the keys of its project, its chat and its agent. What a service keeps in memory by that
+  key follows the change or is dropped.
+
 ## Api
 
 `Api` is the checked door into core for anything that acts for a user.
@@ -54,13 +87,16 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 - A client gets `Api` and never `Core`, so a route cannot skip a check.
 - `Api` checks who may act, then calls a service. Access rules live there and nowhere else.
 - `Api` holds only the check and the call. A rule that does not depend on who acts lives in a service.
-- A method names a thing by its own key alone: a project by its slug, a chat or a message by its id. It
-  never takes the parent too, since the two could disagree. The same goes for a URL a page posts to or
-  fetches.
-- A method that checks access takes the `User` that the client resolved from the session, not a token.
-  The parameter is always named `current_user`.
-- A method for an agent that acts on the app takes the token of the agent's run in place of a user.
-  The token is the check.
+- A method names a thing by its key alone: a project by its dirname, a chat by its `ChatKey`. The key of
+  a chat holds its project, so no second value can disagree with it. The same goes for a URL a page
+  posts to or fetches: each part of the key stands there once.
+- A key names its project, so `Api` checks access by the key and reads nothing for the check. That the
+  thing exists is the service's to tell: a service method raises `NotFoundError` for a key that names
+  nothing.
+- A method that checks access takes the `User` that the client resolved from the user session, not its
+  token. The parameter is always named `current_user`.
+- A method for an agent that acts on the app takes the token of the agent's answer in place of a user,
+  as `answer_token`. The token is the check.
 - Work with no user behind it, such as startup, calls the services directly.
 - The `Api` module is a reference file: each method states who may call it, its effects, and its errors.
 
@@ -68,8 +104,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 
 - Moving between pages is plain navigation: a link, or a form answered with a 303. htmx is only for what
   changes while the user stays on a page.
-- The address of a page names the parent too, so that a person reads where they are. When the two
-  disagree, the own key holds: the page redirects to its right address.
+- The address of a page is the key of what it shows, part by part:
+  `/projects/<project_dirname>/chats/<chat_number>`. So a person reads where they are.
 - A form that must keep what the user wrote when the app refuses it posts by htmx. When it leads to
   another page, the answer names that page in `HX-Redirect`.
 - A part of a page that follows an agent fetches itself again every second. It stops when the server gives
@@ -107,5 +143,6 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
   together with those of another service calls that service inside its own transaction.
 - Every schema change adds a migration and makes the same change in the full schema. A released
   migration never changes. A test checks that the two give the same tables.
+- The first migration is the starting schema. The app never runs it.
 - A migration runs with the foreign keys off, so it may make a table again. The runner checks the
   keys before it commits.

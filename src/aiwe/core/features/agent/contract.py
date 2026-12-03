@@ -1,4 +1,4 @@
-"""What the agents give and take: the models of an agent and the one set for it, a check of it, and a run with its answer."""
+"""What the agents give and take: the models of an agent and the one set for it, a check of it, and a run with its result."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,8 +8,8 @@ from dataclasses import dataclass
 class AgentModel:
     """A model the CLI of an agent offers to its login; kept in memory, never stored."""
 
-    id: str  # what the CLI takes as its model argument
-    name: str
+    name: str  # what the CLI takes as its model argument
+    title: str
     efforts: list[str]  # the effort levels the CLI takes for the model; empty = it has no effort setting
     is_default: bool  # the CLI names it as the model it runs on when given none
     default_effort: str | None  # the level the CLI names as the model's own; None = it names none
@@ -27,22 +27,22 @@ class AgentModel:
 
 @dataclass(frozen=True)
 class ModelSetting:
-    """What an agent writes with at one level, the app, a project or a chat, and what a form may set there.
+    """What an agent writes with in one scope, the app, a project or a chat, and what a form may set there.
 
-    Only the level's own model and effort are stored, as a row in `model_settings`. The rest is worked out at each read.
+    Only the scope's own model and effort are stored, as a row in `model_settings`. The rest is worked out at each read.
     """
 
     models: list[AgentModel]  # what the agent's CLI offers now; empty = it gave no list, and nothing can be set
-    model: str | None  # the level's own model, one of `models`; None = it sets none, or one the CLI no longer offers
-    effort: str | None  # the level's own effort, a level of `model`; None = it sets no model, or the model has no levels
-    # What the agent writes with while the level sets no model: the setting of the nearest level above that has one,
+    model: str | None  # the scope's own model, one of `models` by name; None = it sets none, or one the CLI no longer offers
+    effort: str | None  # the scope's own effort, a level of `model`; None = it sets no model, or the model has no levels
+    # What the agent writes with while the scope sets no model: the setting of the nearest wider scope that has one,
     # else the choice of its CLI. That is the model `models` marks as the CLI's own, or the first one, at the level
     # `AgentModel.start_effort` gives. None for both = the CLI gave no list, and chooses itself.
     default_model: str | None
     default_effort: str | None
 
     def used(self) -> tuple[str | None, str | None]:
-        """The model and the effort the agent writes with at the level: its own, else the default."""
+        """The model and the effort the agent writes with in the scope: its own, else the default."""
         return (self.model, self.effort) if self.model is not None else (self.default_model, self.default_effort)
 
 
@@ -94,14 +94,14 @@ class AgentRunListener:
 
 
 @dataclass(frozen=True)
-class AgentAnswer:
-    """What one run of an agent gave; the app stores it on the agent's message."""
+class AgentRunResult:
+    """What one run of an agent gave; the app stores it on the agent's answer."""
 
     # The answer, to the prompt and to what the user sent after it. A failed run keeps the part it finished: None when
     # it finished none.
     text: str | None
     error: str | None  # why the run failed; None when it is done
-    # CLI only: the CLI's own session the run was in, for the agent's next run in the chat to resume. None when the
-    # run did not get far enough to say.
-    session_id: str | None
-    session_lost: bool = False  # the CLI no longer has the session it was asked to resume, so nothing ran
+    # The agent's own session the run was in, such as the session of a CLI, for the agent's next run in the chat to
+    # resume. None when the run did not get far enough to say.
+    agent_session_id: str | None
+    agent_session_lost: bool = False  # the agent no longer has the session it was asked to resume, so nothing ran

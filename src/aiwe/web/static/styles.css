@@ -301,7 +301,7 @@ main:has(> .frame) {
 }
 
 /* The mark before a section, in a shape of the mark of the app: a dot for people, a diamond for agents, a tile for
-   the programs of the server. A bar, a line of writing, stands for a name. */
+   the programs of the server. A bar, a line of writing, stands for a title. */
 .side a::before {
   flex: none;
   width: .55rem;
@@ -329,7 +329,7 @@ main:has(> .frame) {
   border-radius: .15rem;
 }
 
-.side .name::before {
+.side .title::before {
   height: .2rem;
   border-radius: .1rem;
 }

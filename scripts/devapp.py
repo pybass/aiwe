@@ -130,26 +130,35 @@ def wait(args: argparse.Namespace) -> None:
     db = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     deadline = time.monotonic() + args.timeout
-    writing = "SELECT 1 FROM messages WHERE chat_id = ? AND kind = 'answer' AND finished_at IS NULL"
-    while db.execute(writing, (args.chat_id,)).fetchall():
+    chat_key = (args.project_dirname, args.chat_number)
+    writing = "SELECT 1 FROM messages WHERE project_dirname = ? AND chat_number = ? AND kind = 'answer' AND finished_at IS NULL"
+    while db.execute(writing, chat_key).fetchall():
         if time.monotonic() > deadline:
             sys.exit(f"an agent still writes after {args.timeout:g} s: run wait again")
         time.sleep(1)
-    last = "SELECT id FROM messages WHERE chat_id = ? AND reply_to_id IS NOT NULL ORDER BY id DESC LIMIT ?"
-    answer_ids = [row["id"] for row in db.execute(last, (args.chat_id, args.last))]
-    if not answer_ids:
-        sys.exit(f"no answer in chat {args.chat_id}")
+    last = """
+        SELECT message_number FROM messages
+        WHERE project_dirname = ? AND chat_number = ? AND reply_to_message_number IS NOT NULL
+        ORDER BY message_number DESC LIMIT ?
+    """
+    answer_numbers = [row["message_number"] for row in db.execute(last, (*chat_key, args.last))]
+    if not answer_numbers:
+        sys.exit(f"no answer in chat {args.chat_number} of {args.project_dirname}")
     # An answer to the user, then the answers to what its agent asked other agents.
     with_talk = """
-        SELECT m.id, a.name, m.model, m.effort, m.text, m.error, m.question, m.reply_to_id
-        FROM messages m JOIN agents a ON a.id = m.agent_id
-        WHERE m.id = ? OR m.parent_answer_id = ? ORDER BY m.id
+        SELECT message_number, agent_name, model, effort, text, error, question, reply_to_message_number
+        FROM messages
+        WHERE project_dirname = ? AND chat_number = ? AND (message_number = ? OR asked_by_message_number = ?)
+        ORDER BY message_number
     """
-    for answer_id in reversed(answer_ids):
-        for row in db.execute(with_talk, (answer_id, answer_id)):
-            to = f"to message {row['reply_to_id']}" if row["question"] is None else f"to the agent of answer {answer_id}"
+    for answer_number in reversed(answer_numbers):
+        for row in db.execute(with_talk, (*chat_key, answer_number, answer_number)):
+            to = f"to the agent of answer {answer_number}"
+            if row["question"] is None:
+                to = f"to message {row['reply_to_message_number']}"
             status = "done" if row["error"] is None else f"failed: {row['error']}"
-            sys.stdout.write(f"== answer {row['id']} of {row['name']} ({row['model']}, {row['effort']}) {to}: {status}\n")
+            name, used = row["agent_name"], f"{row['model']}, {row['effort']}"
+            sys.stdout.write(f"== answer {row['message_number']} of {name} ({used}) {to}: {status}\n")
             if row["question"] is not None:
                 sys.stdout.write(f"question: {row['question']}\n")
             sys.stdout.write(f"{row['text'] or ''}\n")
@@ -304,7 +313,8 @@ def main() -> None:
     p.add_argument("field", nargs="*", help="key=value, as the page's form would send it")
     p.add_argument("--file", action="append", default=[], metavar="KEY=PATH", help="a file to send in the field KEY; may repeat")
     p = command(wait)
-    p.add_argument("chat_id", type=int)
+    p.add_argument("project_dirname")
+    p.add_argument("chat_number", type=int)
     p.add_argument("--timeout", type=float, default=60, help="seconds, default 60")
     p.add_argument("--last", type=int, default=1, metavar="N", help="print the last N answers to the user, default 1")
     p = command(js)

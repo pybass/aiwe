@@ -13,7 +13,7 @@ from aiwe.web.templating import templates
 def create_router(api: Api, cookie: str, public_host: str | None) -> APIRouter:
     """The router of the account pages.
 
-    *cookie* is the name of the cookie that holds the session's token. *public_host* is the name a proxy serves the
+    *cookie* is the name of the cookie that holds the token of the user session. *public_host* is the name a proxy serves the
     app by, over HTTPS; None = the app has none.
     """
     router = APIRouter()
@@ -24,8 +24,8 @@ def create_router(api: Api, cookie: str, public_host: str | None) -> APIRouter:
         max_age = int(SESSION_LIFETIME.total_seconds())
         # Secure under the public name only: a local name is plain HTTP, where a browser may drop such a cookie.
         secure = request.url.hostname == public_host
-        token = api.login(username, password)
-        response.set_cookie(cookie, token, max_age=max_age, httponly=True, samesite="lax", secure=secure)
+        session_token = api.login(username, password)
+        response.set_cookie(cookie, session_token, max_age=max_age, httponly=True, samesite="lax", secure=secure)
         return response
 
     @router.get("/setup", response_class=HTMLResponse)

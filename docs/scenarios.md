@@ -99,6 +99,6 @@ The cases use three agents:
 
 ## Projects
 
-30. **A new name.** The project `italy-2026` grew into all the trips of the family. The user names it
-    "Trips" and changes its slug to `trips`. The files and the chats stay, and the agents remember
-    their work.
+30. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
+    the title "Trips" and changes its folder name to `trips`. The files and the chats stay, and the agents
+    remember their work.

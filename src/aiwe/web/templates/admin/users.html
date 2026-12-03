@@ -8,7 +8,7 @@
   <ul class="rows">
     {% for user in users %}
     <li>
-      {% if user.id == request.state.user.id %}
+      {% if user.username == request.state.user.username %}
       <div class="row">
         <span><b>{{ user.username }}</b> <span class="muted">admin, you</span></span>
         <a href="/password">Change password</a>

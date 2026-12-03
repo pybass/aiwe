@@ -12,8 +12,7 @@ from typing import ClassVar, Self
 class User:
     """A family member: a row in `users`. The password hash stays in the table and is never loaded into this record."""
 
-    id: int
-    username: str  # for sign-in and URLs: lowercase letters, digits and dashes
+    username: str  # the key; for sign-in and URLs: lowercase letters, digits and dashes
     is_admin: bool
     can_create_projects: bool  # set by the admin; False = works only in the projects opened to them
 
@@ -21,38 +20,36 @@ class User:
     def from_row(cls, row: sqlite3.Row) -> Self:
         """The user in a row of `users`; the password hash of the row is left out."""
         return cls(
-            id=row["id"],
             username=row["username"],
             is_admin=bool(row["is_admin"]),
             can_create_projects=bool(row["can_create_projects"]),
         )
 
 
-# The slug of the system project: the app makes it for the admin, and takes the rules of the server from it.
-SYSTEM_PROJECT_SLUG = "system"
+# The dirname of the system project: the app makes it for the admin, and takes the rules of the server from it.
+SYSTEM_PROJECT_DIRNAME = "system"
 
 
 @dataclass(frozen=True)
 class Project:
-    """One topic of work: a row in `projects`, and the folder `projects/<slug>/` of the data dir that holds its files.
+    """One topic of work: a row in `projects`, and the folder `projects/<dirname>/` of the data dir that holds its files.
 
     The row is the truth: a folder with no row is not a project.
     """
 
-    id: int
-    slug: str  # the folder name and the URL: 1 to 64 lowercase letters, digits and dashes; a user may change it
-    name: str  # what people see: any text, not unique
-    default_agent_id: int | None  # the agent the form of a new chat starts on; None = the default agent of the app
+    dirname: str  # the key; the folder name and the URL: 1 to 64 lowercase letters, digits and dashes; a user may change it
+    title: str  # what people see: any text, not unique
+    default_agent_name: str | None  # the agent the form of a new chat starts on; None = the default agent of the app
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
         """The project in a row of `projects`."""
-        return cls(id=row["id"], slug=row["slug"], name=row["name"], default_agent_id=row["default_agent_id"])
+        return cls(dirname=row["dirname"], title=row["title"], default_agent_name=row["default_agent_name"])
 
     @property
     def is_system(self) -> bool:
-        """Whether this is the system project: the app finds it by its slug, so that slug never changes."""
-        return self.slug == SYSTEM_PROJECT_SLUG
+        """Whether this is the system project: the app finds it by its dirname, so that dirname never changes."""
+        return self.dirname == SYSTEM_PROJECT_DIRNAME
 
 
 class AccessLevel(StrEnum):
@@ -83,49 +80,84 @@ class AgentKind(StrEnum):
 class Agent:
     """One login to an AI source, added by the admin: a row in `agents`. Only the users it is open to write to it."""
 
-    id: int
+    # The key; what people see, and what an agent asks another agent by: lowercase letters, digits and dashes. The
+    # admin may change it.
+    name: str
     kind: AgentKind
-    name: str  # what people see, and what an agent asks another agent by: any text, unique without regard to case
-    settings: dict[str, str]  # what the kind takes, such as `home_dir` of a CLI; the code that runs the kind names the keys
+    options: dict[str, str]  # what the kind takes, such as `home_dir` of a CLI; the code that runs the kind names the keys
     is_default: bool  # the default agent of the app: a new chat starts on it in a project that names none; one agent has it
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
-        """The agent in a row of `agents`, with the text of its settings parsed."""
+        """The agent in a row of `agents`, with the text of its options parsed."""
         return cls(
-            id=row["id"],
-            kind=AgentKind(row["kind"]),
             name=row["name"],
-            settings=cls.parse_settings(row["settings"]),
+            kind=AgentKind(row["kind"]),
+            options=cls.parse_options(row["options"]),
             is_default=bool(row["is_default"]),
         )
 
     @staticmethod
-    def parse_settings(text: str) -> dict[str, str]:
-        """The settings written one per line as `key=value`, without the spaces around a key and a value.
+    def parse_options(text: str) -> dict[str, str]:
+        """The options written one per line as `key=value`, without the spaces around a key and a value.
 
         A value may hold any character but a line break. ValueError for a line with no `=` or no key, and for a key
         given twice.
         """
-        settings: dict[str, str] = {}
+        options: dict[str, str] = {}
         for line in filter(None, map(str.strip, text.splitlines())):
             key, equals, value = line.partition("=")
             key = key.strip()
             if not equals or not key:
-                raise ValueError(f"{line} is not a setting: write key=value")
-            if key in settings:
-                raise ValueError(f"the setting {key} is given twice")
-            settings[key] = value.strip()
-        return settings
+                raise ValueError(f"{line} is not an option: write key=value")
+            if key in options:
+                raise ValueError(f"the option {key} is given twice")
+            options[key] = value.strip()
+        return options
+
+
+@dataclass(frozen=True)
+class ChatKey:
+    """What names a chat: its project, and its number there."""
+
+    project_dirname: str
+    chat_number: int  # 1 for the first chat of the project; never changes
+
+
+@dataclass(frozen=True)
+class MessageKey:
+    """What names a message: its chat, and its number there."""
+
+    project_dirname: str
+    chat_number: int
+    message_number: int  # 1 for the first message of the chat, whatever its kind; gives the order there; never changes
+
+    @property
+    def chat_key(self) -> ChatKey:
+        """The key of the chat the message is in."""
+        return ChatKey(self.project_dirname, self.chat_number)
+
+
+@dataclass(frozen=True)
+class ProposalKey:
+    """What names a proposal: its chat, and its number there."""
+
+    project_dirname: str
+    chat_number: int
+    proposal_number: int  # 1 for the first proposal written in the chat; never given again after a delete
+
+    @property
+    def chat_key(self) -> ChatKey:
+        """The key of the chat the proposal waits in."""
+        return ChatKey(self.project_dirname, self.chat_number)
 
 
 @dataclass(frozen=True)
 class Chat:
     """A named line of work in a project: a row in `chats`."""
 
-    id: int
-    project_id: int
-    project_slug: str  # not in the row: the slug of the project, which names it outside core
+    project_dirname: str
+    chat_number: int
     title: str  # any text on one line, not unique; empty until an agent or the user names the chat
     in_trash: bool  # the user put it in the trash: nobody writes there, and the search of an agent skips its text file
     created_at: datetime
@@ -135,16 +167,20 @@ class Chat:
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
-        """The chat in a row of `chats` that also holds `project_slug` and `active_at`, which the table does not."""
+        """The chat in a row of `chats` that also holds `active_at`, which the table does not."""
         return cls(
-            id=row["id"],
-            project_id=row["project_id"],
-            project_slug=row["project_slug"],
+            project_dirname=row["project_dirname"],
+            chat_number=row["chat_number"],
             title=row["title"],
             in_trash=bool(row["in_trash"]),
             created_at=datetime.fromisoformat(row["created_at"]),
             active_at=datetime.fromisoformat(row["active_at"]),
         )
+
+    @property
+    def key(self) -> ChatKey:
+        """The key of the chat."""
+        return ChatKey(self.project_dirname, self.chat_number)
 
     @property
     def shown_title(self) -> str:
@@ -156,16 +192,17 @@ class Chat:
 class UserMessage:
     """What the user wrote to an agent: a row in `messages` of kind `user`.
 
-    `user_id` of the row is not loaded into this record: no reader of a message needs its author.
+    `username` of the row is not loaded into this record: no reader of a message needs its author.
     """
 
     kind: ClassVar[str] = "user"
 
-    id: int
-    chat_id: int
-    # The answer an agent was writing when the user sent this message to that agent. The agent got it in the same run,
-    # and that answer answers it too. None = the message started an answer of its own.
-    added_to_id: int | None
+    project_dirname: str
+    chat_number: int
+    message_number: int
+    # The answer, in the same chat, an agent was writing when the user sent this message to that agent. The agent got
+    # it in the same run, and that answer answers it too. None = the message started an answer of its own.
+    added_to_message_number: int | None
     text: str
     # The files the user sent with it: their paths from the project folder, in `.aiwe/uploads/`, as they were then. An
     # agent may have moved a file since.
@@ -176,16 +213,22 @@ class UserMessage:
     def from_row(cls, row: sqlite3.Row) -> Self:
         """The message in a row of `messages` of kind `user`."""
         return cls(
-            id=row["id"],
-            chat_id=row["chat_id"],
-            added_to_id=row["added_to_id"],
+            project_dirname=row["project_dirname"],
+            chat_number=row["chat_number"],
+            message_number=row["message_number"],
+            added_to_message_number=row["added_to_message_number"],
             text=row["text"],
             attachments=json.loads(row["attachments"]),
             created_at=datetime.fromisoformat(row["created_at"]),
         )
 
+    @property
+    def key(self) -> MessageKey:
+        """The key of the message."""
+        return MessageKey(self.project_dirname, self.chat_number, self.message_number)
 
-class MessageStatus(StrEnum):
+
+class AnswerStatus(StrEnum):
     """Where an agent is with its answer."""
 
     WRITING = "writing"
@@ -213,28 +256,29 @@ class FileChange:
 class Answer:
     """What an agent wrote back: a row in `messages` of kind `answer`.
 
-    An answer to the user has `reply_to_id`. An answer to an agent that asked has `parent_answer_id` and `question` in
-    its place.
+    An answer to the user has `reply_to_message_number`. An answer to an agent that asked has
+    `asked_by_message_number` and `question` in its place. Both name a message of the same chat.
     """
 
     kind: ClassVar[str] = "answer"
 
-    id: int
-    chat_id: int
-    reply_to_id: int | None  # the message of the user it answers
+    project_dirname: str
+    chat_number: int
+    message_number: int
+    reply_to_message_number: int | None  # the message of the user it answers
     # The answer to the user whose agent asked the question, while it wrote that answer. The chat shows the question
     # and this answer folded under that answer.
-    parent_answer_id: int | None
+    asked_by_message_number: int | None
     question: str | None  # what the asking agent asked; None = an answer to the user
-    agent_id: int  # the agent that writes it
+    agent_name: str  # the agent that writes it
     # What the agent writes it with: a model from the list of its CLI, and one of that model's effort levels, as set
     # for the chat when the agent was picked or asked. None = the CLI chose.
     model: str | None
     effort: str | None
     error: str | None  # why it failed; None = the agent still writes, or the answer is done
-    # CLI agent only: the id of the CLI's own session the answer was written in. The agent's next answer in the chat
-    # resumes it, so the agent remembers the chat.
-    session_id: str | None
+    # The id of the agent's own session the answer was written in, such as the session of a CLI. The agent's next
+    # answer in the chat resumes it, so the agent remembers the chat. None = the agent named none.
+    agent_session_id: str | None
     finished_at: datetime | None  # when the agent ended, with the answer done or failed; None while it writes
     # None while the agent writes it. A failed answer keeps the part the agent finished: None when it finished none.
     text: str | None
@@ -244,26 +288,37 @@ class Answer:
     changed_files: list[FileChange]
 
     @property
-    def status(self) -> MessageStatus:
+    def key(self) -> MessageKey:
+        """The key of the answer."""
+        return MessageKey(self.project_dirname, self.chat_number, self.message_number)
+
+    @property
+    def chat_key(self) -> ChatKey:
+        """The key of the chat the answer is in."""
+        return ChatKey(self.project_dirname, self.chat_number)
+
+    @property
+    def status(self) -> AnswerStatus:
         """`writing` until the agent ended; then `failed` when the answer has an error, else `done`."""
         if self.finished_at is None:
-            return MessageStatus.WRITING
-        return MessageStatus.DONE if self.error is None else MessageStatus.FAILED
+            return AnswerStatus.WRITING
+        return AnswerStatus.DONE if self.error is None else AnswerStatus.FAILED
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
         """The answer in a row of `messages` of kind `answer`."""
         return cls(
-            id=row["id"],
-            chat_id=row["chat_id"],
-            reply_to_id=row["reply_to_id"],
-            parent_answer_id=row["parent_answer_id"],
+            project_dirname=row["project_dirname"],
+            chat_number=row["chat_number"],
+            message_number=row["message_number"],
+            reply_to_message_number=row["reply_to_message_number"],
+            asked_by_message_number=row["asked_by_message_number"],
             question=row["question"],
-            agent_id=row["agent_id"],
+            agent_name=row["agent_name"],
             model=row["model"],
             effort=row["effort"],
             error=row["error"],
-            session_id=row["session_id"],
+            agent_session_id=row["agent_session_id"],
             finished_at=None if row["finished_at"] is None else datetime.fromisoformat(row["finished_at"]),
             text=row["text"],
             created_at=datetime.fromisoformat(row["created_at"]),
@@ -292,23 +347,33 @@ def message_from_row(row: sqlite3.Row) -> Message:
 class Proposal:
     """A message a user wrote for another user to send: a row in `proposals`. No agent ever gets it."""
 
-    id: int  # never reused after a delete, so a stale page cannot name another proposal
-    chat_id: int  # the chat it waits in
-    user_id: int  # the user who wrote it
-    username: str  # not in the row: the name of that user, for a page
+    project_dirname: str
+    chat_number: int  # the chat it waits in
+    proposal_number: int  # never given again after a delete, so a stale page cannot name another proposal
+    username: str  # the user who wrote it
     text: str  # as its author left it; the sender may change it before sending
     attachments: list[str]  # the paths of its files in `.aiwe/uploads/`, in the form a message keeps them
     created_at: datetime
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Self:
-        """The proposal in a row of `proposals` that also holds `username`, which the table does not."""
+        """The proposal in a row of `proposals`."""
         return cls(
-            id=row["id"],
-            chat_id=row["chat_id"],
-            user_id=row["user_id"],
+            project_dirname=row["project_dirname"],
+            chat_number=row["chat_number"],
+            proposal_number=row["proposal_number"],
             username=row["username"],
             text=row["text"],
             attachments=json.loads(row["attachments"]),
             created_at=datetime.fromisoformat(row["created_at"]),
         )
+
+    @property
+    def key(self) -> ProposalKey:
+        """The key of the proposal."""
+        return ProposalKey(self.project_dirname, self.chat_number, self.proposal_number)
+
+    @property
+    def chat_key(self) -> ChatKey:
+        """The key of the chat the proposal waits in."""
+        return ChatKey(self.project_dirname, self.chat_number)

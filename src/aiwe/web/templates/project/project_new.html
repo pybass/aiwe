@@ -3,9 +3,9 @@
 {% block content %}
 <h1>New project</h1>
 <form class="stack" method="post" action="/projects">
-  <label>Name <input name="name" required autofocus autocomplete="off"></label>
-  <label>Slug <input name="slug" required maxlength="64" autocapitalize="none" autocomplete="off"></label>
+  <label>Title <input name="title" required autofocus autocomplete="off"></label>
+  <label>Folder name <input name="dirname" required maxlength="64" autocapitalize="none" autocomplete="off"></label>
   <button class="primary">Create project</button>
 </form>
-<p class="muted">The slug names the project's folder and its address: lowercase letters, digits and dashes.</p>
+<p class="muted">The folder name is also in the address of the project: lowercase letters, digits and dashes.</p>
 {% endblock %}

@@ -12,7 +12,7 @@
 <p class="muted">This chat is in the trash: nobody writes here.</p>
 {% else %}
 {# A plain form: the page comes anew, with the form that sends a message. #}
-<form class="line in-trash" method="post" action="/chats/{{ chat.id }}/restore">
+<form class="line in-trash" method="post" action="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/restore">
   <span class="muted">This chat is in the trash: nobody writes here, and agents do not search it.</span>
   <button>Restore</button>
 </form>

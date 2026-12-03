@@ -9,7 +9,7 @@ from pathlib import Path
 
 from aiwe.core.db.models import Agent
 from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli
-from aiwe.core.features.agent.contract import AgentAnswer, AgentCheck, AgentModel, AgentRunListener, AgentStep
+from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep
 
 _HOME_VARIABLE = "CLAUDE_CONFIG_DIR"
 # No settings of the server's account: its hooks, plugins and MCP servers would run too. The login is not a setting.
@@ -51,8 +51,8 @@ def list_models(agent: Agent) -> list[AgentModel]:
     resolved = next((m.get("resolvedModel") for m in listed if m["value"] == "default"), None)
     return [
         AgentModel(
-            id=m.get("resolvedModel") or m["value"],
-            name=m["displayName"],
+            name=m.get("resolvedModel") or m["value"],
+            title=m["displayName"],
             efforts=m.get("supportedEffortLevels") or [],
             is_default=resolved is not None and m.get("resolvedModel") == resolved,
             default_effort=None,  # the CLI names none
@@ -66,15 +66,15 @@ def run(
     agent: Agent,
     cwd: Path,
     prompt: str,
-    session_id: str | None,
+    agent_session_id: str | None,
     model: str | None,
     effort: str | None,
     env: dict[str, str],
     listener: AgentRunListener,
-) -> AgentAnswer:
+) -> AgentRunResult:
     """Write one answer to *prompt* in the folder *cwd*, whose files the CLI may change without asking.
 
-    *session_id* resumes that session of the CLI; None opens a new one. *model* and *effort* come from `list_models`,
+    *agent_session_id* resumes that session of the CLI; None opens a new one. *model* and *effort* come from `list_models`,
     and a resumed session may change both. None leaves each to the CLI: a resumed session then stays on the model it
     last ran on, at that model's default effort. The CLI runs with the agent's login and none of the settings of the
     server's account; `AGENTS.md` of *cwd* joins its system prompt. *env* is added to its environment. A command of
@@ -82,14 +82,14 @@ def run(
     of its output as they come with the steps read out of them, and its exit; it hears nothing when the CLI is missing.
     At the start it also gets the way to send the user's later messages. It works until the CLI has given an answer
     and no command it started in the background runs.
-    A run that failed is an answer with `error`, a killed one included; it names its session once the CLI has named it.
+    A run that failed is a result with `error`, a killed one included; it names its session once the CLI has named it.
     A run fails when one of its turns fails, even if a later one ends well; its text is then of the turns that did.
     """
-    argv = _run_argv(cwd, session_id, model, effort)
+    argv = _run_argv(cwd, agent_session_id, model, effort)
     # The CLI lets a command run for 10 minutes at most, and `aiwe ask` waits for another agent for longer. The
     # default stays, 2 minutes: only a command the agent gives a longer time gets it.
     env = cli_env(agent, _HOME_VARIABLE) | env | {"BASH_MAX_TIMEOUT_MS": "86400000"}
-    return run_cli(argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, session_id))
+    return run_cli(argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, agent_session_id))
 
 
 class _Talk:
@@ -98,10 +98,10 @@ class _Talk:
     `send` is called from any thread. Everything else runs on the thread that reads the output of the CLI.
     """
 
-    def __init__(self, cli_input: CliInput, cwd: Path, prompt: str, session_id: str | None) -> None:
+    def __init__(self, cli_input: CliInput, cwd: Path, prompt: str, agent_session_id: str | None) -> None:
         self._input = cli_input
         self._cwd = cwd
-        self._resumed = session_id  # the session the run was asked to resume; None = a new one
+        self._resumed = agent_session_id  # the session the run was asked to resume; None = a new one
         self._session: str | None = None  # the session the CLI runs in: every line of its stream names it
         # A message sent too late for the agent's next step gets a turn of its own, which ends with its own result.
         self._texts: list[str] = []  # the text of every turn that ended well
@@ -169,21 +169,23 @@ class _Talk:
                 pass
         return []
 
-    def answer(self, exit_code: int, stderr: str) -> AgentAnswer:
+    def result(self, exit_code: int, stderr: str) -> AgentRunResult:
         """What the run gave, asked once the CLI is gone."""
         # Only in stderr of a failed exit: the same words in stdout are the agent's answer.
         if self._resumed is not None and exit_code != 0 and "No conversation found with session ID" in stderr:
-            return AgentAnswer(text=None, error=f"claude lost the session {self._resumed}", session_id=None, session_lost=True)
+            lost = f"claude lost the session {self._resumed}"
+            return AgentRunResult(text=None, error=lost, agent_session_id=None, agent_session_lost=True)
         error = self._error
         # No result at the end: the run was killed or broke. Its session holds the work so far, for the agent's next
         # run to resume.
         if error is None and not (self._ended and self._session is not None and exit_code == 0):
             error = f"claude exited with {exit_code}: {stderr.strip()}"
-        return AgentAnswer(text="\n\n".join(self._texts) if self._texts else None, error=error, session_id=self._session)
+        text = "\n\n".join(self._texts) if self._texts else None
+        return AgentRunResult(text=text, error=error, agent_session_id=self._session)
 
 
-def _run_argv(cwd: Path, session_id: str | None, model: str | None, effort: str | None) -> list[str]:
-    """The command of one run of the CLI in *cwd*; *session_id*, *model* and *effort* as in `run`."""
+def _run_argv(cwd: Path, agent_session_id: str | None, model: str | None, effort: str | None) -> list[str]:
+    """The command of one run of the CLI in *cwd*; *agent_session_id*, *model* and *effort* as in `run`."""
     # JSON lines both ways. In: the input stays open for the user's later messages. Out: one line per step, as it
     # happens; print mode gives that only with `--verbose`. Partial messages: each block of the agent also comes
     # piece by piece while it is written, before the line that holds it whole.
@@ -198,8 +200,8 @@ def _run_argv(cwd: Path, session_id: str | None, model: str | None, effort: str 
         argv += ["--model", model]
     if effort is not None:
         argv += ["--effort", effort]
-    if session_id is not None:
-        argv += ["--resume", session_id]
+    if agent_session_id is not None:
+        argv += ["--resume", agent_session_id]
     return argv
 
 

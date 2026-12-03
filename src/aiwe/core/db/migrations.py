@@ -7,152 +7,140 @@ change to the full schema, which new databases are made from; one that only chan
 """
 
 MIGRATIONS: dict[int, str] = {
-    # v1: the starting schema, which every later migration changes. The app never runs it: no database is older than
-    # v1, and a new one is made from the full schema at the latest version. The full schema says what each table and
-    # column means.
+    # v1: the starting schema, which every later migration changes. The app never runs it: a new database is made from
+    # the full schema at the latest version. The full schema says what each table and column means.
     1: """
 CREATE TABLE users (
-    id INTEGER PRIMARY KEY,
-    username TEXT NOT NULL UNIQUE,
+    username TEXT PRIMARY KEY,
     password_hash TEXT NOT NULL,
     is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
     can_create_projects INTEGER NOT NULL DEFAULT 1 CHECK (can_create_projects IN (0, 1)),
     created_at TEXT NOT NULL
-) STRICT;
+) STRICT, WITHOUT ROWID;
 
-CREATE TABLE sessions (
+CREATE TABLE user_sessions (
     token_hash TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    username TEXT NOT NULL REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE,
     created_at TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE projects (
-    id INTEGER PRIMARY KEY,
-    slug TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
+    dirname TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    default_agent_name TEXT REFERENCES agents(name) ON UPDATE CASCADE ON DELETE SET NULL,
     created_at TEXT NOT NULL
-) STRICT;
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE project_access (
-    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    level TEXT NOT NULL CHECK (level IN ('read', 'full')),
-    PRIMARY KEY (project_id, user_id)
+    project_dirname TEXT NOT NULL REFERENCES projects(dirname) ON UPDATE CASCADE ON DELETE CASCADE,
+    username TEXT NOT NULL REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    level TEXT NOT NULL CHECK (level IN ('read', 'propose', 'full')),
+    PRIMARY KEY (project_dirname, username)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE agents (
-    id INTEGER PRIMARY KEY,
+    name TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
-    name TEXT NOT NULL UNIQUE,
-    settings TEXT NOT NULL,
+    options TEXT NOT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
     created_at TEXT NOT NULL
-) STRICT;
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE agent_access (
+    agent_name TEXT NOT NULL REFERENCES agents(name) ON UPDATE CASCADE ON DELETE CASCADE,
+    username TEXT NOT NULL REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    PRIMARY KEY (agent_name, username)
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE chats (
-    id INTEGER PRIMARY KEY,
-    project_id INTEGER NOT NULL REFERENCES projects(id),
+    project_dirname TEXT NOT NULL REFERENCES projects(dirname) ON UPDATE CASCADE,
+    chat_number INTEGER NOT NULL,
     title TEXT NOT NULL,
     in_trash INTEGER NOT NULL DEFAULT 0 CHECK (in_trash IN (0, 1)),
-    created_at TEXT NOT NULL
+    last_proposal_number INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_dirname, chat_number)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE model_settings (
+    agent_name TEXT NOT NULL REFERENCES agents(name) ON UPDATE CASCADE ON DELETE CASCADE,
+    project_dirname TEXT REFERENCES projects(dirname) ON UPDATE CASCADE ON DELETE CASCADE,
+    chat_number INTEGER,
+    model TEXT NOT NULL,
+    effort TEXT,
+    CHECK (chat_number IS NULL OR project_dirname IS NOT NULL),
+    FOREIGN KEY (project_dirname, chat_number) REFERENCES chats(project_dirname, chat_number) ON UPDATE CASCADE ON DELETE CASCADE
 ) STRICT;
 
 CREATE TABLE messages (
-    id INTEGER PRIMARY KEY,
-    chat_id INTEGER NOT NULL REFERENCES chats(id),
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    message_number INTEGER NOT NULL,
     kind TEXT NOT NULL,
     text TEXT,
     created_at TEXT NOT NULL,
-    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    added_to_id INTEGER REFERENCES messages(id),
+    username TEXT REFERENCES users(username) ON UPDATE CASCADE ON DELETE SET NULL,
+    added_to_message_number INTEGER,
     attachments TEXT NOT NULL DEFAULT '[]',
-    reply_to_id INTEGER REFERENCES messages(id),
-    parent_answer_id INTEGER REFERENCES messages(id),
+    reply_to_message_number INTEGER,
+    asked_by_message_number INTEGER,
     question TEXT,
-    agent_id INTEGER REFERENCES agents(id),
+    agent_name TEXT REFERENCES agents(name) ON UPDATE CASCADE,
     model TEXT,
     effort TEXT,
     error TEXT,
-    session_id TEXT,
+    agent_session_id TEXT,
     finished_at TEXT,
-    changed_files TEXT NOT NULL DEFAULT '[]'
+    changed_files TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (project_dirname, chat_number, message_number),
+    FOREIGN KEY (project_dirname, chat_number) REFERENCES chats(project_dirname, chat_number) ON UPDATE CASCADE,
+    FOREIGN KEY (project_dirname, chat_number, added_to_message_number)
+        REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE,
+    FOREIGN KEY (project_dirname, chat_number, reply_to_message_number)
+        REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE,
+    FOREIGN KEY (project_dirname, chat_number, asked_by_message_number)
+        REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE
+) STRICT;
+
+CREATE TABLE proposals (
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    proposal_number INTEGER NOT NULL,
+    username TEXT NOT NULL REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    attachments TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_dirname, chat_number, proposal_number),
+    FOREIGN KEY (project_dirname, chat_number) REFERENCES chats(project_dirname, chat_number) ON UPDATE CASCADE
 ) STRICT;
 
 CREATE TABLE agent_runs (
-    id INTEGER PRIMARY KEY,
-    message_id INTEGER NOT NULL REFERENCES messages(id),
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    message_number INTEGER NOT NULL,
+    run_number INTEGER NOT NULL,
     argv TEXT NOT NULL,
     prompt TEXT NOT NULL,
     stderr TEXT,
     exit_code INTEGER,
     started_at TEXT NOT NULL,
-    finished_at TEXT
+    finished_at TEXT,
+    PRIMARY KEY (project_dirname, chat_number, message_number, run_number),
+    FOREIGN KEY (project_dirname, chat_number, message_number)
+        REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE
 ) STRICT;
 
 CREATE TABLE agent_events (
-    agent_run_id INTEGER NOT NULL REFERENCES agent_runs(id),
-    seq INTEGER NOT NULL,
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    message_number INTEGER NOT NULL,
+    run_number INTEGER NOT NULL,
+    event_number INTEGER NOT NULL,
     line TEXT NOT NULL,
     received_at TEXT NOT NULL,
-    PRIMARY KEY (agent_run_id, seq)
-) STRICT;
-""",
-    # v2: the model and the effort of an agent are set for the app, a project or a chat, in the new table
-    # `model_settings`; before, an agent wrote with what it wrote with last in the chat. A project names the agent
-    # its new chats start on.
-    2: """
-ALTER TABLE projects ADD COLUMN default_agent_id INTEGER REFERENCES agents(id) ON DELETE SET NULL;
-
-CREATE TABLE model_settings (
-    agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-    project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
-    chat_id INTEGER REFERENCES chats(id) ON DELETE CASCADE,
-    model TEXT NOT NULL,
-    effort TEXT,
-    CHECK (project_id IS NULL OR chat_id IS NULL)
-) STRICT;
-""",
-    # v3: one agent is the default agent of the app, by the new column `agents.is_default`: a project that names no
-    # agent of its own starts its new chats on it. Before, such a project started them on the first agent by name, so
-    # that agent gets the flag.
-    3: """
-ALTER TABLE agents ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1));
-
-UPDATE agents SET is_default = 1 WHERE id = (SELECT id FROM agents ORDER BY name COLLATE NOCASE, id LIMIT 1);
-""",
-    # v4: an agent is open only to the users the admin names, in the new table `agent_access`: the terms of a
-    # subscription forbid giving its account to another person. Before, every user wrote to every agent. No row is
-    # added: every agent starts closed to every user, and the admin opens each by hand.
-    4: """
-CREATE TABLE agent_access (
-    agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    PRIMARY KEY (agent_id, user_id)
-) STRICT, WITHOUT ROWID;
-""",
-    # v5: a user who may write to no agent asks through another user. A project gets a third level, `propose`, and
-    # the new table `proposals` holds what such a user wrote until a user with `full` sends it as their own message.
-    # `project_access` is made again for the new level, since SQLite cannot change a CHECK; its rows stay as they are.
-    5: """
-CREATE TABLE project_access_new (
-    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    level TEXT NOT NULL CHECK (level IN ('read', 'propose', 'full')),
-    PRIMARY KEY (project_id, user_id)
-) STRICT, WITHOUT ROWID;
-
-INSERT INTO project_access_new (project_id, user_id, level) SELECT project_id, user_id, level FROM project_access;
-
-DROP TABLE project_access;
-
-ALTER TABLE project_access_new RENAME TO project_access;
-
-CREATE TABLE proposals (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    chat_id INTEGER NOT NULL REFERENCES chats(id),
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    text TEXT NOT NULL,
-    attachments TEXT NOT NULL DEFAULT '[]',
-    created_at TEXT NOT NULL
+    PRIMARY KEY (project_dirname, chat_number, message_number, run_number, event_number),
+    FOREIGN KEY (project_dirname, chat_number, message_number, run_number)
+        REFERENCES agent_runs(project_dirname, chat_number, message_number, run_number) ON UPDATE CASCADE
 ) STRICT;
 """,
 }

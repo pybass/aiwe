@@ -52,7 +52,7 @@ data dir takes one app at a time. `--port` and `--data-dir` after a command chan
 For a forgotten password, run `aiwe password <username>`: it asks for a new one.
 
 The data dir holds the database and the projects. A project is a plain folder there,
-`projects/<slug>/`: what the app keeps in it is in
+`projects/<folder name>/`: what the app keeps in it is in
 [Project folder](https://github.com/pybass/aiwe/blob/main/docs/project-folder.md).
 
 To update, run `uv tool upgrade aiwe`, then stop and start the app. A new version that changes the
@@ -66,7 +66,7 @@ dir when it starts. With a key it does not know in the file, it does not start.
 
 ### Agents
 
-An agent uses the login its CLI has on the server, or one in a folder of its own, given as the setting
+An agent uses the login its CLI has on the server, or one in a folder of its own, given as the option
 `home_dir=/path/to/folder`. More in
 [Agents](https://github.com/pybass/aiwe/blob/main/docs/agents-work.md#kinds-and-logins).
 

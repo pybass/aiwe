@@ -10,7 +10,7 @@ import sys
 from urllib.parse import urlsplit
 
 
-def ask(agent: str, text: str) -> int:
+def ask(agent_name: str, text: str) -> int:
     """Ask another agent a question, wait for its answer and print it.
 
     Only the agent the user wrote to can ask, while it writes its answer. The app runs the asked agent; this command
@@ -18,7 +18,7 @@ def ask(agent: str, text: str) -> int:
     Exit code 0: the answer is on stdout. 1: the asked agent failed: the reason is on stderr, and the part of the
     answer it finished on stdout. 2: the app refused the question or gave no answer: stderr says why.
     """
-    reply = _post("/api/ask", {"agent": agent, "text": text})
+    reply = _post("/api/ask", {"agent_name": agent_name, "text": text})
     if reply is None:
         return 2
     status, body = reply
@@ -34,7 +34,7 @@ def ask(agent: str, text: str) -> int:
             if answer_text is not None:
                 sys.stdout.write(answer_text + "\n")
             if error is not None:
-                sys.stderr.write(f"{agent} failed: {error}\n")
+                sys.stderr.write(f"{agent_name} failed: {error}\n")
                 return 1
             return 0
         case _:

@@ -23,8 +23,8 @@
     </details>
     {% else %}
     <div class="file">
-      <a href="/projects/{{ project.slug }}/files/{{ entry.path | urlencode }}"{% if note %} title="{{ note }}"{% endif %}{% if entry.path == current_path %} aria-current="page"{% endif %}>{{ icon }}{{ entry.name }}</a>
-      <button type="button" class="more" popovertarget="file-menu-{{ entry.path | urlencode }}" hx-get="/projects/{{ project.slug }}/menu/{{ entry.path | urlencode }}{% if entry.path == current_path %}?shown=1{% endif %}" hx-target="next .menu" aria-label="Menu of the file">⋯</button>
+      <a href="/projects/{{ project.dirname }}/files/{{ entry.path | urlencode }}"{% if note %} title="{{ note }}"{% endif %}{% if entry.path == current_path %} aria-current="page"{% endif %}>{{ icon }}{{ entry.name }}</a>
+      <button type="button" class="more" popovertarget="file-menu-{{ entry.path | urlencode }}" hx-get="/projects/{{ project.dirname }}/menu/{{ entry.path | urlencode }}{% if entry.path == current_path %}?shown=1{% endif %}" hx-target="next .menu" aria-label="Menu of the file">⋯</button>
       <div class="menu" id="file-menu-{{ entry.path | urlencode }}" popover></div>
     </div>
     {% endif %}

@@ -14,7 +14,7 @@
       {% set project = overview.project %}
       <li>
         <div>
-          <a href="/projects/{{ project.slug }}"><b>{{ project.name }}</b></a>{% if overview.level != "full" %} <small class="muted">{{ "read only" if overview.level == "read" else "you propose" }}</small>{% endif %}
+          <a href="/projects/{{ project.dirname }}"><b>{{ project.title }}</b></a>{% if overview.level != "full" %} <small class="muted">{{ "read only" if overview.level == "read" else "you propose" }}</small>{% endif %}
           {% if overview.description %}<div class="about muted">{{ overview.description }}</div>{% endif %}
           {% if overview.shared_with %}
           <div class="shared muted"><svg viewBox="0 0 16 16" role="img"><title>Shared with</title><circle cx="8" cy="4.8" r="3.3"/><path d="M1.8 15.5c0-3.6 2.8-6 6.2-6s6.2 2.4 6.2 6z"/></svg>{{ overview.shared_with | join(", ") }}</div>
@@ -23,8 +23,8 @@
         <ul class="last-chats">
           {% for chat in overview.last_chats %}
           <li>
-            {{ chat_mark(overview.marks.get(chat.id)) }}
-            <a href="/projects/{{ chat.project_slug }}/chats/{{ chat.id }}"{% if not chat.title %} class="muted"{% endif %} title="{{ chat.shown_title }}">{{ chat.shown_title }}</a>
+            {{ chat_mark(overview.marks.get(chat.chat_number)) }}
+            <a href="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}"{% if not chat.title %} class="muted"{% endif %} title="{{ chat.shown_title }}">{{ chat.shown_title }}</a>
             <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
           </li>
           {% else %}
@@ -32,7 +32,7 @@
           {% endfor %}
           {# A user who only reads creates no chat. #}
           {% if overview.level != "read" %}
-          <li><a class="add" href="/projects/{{ project.slug }}/chats/new">+ New chat</a></li>
+          <li><a class="add" href="/projects/{{ project.dirname }}/chats/new">+ New chat</a></li>
           {% endif %}
         </ul>
       </li>

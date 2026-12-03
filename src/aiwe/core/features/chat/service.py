@@ -1,24 +1,27 @@
 """The chats of a project: creating one, giving it a title, its way to the trash and back, and their list with its marks."""
 
+from dataclasses import astuple
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from aiwe.core.db.models import Chat
+from aiwe.core.db.models import Chat, ChatKey
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.service import Service
 
 if TYPE_CHECKING:  # Core builds the services, so importing it for real here would close a cycle
     from aiwe.core.core import Core
 
-# The row of a chat with what `Chat.from_row` reads beside it: the slug of its project, and `active_at`. The latest of
-# three times: a message, a proposal that waits, the creation. Each is given the creation when it has none: `max` of
-# several values is NULL when one of them is.
+# The row of a chat with what `Chat.from_row` reads beside it: `active_at`. The latest of three times: a message, a
+# proposal that waits, the creation. Each is given the creation when it has none: `max` of several values is NULL when
+# one of them is.
 _SELECT = (
-    "SELECT chats.*, projects.slug AS project_slug, max("
-    " coalesce((SELECT max(coalesce(finished_at, created_at)) FROM messages WHERE chat_id = chats.id), chats.created_at),"
-    " coalesce((SELECT max(created_at) FROM proposals WHERE chat_id = chats.id), chats.created_at)"
-    ") AS active_at FROM chats JOIN projects ON projects.id = chats.project_id"
+    "SELECT chats.*, max("
+    " coalesce((SELECT max(coalesce(finished_at, created_at)) FROM messages"
+    " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number), chats.created_at),"
+    " coalesce((SELECT max(created_at) FROM proposals"
+    " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number), chats.created_at)"
+    ") AS active_at FROM chats"
 )
 
 
@@ -36,112 +39,155 @@ class ChatService(Service):
 
     def __init__(self, core: Core) -> None:
         super().__init__(core)
-        # The ids of the chats where an answer to the user ended and no user has opened the chat since. A restart of
-        # the app forgets them. No lock: the threads of the agents and of the requests each make one call of the set.
-        self._unread: set[int] = set()
+        # The chats where an answer to the user ended and no user has opened the chat since. A restart of the app
+        # forgets them. No lock: the threads of the agents and of the requests each make one call of the set.
+        self._unread: set[ChatKey] = set()
 
-    def create_chat(self, project_id: int) -> Chat:
-        """Add a chat with no title to the project: the first agent that answers in it names it.
+    def create_chat(self, project_dirname: str) -> ChatKey:
+        """Add a chat to project *project_dirname* and return its key.
 
-        Only for the transaction that stores the first message or the first proposal of the chat: no chat is left empty.
+        The chat has no title: the first agent that answers in it gives it one. It gets the next number of the project.
+        Only for the transaction that stores the first message or the first proposal of the chat: no chat is left
+        empty. NotFoundError for a dirname no project has.
         """
+        self.core.services.project.get_project(project_dirname)
         with self.core.db.transaction() as conn:
-            sql = "INSERT INTO chats (project_id, title, created_at) VALUES (?, '', ?) RETURNING id"
-            chat_id = int(conn.execute(sql, (project_id, datetime.now(UTC).isoformat(timespec="seconds"))).fetchone()[0])
-        return self.get_chat(chat_id)
+            sql = (
+                "INSERT INTO chats (project_dirname, chat_number, title, created_at)"
+                " SELECT ?, coalesce(max(chat_number), 0) + 1, '', ? FROM chats WHERE project_dirname = ? RETURNING chat_number"
+            )
+            now = datetime.now(UTC).isoformat(timespec="seconds")
+            return ChatKey(project_dirname, int(conn.execute(sql, (project_dirname, now, project_dirname)).fetchone()[0]))
 
-    def rename_chat(self, chat_id: int, title: str) -> None:
+    def set_chat_title(self, chat_key: ChatKey, title: str) -> None:
         """Give the chat the title *title*, whatever title it has, and write its text file again: the title is in it.
 
-        For the user. The title is stored as `_one_line` gives it. NotFoundError for an id no chat has;
+        For the user. The title is stored as `_one_line` gives it. NotFoundError for a key no chat has;
         InvalidOperationError for an empty title.
         """
         title = _one_line(title)
         with self.core.db.transaction() as conn:
-            if conn.execute("UPDATE chats SET title = ? WHERE id = ?", (title, chat_id)).rowcount == 0:
-                raise NotFoundError(f"chat {chat_id} not found")
-        self.core.services.message.write_chat_file(chat_id)
+            sql = "UPDATE chats SET title = ? WHERE project_dirname = ? AND chat_number = ?"
+            if conn.execute(sql, (title, *astuple(chat_key))).rowcount == 0:
+                raise NotFoundError(f"chat {chat_key.chat_number} not found")
+        self.core.services.message.write_chat_file(chat_key)
 
-    def name_chat(self, chat_id: int, title: str) -> None:
+    def title_chat(self, chat_key: ChatKey, title: str) -> None:
         """Give the chat its first title, *title*, stored as `_one_line` gives it.
 
-        For an agent: it names a chat once, and after that only the user changes the title. The text file of the chat
+        For an agent: it titles a chat once, and after that only the user changes the title. The text file of the chat
         gets the title when the answer of the agent ends. InvalidOperationError for an empty title, and for a chat
-        that has a title or an id no chat has.
+        that has a title or a key no chat has.
         """
         title = _one_line(title)
         with self.core.db.transaction() as conn:
-            if conn.execute("UPDATE chats SET title = ? WHERE id = ? AND title = ''", (title, chat_id)).rowcount == 0:
+            sql = "UPDATE chats SET title = ? WHERE project_dirname = ? AND chat_number = ? AND title = ''"
+            if conn.execute(sql, (title, *astuple(chat_key))).rowcount == 0:
                 raise InvalidOperationError("the chat has a title: only the user changes it")
 
-    def trash_chat(self, chat_id: int) -> None:
+    def trash_chat(self, chat_key: ChatKey) -> None:
         """Put the chat in the trash, and its text file with it: nobody writes there, and the search of an agent skips it.
 
-        The chat is unread no more. A chat already in the trash stays there. NotFoundError for an id no chat has;
+        The chat is unread no more. A chat already in the trash stays there. NotFoundError for a key no chat has;
         InvalidOperationError while an agent writes in the chat.
         """
         with self.core.db.transaction() as conn:
             # One statement checks and sets, so no agent starts in the chat between the two.
             sql = (
-                "UPDATE chats SET in_trash = 1 WHERE id = ? AND NOT EXISTS"
-                " (SELECT 1 FROM messages WHERE chat_id = chats.id AND kind = 'answer' AND finished_at IS NULL)"
+                "UPDATE chats SET in_trash = 1 WHERE project_dirname = ? AND chat_number = ?"
+                " AND NOT EXISTS (SELECT 1 FROM messages"
+                " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number"
+                " AND kind = 'answer' AND finished_at IS NULL)"
             )
-            if conn.execute(sql, (chat_id,)).rowcount == 0:
-                self.get_chat(chat_id)  # NotFoundError for an id no chat has
+            if conn.execute(sql, astuple(chat_key)).rowcount == 0:
+                self.get_chat(chat_key)  # NotFoundError for a key no chat has
                 raise InvalidOperationError("an agent writes in the chat: wait until it has finished, or stop it")
-        self._unread.discard(chat_id)
-        self.core.services.message.write_chat_file(chat_id)
+        self._unread.discard(chat_key)
+        self.core.services.message.write_chat_file(chat_key)
 
-    def restore_chat(self, chat_id: int) -> None:
-        """Take the chat out of the trash, and its text file with it. NotFoundError for an id no chat has."""
+    def restore_chat(self, chat_key: ChatKey) -> None:
+        """Take the chat out of the trash, and its text file with it. NotFoundError for a key no chat has."""
         with self.core.db.transaction() as conn:
-            if conn.execute("UPDATE chats SET in_trash = 0 WHERE id = ?", (chat_id,)).rowcount == 0:
-                raise NotFoundError(f"chat {chat_id} not found")
-        self.core.services.message.write_chat_file(chat_id)
+            sql = "UPDATE chats SET in_trash = 0 WHERE project_dirname = ? AND chat_number = ?"
+            if conn.execute(sql, astuple(chat_key)).rowcount == 0:
+                raise NotFoundError(f"chat {chat_key.chat_number} not found")
+        self.core.services.message.write_chat_file(chat_key)
 
-    def list_chats(self, project_id: int) -> list[Chat]:
-        """The chats of the project, those in the trash too, the one where something happened last first: by `active_at`."""
-        sql = f"{_SELECT} WHERE chats.project_id = ? ORDER BY active_at DESC, chats.id DESC"
-        return [Chat.from_row(row) for row in self.core.db.conn.execute(sql, (project_id,))]
+    def take_proposal_number(self, chat_key: ChatKey) -> int:
+        """The number for a new proposal of the chat: the last one given there plus one, which the chat then keeps.
 
-    def list_marks(self, project_id: int) -> dict[int, ChatMark]:
-        """The mark of each chat of the project that has one, by chat id.
+        Only for the transaction that stores the proposal. A number is never given twice, a deleted proposal's
+        neither. NotFoundError for a key no chat has; InvalidOperationError for a chat in the trash, where nobody
+        writes.
+        """
+        with self.core.db.transaction() as conn:
+            # One statement checks and takes, so the chat does not go to the trash between the two.
+            sql = (
+                "UPDATE chats SET last_proposal_number = last_proposal_number + 1"
+                " WHERE project_dirname = ? AND chat_number = ? AND NOT in_trash RETURNING last_proposal_number"
+            )
+            row = conn.execute(sql, astuple(chat_key)).fetchone()
+            if row is None:
+                self.get_chat(chat_key)  # NotFoundError for a key no chat has
+                raise InvalidOperationError("the chat is in the trash: restore it first")
+        return int(row["last_proposal_number"])
+
+    def list_chats(self, project_dirname: str) -> list[Chat]:
+        """The chats of project *project_dirname*, those in the trash too, the one where something happened last first."""
+        sql = f"{_SELECT} WHERE chats.project_dirname = ? ORDER BY active_at DESC, chats.chat_number DESC"
+        return [Chat.from_row(row) for row in self.core.db.conn.execute(sql, (project_dirname,))]
+
+    def list_marks(self, project_dirname: str) -> dict[int, ChatMark]:
+        """The mark of each chat of project *project_dirname* that has one, by the number of the chat.
 
         `working` while an agent writes in the chat. Else `proposal` while a proposal waits there, unless the chat is
         in the trash. An unread chat is else `new` or `failed`, by the answer to the user that ended last there.
         """
         # The kind is named: a message of the user has no `finished_at` either.
         sql = (
-            "SELECT id,"
-            " EXISTS (SELECT 1 FROM messages WHERE chat_id = chats.id AND kind = 'answer' AND finished_at IS NULL) AS working,"
-            " NOT in_trash AND EXISTS (SELECT 1 FROM proposals WHERE chat_id = chats.id) AS proposal,"
-            " (SELECT error IS NOT NULL FROM messages WHERE chat_id = chats.id AND reply_to_id IS NOT NULL"
-            " AND finished_at IS NOT NULL ORDER BY finished_at DESC, id DESC LIMIT 1) AS failed"
-            " FROM chats WHERE project_id = ?"
+            "SELECT chat_number,"
+            " EXISTS (SELECT 1 FROM messages"
+            " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number"
+            " AND kind = 'answer' AND finished_at IS NULL) AS working,"
+            " NOT in_trash AND EXISTS (SELECT 1 FROM proposals"
+            " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number) AS proposal,"
+            " (SELECT error IS NOT NULL FROM messages"
+            " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number"
+            " AND reply_to_message_number IS NOT NULL AND finished_at IS NOT NULL"
+            " ORDER BY finished_at DESC, message_number DESC LIMIT 1) AS failed"
+            " FROM chats WHERE project_dirname = ?"
         )
         marks = {}
-        for row in self.core.db.conn.execute(sql, (project_id,)):
+        for row in self.core.db.conn.execute(sql, (project_dirname,)):
             if row["working"]:
-                marks[row["id"]] = ChatMark.WORKING
+                marks[row["chat_number"]] = ChatMark.WORKING
             elif row["proposal"]:
-                marks[row["id"]] = ChatMark.PROPOSAL
-            elif row["id"] in self._unread:
-                marks[row["id"]] = ChatMark.FAILED if row["failed"] else ChatMark.NEW
+                marks[row["chat_number"]] = ChatMark.PROPOSAL
+            elif ChatKey(project_dirname, row["chat_number"]) in self._unread:
+                marks[row["chat_number"]] = ChatMark.FAILED if row["failed"] else ChatMark.NEW
         return marks
 
-    def mark_unread(self, chat_id: int) -> None:
+    def mark_unread(self, chat_key: ChatKey) -> None:
         """Record that an answer to the user ended in the chat: the chat is unread until `mark_read`."""
-        self._unread.add(chat_id)
+        self._unread.add(chat_key)
 
-    def mark_read(self, chat_id: int) -> None:
+    def mark_read(self, chat_key: ChatKey) -> None:
         """Record that a user saw the answers of the chat: it is unread no more, until the next answer ends there."""
-        self._unread.discard(chat_id)
+        self._unread.discard(chat_key)
 
-    def get_chat(self, chat_id: int) -> Chat:
-        """Chat *chat_id*, with the slug of its project; NotFoundError for an id no chat has."""
-        row = self.core.db.conn.execute(f"{_SELECT} WHERE chats.id = ?", (chat_id,)).fetchone()
+    def move_unread(self, project_dirname: str, new_dirname: str) -> None:
+        """Keep the chats of project *project_dirname* unread under *new_dirname*, the dirname the project has now."""
+        for chat_key in list(self._unread):  # a copy: another thread may add to the set meanwhile
+            if chat_key.project_dirname == project_dirname:
+                self._unread.discard(chat_key)
+                self._unread.add(ChatKey(new_dirname, chat_key.chat_number))
+
+    def get_chat(self, chat_key: ChatKey) -> Chat:
+        """The chat *chat_key* names; NotFoundError for a key no chat has."""
+        sql = f"{_SELECT} WHERE chats.project_dirname = ? AND chats.chat_number = ?"
+        row = self.core.db.conn.execute(sql, astuple(chat_key)).fetchone()
         if row is None:
-            raise NotFoundError(f"chat {chat_id} not found")
+            raise NotFoundError(f"chat {chat_key.chat_number} not found")
         return Chat.from_row(row)
 
 

@@ -17,11 +17,14 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   CLI agent asks it, and knows only the question it got.
 - Not every agent is a CLI. An API agent will have no project folder, no session and no home folder.
   Code that holds only for a CLI must choose by the agent's kind, never assume it for every agent.
-- No two agents have the same name, whatever the case of its letters: an agent asks another by its name.
-- An agent holds the settings its kind takes, one per line as `key=value`. A setting the kind does not
+- The name of an agent is lowercase letters, digits and dashes, and no two agents have the same one:
+  an agent asks another by its name.
+- The admin may change the name, but not while the agent writes an answer. The answers it wrote, its
+  model settings and the users it is open to follow the new name.
+- An agent holds the options its kind takes, one per line as `key=value`. An option the kind does not
   take is refused: a mistyped key would otherwise run the agent with the wrong login.
 - A CLI agent uses the login the server's account has, or one in a home folder of its own, given as
-  the setting `home_dir`.
+  the option `home_dir`.
 - A Claude CLI runs with the agent's login and none of the settings of the server's account.
 - A Codex CLI has no such switch: it runs with the settings of its home folder. With no folder of
   its own, those are the settings of the server's account, its hooks and rules included.
@@ -37,12 +40,12 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - A model goes by its exact name, such as `claude-opus-5-5`, never by an alias the CLI moves to a newer
   model, such as `opus`. So a setting stays on the model the user picked, and an answer tells which
   model wrote it.
-- The model and effort of an agent are set at three levels: for the app by the admin, for a project,
-  and for a chat. An agent that writes in a chat takes the setting of the chat, else of the project,
+- The model and effort of an agent are set in three scopes: the app, by the admin, a project,
+  and a chat. An agent that writes in a chat takes the setting of the chat, else of the project,
   else of the app, else the choice of its CLI.
-- A level stores only what was set there, never a copy of the level above. So a changed default holds
+- A scope stores only what was set there, never a copy of a wider one. So a changed default holds
   at once in every chat that sets nothing itself.
-- The settings are the same for every user. In a project and a chat, a user with full access sets them.
+- The model settings are the same for every user. In a project and a chat, a user with full access sets them.
 - The form that sends a message names the setting of the picked agent, on a button that opens the settings
   of every agent. A change is saved by itself, not with a message. So the user sets the model of an agent
   that another agent will ask.

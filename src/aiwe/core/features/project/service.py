@@ -1,4 +1,4 @@
-"""The projects: creating one, finding the projects of a user, its name, slug and default agent, and who may open it."""
+"""The projects: creating one, finding the projects of a user, its title, dirname and default agent, and who may open it."""
 
 import re
 import shutil
@@ -10,7 +10,7 @@ from typing import override
 
 from jinja2 import Environment
 
-from aiwe.core.db.models import SYSTEM_PROJECT_SLUG, AccessLevel, Chat, Project
+from aiwe.core.db.models import SYSTEM_PROJECT_DIRNAME, AccessLevel, Chat, Project
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.service import Service
@@ -24,7 +24,7 @@ class ProjectOverview:
     level: AccessLevel  # of the user the list is for
     description: str | None  # the first paragraph of its `README.md` after the title, on one line; None = it has none
     last_chats: list[Chat]  # the chats outside the trash where something happened last, the latest first: three at most
-    marks: dict[int, ChatMark]  # by chat id: the mark of each chat of the project that has one
+    marks: dict[int, ChatMark]  # by chat number: the mark of each chat of the project that has one
     shared_with: list[str]  # the usernames of the other users the project is open to, sorted
     active_at: datetime  # `active_at` of the first of `last_chats`; with no such chat, when the project was created
 
@@ -40,16 +40,16 @@ class ProjectService(Service):
         version writes it.
         """
         self.create_system_project()
-        for row in self.core.db.conn.execute("SELECT slug FROM projects").fetchall():
-            folder = self.core.projects_dir / row["slug"]
+        for row in self.core.db.conn.execute("SELECT dirname FROM projects").fetchall():
+            folder = self.core.projects_dir / row["dirname"]
             if not folder.is_dir():  # a folder deleted by hand must not keep the app from starting
                 continue
             if not (folder / "RULES.md").exists():
                 (folder / "RULES.md").write_text("")
-            self.write_agents_md(row["slug"])
+            self.write_agents_md(row["dirname"])
 
-    def write_agents_md(self, project_slug: str) -> None:
-        """Write `AGENTS.md`, the app's rules for agents, into the folder of project *project_slug*, unless it is current.
+    def write_agents_md(self, project_dirname: str) -> None:
+        """Write `AGENTS.md`, the app's rules for agents, into the folder of project *project_dirname*, unless it is current.
 
         The rules of the server and of the project are in it: `RULES.md` of the system project and of this one, as they
         are on the disk now. The system project gets a text of its own.
@@ -58,109 +58,112 @@ class ProjectService(Service):
         environment = Environment(autoescape=False, trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True)  # noqa: S701 -- escaping would change the rules an agent reads
         template = environment.from_string((Path(__file__).parent / "AGENTS.template.md").read_text())
         text = template.render(
-            system_project=project_slug == SYSTEM_PROJECT_SLUG,
-            server_rules=self._read_rules(SYSTEM_PROJECT_SLUG),
-            project_rules=self._read_rules(project_slug),  # the text of the system project leaves it out
+            system_project=project_dirname == SYSTEM_PROJECT_DIRNAME,
+            server_rules=self._read_rules(SYSTEM_PROJECT_DIRNAME),
+            project_rules=self._read_rules(project_dirname),  # the text of the system project leaves it out
         )
-        file = self.core.projects_dir / project_slug / "AGENTS.md"
+        file = self.core.projects_dir / project_dirname / "AGENTS.md"
         # A current file is left alone: two agents may start in a project at once, and one would read the file while
         # the other writes it.
         if not file.is_file() or file.read_text() != text:
             file.write_text(text)
 
-    def _read_rules(self, project_slug: str) -> str:
-        """The text of `RULES.md` of project *project_slug*, without the space around it; empty when it has no such file."""
-        file = self.core.projects_dir / project_slug / "RULES.md"
+    def _read_rules(self, project_dirname: str) -> str:
+        """The text of `RULES.md` of project *project_dirname*, without the space around it; empty when it has no such file."""
+        file = self.core.projects_dir / project_dirname / "RULES.md"
         # An agent wrote the file. Bytes that are no UTF-8 must not fail every run, the one that repairs the file too.
         return file.read_text(encoding="utf-8", errors="replace").strip() if file.is_file() else ""
 
-    def create_project(self, user_id: int, project_slug: str, name: str) -> None:
-        """Add a project, give user *user_id* full access to it, and make its folder; the spaces around *name* are dropped.
+    def create_project(self, username: str, project_dirname: str, title: str) -> None:
+        """Add a project, give user *username* full access to it, and make its folder; the spaces around *title* are dropped.
 
         The folder starts as a git repository with one commit: `README.md`, `RULES.md` and `.gitignore`. `AGENTS.md`
-        is there too, outside the history. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits
-        and dashes, a taken slug, a folder of that name already in `projects/`, or an empty name.
+        is there too, outside the history. InvalidOperationError for a dirname not of 1 to 64 lowercase letters, digits
+        and dashes, a taken dirname, a folder of that name already in `projects/`, or an empty title.
         """
-        _ensure_slug(project_slug)
-        name = _clean_name(name)
-        self._create(user_id, project_slug, name, f"# {name}\n")
+        _ensure_dirname(project_dirname)
+        title = _clean_title(title)
+        self._create(username, project_dirname, title, f"# {title}\n")
 
     def create_system_project(self) -> None:
         """Make the system project, with full access for the admin; a no-op while the app has no admin, and once it is made.
 
-        It is a project like any other, known by its slug. Its `RULES.md`, empty at first as in every project, holds
+        It is a project like any other, known by its dirname. Its `RULES.md`, empty at first as in every project, holds
         the rules of the server. InvalidOperationError for a folder of that name already in `projects/`.
         """
         conn = self.core.db.conn
-        admin = conn.execute("SELECT id FROM users WHERE is_admin = 1").fetchone()
-        if admin is None or conn.execute("SELECT 1 FROM projects WHERE slug = ?", (SYSTEM_PROJECT_SLUG,)).fetchone() is not None:
+        admin = conn.execute("SELECT username FROM users WHERE is_admin = 1").fetchone()
+        sql = "SELECT 1 FROM projects WHERE dirname = ?"
+        if admin is None or conn.execute(sql, (SYSTEM_PROJECT_DIRNAME,)).fetchone() is not None:
             return
         readme = (
             "# System\n\nThe system project of this server. RULES.md holds the rules for the agents of every project."
             " An agent here may work on the whole server, not only in this folder.\n"
         )
-        self._create(admin["id"], SYSTEM_PROJECT_SLUG, "System", readme)
+        self._create(admin["username"], SYSTEM_PROJECT_DIRNAME, "System", readme)
 
-    def _create(self, user_id: int, project_slug: str, name: str, readme: str) -> None:
-        """Add project *project_slug*, give user *user_id* full access to it, and make its folder as a git repository.
+    def _create(self, username: str, project_dirname: str, title: str, readme: str) -> None:
+        """Add project *project_dirname*, give user *username* full access to it, and make its folder as a git repository.
 
-        *readme* is the text its `README.md` starts with. InvalidOperationError for a taken slug, or a folder of that
+        *readme* is the text its `README.md` starts with. InvalidOperationError for a taken dirname, or a folder of that
         name already in `projects/`.
         """
         with self.core.db.transaction() as conn:
-            if conn.execute("SELECT 1 FROM projects WHERE slug = ?", (project_slug,)).fetchone() is not None:
-                raise InvalidOperationError(f"the slug {project_slug} is taken")
-            sql = "INSERT INTO projects (slug, name, created_at) VALUES (?, ?, ?) RETURNING id"
-            project_id = conn.execute(sql, (project_slug, name, datetime.now(UTC).isoformat(timespec="seconds"))).fetchone()[0]
-            conn.execute("INSERT INTO project_access (project_id, user_id, level) VALUES (?, ?, 'full')", (project_id, user_id))
+            if conn.execute("SELECT 1 FROM projects WHERE dirname = ?", (project_dirname,)).fetchone() is not None:
+                raise InvalidOperationError(f"the folder name {project_dirname} is taken")
+            sql = "INSERT INTO projects (dirname, title, created_at) VALUES (?, ?, ?)"
+            conn.execute(sql, (project_dirname, title, datetime.now(UTC).isoformat(timespec="seconds")))
+            conn.execute(
+                "INSERT INTO project_access (project_dirname, username, level) VALUES (?, ?, 'full')", (project_dirname, username)
+            )
             # Last in the transaction, so a folder that cannot be made takes the row back with it. A folder already
             # there belongs to no project, and its files must not pass to whoever asks for its name.
-            path = self.core.projects_dir / project_slug
+            path = self.core.projects_dir / project_dirname
             try:
                 path.mkdir()
             except FileExistsError as e:
-                raise InvalidOperationError(f"a folder named {project_slug} already exists") from e
+                raise InvalidOperationError(f"a folder named {project_dirname} already exists") from e
             try:
                 (path / "README.md").write_text(readme)
                 (path / "RULES.md").write_text("")  # there from the first, so the user sees in the files where the rules go
-                self.write_agents_md(project_slug)
+                self.write_agents_md(project_dirname)
                 # `AGENTS.md` changes with the app, not with the project: in the history, every new version of the app
                 # would show as a change of the project.
                 (path / ".gitignore").write_text("/AGENTS.md\n.DS_Store\n")
-                self.core.services.git.init(project_slug)
+                self.core.services.git.init(project_dirname)
             except BaseException:
-                shutil.rmtree(path)  # a half-made folder would keep the slug taken
+                shutil.rmtree(path)  # a half-made folder would keep the dirname taken
                 raise
 
-    def list_projects(self, user_id: int) -> list[ProjectOverview]:
-        """The projects user *user_id* has access to, at any level, the one where something happened last first.
+    def list_projects(self, username: str) -> list[ProjectOverview]:
+        """The projects user *username* has access to, at any level, the one where something happened last first.
 
         Reads `README.md` of every project from the disk, and the chats, the marks and the users of every project.
         """
         conn = self.core.db.conn
-        sql = "SELECT projects.*, level FROM projects JOIN project_access ON project_id = projects.id WHERE user_id = ?"
-        others_sql = (
-            "SELECT username FROM users JOIN project_access ON user_id = users.id"
-            " WHERE project_id = ? AND user_id != ? ORDER BY username"
+        sql = (
+            "SELECT projects.*, level FROM projects JOIN project_access ON project_dirname = dirname"
+            " WHERE username = ? ORDER BY dirname"
         )
+        others_sql = "SELECT username FROM project_access WHERE project_dirname = ? AND username != ? ORDER BY username"
         overviews = []
-        for row in conn.execute(sql, (user_id,)).fetchall():
+        for row in conn.execute(sql, (username,)).fetchall():
             project = Project.from_row(row)
             # `list_chats` gives the chat where something happened last first.
-            last_chats = [chat for chat in self.core.services.chat.list_chats(project.id) if not chat.in_trash][:3]
+            last_chats = [chat for chat in self.core.services.chat.list_chats(project.dirname) if not chat.in_trash][:3]
             overviews.append(
                 ProjectOverview(
                     project=project,
                     level=AccessLevel(row["level"]),
-                    description=self._read_description(self.core.projects_dir / project.slug),
+                    description=self._read_description(self.core.projects_dir / project.dirname),
                     last_chats=last_chats,
-                    marks=self.core.services.chat.list_marks(project.id),
-                    shared_with=[other["username"] for other in conn.execute(others_sql, (project.id, user_id))],
+                    marks=self.core.services.chat.list_marks(project.dirname),
+                    shared_with=[other["username"] for other in conn.execute(others_sql, (project.dirname, username))],
                     active_at=last_chats[0].active_at if last_chats else datetime.fromisoformat(row["created_at"]),
                 )
             )
-        # Of two projects of the same second, the one made last comes first.
-        return sorted(overviews, key=lambda overview: (overview.active_at, overview.project.id), reverse=True)
+        # The sort keeps the order of the rows for two projects of the same second: the one whose dirname comes first.
+        return sorted(overviews, key=lambda overview: overview.active_at, reverse=True)
 
     @staticmethod
     def _read_description(folder: Path) -> str | None:
@@ -181,80 +184,85 @@ class ProjectService(Service):
         except OSError:  # no file, or no folder: the list still shows the project
             return None
 
-    def get_project(self, project_slug: str) -> Project:
-        """Project *project_slug*; NotFoundError for a slug no project has."""
-        row = self.core.db.conn.execute("SELECT * FROM projects WHERE slug = ?", (project_slug,)).fetchone()
+    def get_project(self, project_dirname: str) -> Project:
+        """Project *project_dirname*; NotFoundError for a dirname no project has."""
+        row = self.core.db.conn.execute("SELECT * FROM projects WHERE dirname = ?", (project_dirname,)).fetchone()
         if row is None:
-            raise NotFoundError(f"project {project_slug} not found")
+            raise NotFoundError(f"project {project_dirname} not found")
         return Project.from_row(row)
 
-    def rename_project(self, project_id: int, name: str) -> None:
-        """Give the project the name *name*, with the spaces around it dropped; its `README.md` stays as it is.
+    def set_title(self, project_dirname: str, title: str) -> None:
+        """Give project *project_dirname* the title *title*, with the spaces around it dropped; its `README.md` stays as it is.
 
-        InvalidOperationError for an empty name.
+        InvalidOperationError for an empty title.
         """
-        name = _clean_name(name)
+        title = _clean_title(title)
         with self.core.db.transaction() as conn:
-            conn.execute("UPDATE projects SET name = ? WHERE id = ?", (name, project_id))
+            conn.execute("UPDATE projects SET title = ? WHERE dirname = ?", (title, project_dirname))
 
-    def set_slug(self, project_id: int, new_slug: str) -> None:
-        """Give the project the slug *new_slug*, and rename its folder to it; the slug it has changes nothing.
+    def set_dirname(self, project_dirname: str, new_dirname: str) -> None:
+        """Give project *project_dirname* the dirname *new_dirname*, and rename its folder to it; its own dirname changes nothing.
 
-        The old slug is free again at once. InvalidOperationError for a slug not of 1 to 64 lowercase letters, digits
-        and dashes, a taken slug, a folder of that name already in `projects/`, the system project, or while an agent
-        writes in the project: its CLI works in the folder.
+        Every row that names the project gets the new dirname with it. The old dirname is free again at once. NotFoundError
+        for a dirname no project has. InvalidOperationError for a dirname not of 1 to 64 lowercase letters, digits and
+        dashes, a taken dirname, a folder of that name already in `projects/`, the system project, or while an agent
+        writes in the project: its CLI works in the folder, and its thread holds the dirname.
         """
-        _ensure_slug(new_slug)
+        _ensure_dirname(new_dirname)
         with self.core.db.transaction() as conn:
-            project = Project.from_row(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
-            if new_slug == project.slug:
+            project = self.get_project(project_dirname)
+            if new_dirname == project.dirname:
                 return
             if project.is_system:
-                raise InvalidOperationError("the slug of the system project cannot change: the app finds the project by it")
-            if conn.execute("SELECT 1 FROM projects WHERE slug = ?", (new_slug,)).fetchone() is not None:
-                raise InvalidOperationError(f"the slug {new_slug} is taken")
-            # One statement checks and sets, so no agent starts in the project between the two.
+                raise InvalidOperationError(
+                    "the folder name of the system project cannot change: the app finds the project by it"
+                )
+            if conn.execute("SELECT 1 FROM projects WHERE dirname = ?", (new_dirname,)).fetchone() is not None:
+                raise InvalidOperationError(f"the folder name {new_dirname} is taken")
+            # One statement checks and sets, so no agent starts in the project between the two. `ON UPDATE CASCADE`
+            # then gives the new dirname to every row that holds the old one.
             sql = (
-                "UPDATE projects SET slug = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM messages JOIN chats"
-                " ON chats.id = chat_id WHERE chats.project_id = projects.id AND kind = 'answer' AND finished_at IS NULL)"
+                "UPDATE projects SET dirname = ? WHERE dirname = ? AND NOT EXISTS (SELECT 1 FROM messages"
+                " WHERE project_dirname = projects.dirname AND kind = 'answer' AND finished_at IS NULL)"
             )
-            if conn.execute(sql, (new_slug, project_id)).rowcount == 0:
+            if conn.execute(sql, (new_dirname, project_dirname)).rowcount == 0:
                 raise InvalidOperationError("an agent writes in the project: wait until it has finished, or stop it")
-            # Last in the transaction, so a folder that cannot be renamed takes the new slug back with it. A folder
+            # Last in the transaction, so a folder that cannot be renamed takes the new dirname back with it. A folder
             # already there belongs to no project: `rename` would take the place of an empty one without a word.
-            path = self.core.projects_dir / new_slug
+            path = self.core.projects_dir / new_dirname
             if path.exists():
-                raise InvalidOperationError(f"a folder named {new_slug} already exists")
-            (self.core.projects_dir / project.slug).rename(path)
+                raise InvalidOperationError(f"a folder named {new_dirname} already exists")
+            (self.core.projects_dir / project_dirname).rename(path)
+        self.core.services.chat.move_unread(project_dirname, new_dirname)
 
-    def set_default_agent(self, project_id: int, agent_id: int | None) -> None:
-        """Name agent *agent_id* as the one the form of a new chat of the project starts on; None names none.
+    def set_default_agent(self, project_dirname: str, agent_name: str | None) -> None:
+        """Name agent *agent_name* as the one the form of a new chat of project *project_dirname* starts on; None names none.
 
-        NotFoundError for an id no agent has.
+        NotFoundError for a name no agent has.
         """
-        if agent_id is not None:
-            self.core.services.agent.get_agent(agent_id)
+        if agent_name is not None:
+            self.core.services.agent.get_agent(agent_name)
         with self.core.db.transaction() as conn:
-            conn.execute("UPDATE projects SET default_agent_id = ? WHERE id = ?", (agent_id, project_id))
+            conn.execute("UPDATE projects SET default_agent_name = ? WHERE dirname = ?", (agent_name, project_dirname))
 
-    def get_access(self, project_id: int, user_id: int) -> AccessLevel | None:
-        """The level of user *user_id* in the project; None for a user with no access to it."""
-        sql = "SELECT level FROM project_access WHERE project_id = ? AND user_id = ?"
-        row = self.core.db.conn.execute(sql, (project_id, user_id)).fetchone()
+    def get_access(self, project_dirname: str, username: str) -> AccessLevel | None:
+        """The level of user *username* in project *project_dirname*; None for a user with no access to it."""
+        sql = "SELECT level FROM project_access WHERE project_dirname = ? AND username = ?"
+        row = self.core.db.conn.execute(sql, (project_dirname, username)).fetchone()
         return None if row is None else AccessLevel(row["level"])
 
-    def list_access(self, project_id: int) -> dict[str, AccessLevel | None]:
-        """Every user of the app, by username, with their level in the project; None for a user with no access to it."""
+    def list_access(self, project_dirname: str) -> dict[str, AccessLevel | None]:
+        """Every user of the app, by username, with their level in project *project_dirname*; None for a user with no access."""
         sql = """
-            SELECT username, level FROM users
-            LEFT JOIN project_access ON user_id = users.id AND project_id = ?
-            ORDER BY username
+            SELECT users.username, level FROM users
+            LEFT JOIN project_access ON project_access.username = users.username AND project_dirname = ?
+            ORDER BY users.username
         """
-        rows = self.core.db.conn.execute(sql, (project_id,))
+        rows = self.core.db.conn.execute(sql, (project_dirname,))
         return {row["username"]: None if row["level"] is None else AccessLevel(row["level"]) for row in rows}
 
-    def set_access(self, project_id: int, username: str, level: str | None) -> None:
-        """Give user *username* the level *level* in the project: `read`, `propose` or `full`; None takes their access away.
+    def set_access(self, project_dirname: str, username: str, level: str | None) -> None:
+        """Give user *username* the level *level* in project *project_dirname*: `read`, `propose` or `full`; None takes it away.
 
         The caller keeps a user with full access in the project. NotFoundError for an unknown user;
         InvalidOperationError for any other level.
@@ -262,28 +270,27 @@ class ProjectService(Service):
         if level is not None and level not in AccessLevel:
             raise InvalidOperationError(f"the level {level} is not read, propose or full")
         with self.core.db.transaction() as conn:
-            row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
-            if row is None:
+            if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone() is None:
                 raise NotFoundError(f"user {username} not found")
             if level is None:
-                conn.execute("DELETE FROM project_access WHERE project_id = ? AND user_id = ?", (project_id, row["id"]))
+                conn.execute("DELETE FROM project_access WHERE project_dirname = ? AND username = ?", (project_dirname, username))
             else:
-                sql = "INSERT OR REPLACE INTO project_access (project_id, user_id, level) VALUES (?, ?, ?)"
-                conn.execute(sql, (project_id, row["id"], level))
+                sql = "INSERT OR REPLACE INTO project_access (project_dirname, username, level) VALUES (?, ?, ?)"
+                conn.execute(sql, (project_dirname, username, level))
 
 
-def _ensure_slug(project_slug: str) -> None:
-    """InvalidOperationError unless *project_slug* may be the slug of a project: 1 to 64 lowercase letters, digits and dashes.
+def _ensure_dirname(project_dirname: str) -> None:
+    """InvalidOperationError unless *project_dirname* may name a project: 1 to 64 lowercase letters, digits and dashes.
 
-    The slug reaches the disk and the URL: this check keeps it inside `projects/` and short enough for a folder.
+    The dirname reaches the disk and the URL: this check keeps it inside `projects/` and short enough for a folder.
     """
-    if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", project_slug) is None:
-        raise InvalidOperationError("a slug is up to 64 lowercase letters, digits and dashes")
+    if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", project_dirname) is None:
+        raise InvalidOperationError("a folder name is up to 64 lowercase letters, digits and dashes")
 
 
-def _clean_name(name: str) -> str:
-    """*name* as the name of a project, without the spaces around it; InvalidOperationError when nothing is left."""
-    name = name.strip()
-    if not name:
-        raise InvalidOperationError("the project name is empty")
-    return name
+def _clean_title(title: str) -> str:
+    """*title* as the title of a project, without the spaces around it; InvalidOperationError when nothing is left."""
+    title = title.strip()
+    if not title:
+        raise InvalidOperationError("the project title is empty")
+    return title

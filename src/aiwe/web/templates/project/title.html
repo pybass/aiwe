@@ -1,0 +1,42 @@
+{#- The title and the dirname of the project, each in a form that sets it. The dirname of the system project is only shown:
+    the app finds that project by it. -#}
+{% extends "project/settings.html" %}
+{% block title %}Title and folder name — {{ project.title }} — aiwe{% endblock %}
+{% block settings %}
+<div class="head">
+  <h1>Title and folder name</h1>
+</div>
+<p class="muted">The title is what people see. The folder name is also in the address of the project.</p>
+<div class="sheet">
+  <ul class="rows">
+    <li>
+      <form class="row" method="post" action="/projects/{{ project.dirname }}/settings/title">
+        <span>Title</span>
+        <span class="line">
+          <input name="title" value="{{ project.title }}" required autocomplete="off" aria-label="The title of the project">
+          <button>Save</button>
+        </span>
+      </form>
+    </li>
+    <li>
+      {% if project.is_system %}
+      <div class="row">
+        <span>Folder name</span>
+        <span><b>{{ project.dirname }}</b> <span class="muted">cannot change: the app finds this project by it</span></span>
+      </div>
+      {% else %}
+      <form class="row" method="post" action="/projects/{{ project.dirname }}/settings/dirname">
+        <span>Folder name</span>
+        <span class="line">
+          <input name="dirname" value="{{ project.dirname }}" required maxlength="64" autocapitalize="none" autocomplete="off" aria-label="The folder name of the project">
+          <button>Save</button>
+        </span>
+      </form>
+      {% endif %}
+    </li>
+  </ul>
+</div>
+{% if not project.is_system %}
+<p class="hint">A new folder name renames the folder and changes the address of every page and file of the project. Links to its chats still work. The folder name cannot change while an agent writes in the project.</p>
+{% endif %}
+{% endblock %}

@@ -16,7 +16,7 @@ SESSION_LIFETIME = timedelta(days=30)
 
 
 class UserService(Service):
-    """Owner of the `users` and `sessions` tables: the family members, their passwords, and who is signed in."""
+    """Owner of the `users` and `user_sessions` tables: the family members, their passwords, and who is signed in."""
 
     def __init__(self, core: Core) -> None:
         super().__init__(core)
@@ -87,7 +87,7 @@ class UserService(Service):
             updated = conn.execute("UPDATE users SET password_hash = ? WHERE username = ?", (password_hash, username))
             if updated.rowcount == 0:
                 raise NotFoundError(f"user {username} not found")
-            conn.execute("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)", (username,))
+            conn.execute("DELETE FROM user_sessions WHERE username = ?", (username,))
 
     def change_password(self, username: str, current_password: str, password: str) -> None:
         """Set the password of a user who knows the current one, and end every session of theirs.
@@ -110,19 +110,18 @@ class UserService(Service):
         nobody could open that project to anyone after.
         """
         with self.core.db.transaction() as conn:
-            row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
-            if row is None:
-                raise NotFoundError(f"user {username} not found")
             sql = """
-                SELECT 1 FROM project_access AS mine WHERE mine.user_id = ? AND mine.level = 'full' AND NOT EXISTS (
+                SELECT 1 FROM project_access AS mine WHERE mine.username = ? AND mine.level = 'full' AND NOT EXISTS (
                     SELECT 1 FROM project_access AS other
-                    WHERE other.project_id = mine.project_id AND other.level = 'full' AND other.user_id != mine.user_id
+                    WHERE other.project_dirname = mine.project_dirname AND other.level = 'full'
+                        AND other.username != mine.username
                 )
             """
-            if conn.execute(sql, (row["id"],)).fetchone() is not None:
+            if conn.execute(sql, (username,)).fetchone() is not None:
                 raise InvalidOperationError(f"user {username} alone has full access to a project: give it to another user first")
-            # The sessions and the access go with the row: their `user_id` cascades. That of a message becomes NULL.
-            conn.execute("DELETE FROM users WHERE id = ?", (row["id"],))
+            # The sessions and the access go with the row: their `username` cascades. That of a message becomes NULL.
+            if conn.execute("DELETE FROM users WHERE username = ?", (username,)).rowcount == 0:
+                raise NotFoundError(f"user {username} not found")
 
     def login(self, username: str, password: str) -> str:
         """Check the password and open a session; its token, for `find_session_user`.
@@ -133,30 +132,31 @@ class UserService(Service):
         count, last = self._failures.get(username, (0, 0.0))
         if count >= 5 and time.monotonic() - last < 60:
             raise InvalidOperationError("too many wrong passwords: wait a minute")
-        row = self.core.db.conn.execute("SELECT id, password_hash FROM users WHERE username = ?", (username,)).fetchone()
+        row = self.core.db.conn.execute("SELECT password_hash FROM users WHERE username = ?", (username,)).fetchone()
         if row is None or not password_matches(password, row["password_hash"]):
             self._failures[username] = (count + 1, time.monotonic())
             raise InvalidOperationError("wrong username or password")
         self._failures.pop(username, None)
-        token = secrets.token_urlsafe(32)
+        session_token = secrets.token_urlsafe(32)
         now = datetime.now(UTC)
         with self.core.db.transaction() as conn:
-            conn.execute("DELETE FROM sessions WHERE created_at <= ?", ((now - SESSION_LIFETIME).isoformat(timespec="seconds"),))
+            ran_out = (now - SESSION_LIFETIME).isoformat(timespec="seconds")
+            conn.execute("DELETE FROM user_sessions WHERE created_at <= ?", (ran_out,))
             conn.execute(
-                "INSERT INTO sessions (token_hash, user_id, created_at) VALUES (?, ?, ?)",
-                (token_hash(token), row["id"], now.isoformat(timespec="seconds")),
+                "INSERT INTO user_sessions (token_hash, username, created_at) VALUES (?, ?, ?)",
+                (token_hash(session_token), username, now.isoformat(timespec="seconds")),
             )
-        return token
+        return session_token
 
-    def logout(self, token: str) -> None:
-        """End the session that holds *token*; an unknown token is a no-op."""
+    def logout(self, session_token: str) -> None:
+        """End the session that holds *session_token*; an unknown token is a no-op."""
         with self.core.db.transaction() as conn:
-            conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),))
+            conn.execute("DELETE FROM user_sessions WHERE token_hash = ?", (token_hash(session_token),))
 
-    def find_session_user(self, token: str) -> User | None:
-        """The user of the session that holds *token*; None when there is no such session or it ran out."""
+    def find_session_user(self, session_token: str) -> User | None:
+        """The user of the session that holds *session_token*; None when there is no such session or it ran out."""
         row = self.core.db.conn.execute(
-            "SELECT u.* FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.token_hash = ? AND s.created_at > ?",
-            (token_hash(token), (datetime.now(UTC) - SESSION_LIFETIME).isoformat(timespec="seconds")),
+            "SELECT u.* FROM users u JOIN user_sessions s ON s.username = u.username WHERE s.token_hash = ? AND s.created_at > ?",
+            (token_hash(session_token), (datetime.now(UTC) - SESSION_LIFETIME).isoformat(timespec="seconds")),
         ).fetchone()
         return None if row is None else User.from_row(row)

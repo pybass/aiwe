@@ -14,7 +14,7 @@ from typing import Any
 
 from aiwe.core.db.models import Agent
 from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli
-from aiwe.core.features.agent.contract import AgentAnswer, AgentCheck, AgentModel, AgentRunListener, AgentStep
+from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep
 
 _HOME_VARIABLE = "CODEX_HOME"
 # The first request to an app server. The notifications it turns off carry a text or the output of a command piece by
@@ -90,8 +90,8 @@ def list_models(agent: Agent) -> list[AgentModel]:
             timer.cancel()
     return [
         AgentModel(
-            id=m["model"],
-            name=m["displayName"],
+            name=m["model"],
+            title=m["displayName"],
             efforts=[level["reasoningEffort"] for level in m["supportedReasoningEfforts"]],
             is_default=m["isDefault"],
             default_effort=m["defaultReasoningEffort"],
@@ -105,15 +105,15 @@ def run(
     agent: Agent,
     cwd: Path,
     prompt: str,
-    session_id: str | None,
+    agent_session_id: str | None,
     model: str | None,
     effort: str | None,
     env: dict[str, str],
     listener: AgentRunListener,
-) -> AgentAnswer:
+) -> AgentRunResult:
     """Write one answer to *prompt* in the folder *cwd*, whose files the CLI may change without asking.
 
-    *session_id* resumes that thread of the CLI; None opens a new one. *model* and *effort* come from `list_models`,
+    *agent_session_id* resumes that thread of the CLI; None opens a new one. *model* and *effort* come from `list_models`,
     and a resumed thread may change both. None leaves each to the CLI: a resumed thread then stays on the model and
     the effort it last ran on. The CLI runs with the agent's login, with no sandbox, and with the settings of its home:
     those of the server's account when the agent has no home of its own. It reads `AGENTS.md` of *cwd* itself, anew at
@@ -121,13 +121,12 @@ def run(
     they come with the step read out of each, and its exit; it hears nothing when the CLI is missing. At the start it
     also gets the way to send the user's
     later messages. A message that comes after the last step of the agent gets a turn of its own in the same run.
-    A run that failed is an answer with `error`, a killed one included; it names its session once the CLI has named it.
+    A run that failed is a result with `error`, a killed one included; it names its session once the CLI has named it.
     A run fails when one of its turns fails, even if a later one ends well; its text is then of the turns that did.
     """
     env = cli_env(agent, _HOME_VARIABLE) | env
-    return run_cli(
-        ["codex", "app-server"], cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, session_id, model, effort)
-    )
+    argv = ["codex", "app-server"]
+    return run_cli(argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, agent_session_id, model, effort))
 
 
 def _request(request_id: int, method: str, params: Mapping[str, object]) -> str:
@@ -142,7 +141,7 @@ class _Talk:
     """
 
     def __init__(
-        self, cli_input: CliInput, cwd: Path, prompt: str, session_id: str | None, model: str | None, effort: str | None
+        self, cli_input: CliInput, cwd: Path, prompt: str, agent_session_id: str | None, model: str | None, effort: str | None
     ) -> None:
         self.session: str | None = None  # the thread the run is in, once the server has named it
         self.session_lost = False  # the server no longer has the thread it was asked to resume
@@ -151,7 +150,7 @@ class _Talk:
         self.over = False  # the input is closed: the last turn ended, or the thread did not open
         self._input = cli_input
         self._cwd = cwd
-        self._resumed = session_id  # the thread the run was asked to resume; None = a new one
+        self._resumed = agent_session_id  # the thread the run was asked to resume; None = a new one
         self._picked = {key: value for key, value in (("model", model), ("effort", effort)) if value is not None}
         self._lock = threading.Lock()  # guards `over` and the fields below
         self._waiting = [prompt]  # the texts no turn has got yet, in the order they came
@@ -168,10 +167,10 @@ class _Talk:
         thread: dict[str, object] = {"cwd": str(cwd), "sandbox": "danger-full-access", "approvalPolicy": "never"}
         cli_input.write(_request(1, "initialize", _INITIALIZE))
         cli_input.write(_INITIALIZED)
-        if session_id is None:
+        if agent_session_id is None:
             cli_input.write(_request(2, "thread/start", thread))
         else:
-            cli_input.write(_request(2, "thread/resume", {"threadId": session_id, "excludeTurns": True, **thread}))
+            cli_input.write(_request(2, "thread/resume", {"threadId": agent_session_id, "excludeTurns": True, **thread}))
 
     def send(self, text: str) -> bool:
         """Give the agent one more message of the user and return at once; False once the talk is over."""
@@ -245,16 +244,17 @@ class _Talk:
                 self._go_on()
         return [] if step is None else [step]
 
-    def answer(self, exit_code: int, stderr: str) -> AgentAnswer:
+    def result(self, exit_code: int, stderr: str) -> AgentRunResult:
         """What the run gave, asked once the server is gone."""
         if self.session_lost:
-            return AgentAnswer(text=None, error=f"codex lost the session {self._resumed}", session_id=None, session_lost=True)
+            lost = f"codex lost the session {self._resumed}"
+            return AgentRunResult(text=None, error=lost, agent_session_id=None, agent_session_lost=True)
         error = self.error
         # The talk did not get to its end: the run was killed or broke. Its thread holds the work so far, for the
         # agent's next run to resume. A killed app server exits with 0.
         if error is None and not (self.over and exit_code == 0):
             error = f"codex exited with {exit_code}: {stderr.strip()}"
-        return AgentAnswer(text="\n\n".join(self.texts) if self.texts else None, error=error, session_id=self.session)
+        return AgentRunResult(text="\n\n".join(self.texts) if self.texts else None, error=error, agent_session_id=self.session)
 
     def _completed_step(self, item: dict[str, object]) -> AgentStep | None:
         """The step in an item of the thread that is completed; a text of the agent is also kept for the answer of the turn."""

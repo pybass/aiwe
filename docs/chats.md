@@ -121,15 +121,18 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 
 ## Links
 
-- A user points an agent to another chat with a link: `chats/<id>` for a chat, `chats/<id>#<message id>`
-  for one message of it. It is the end of the address of the chat page.
+- A chat has a number in its project: 1 for the first chat, then the largest plus one. A message has a
+  number in its chat, given the same way; every kind of message counts. Neither ever changes.
+- A user points an agent to another chat with a link: `chats/<chat number>` for a chat,
+  `chats/<chat number>#<message number>` for one message of it. It is the end of the address of the
+  chat page.
 - A link names the chat, not its file. So it holds when the chat goes to the trash or comes back, and
-  when the project changes its slug. It holds only inside its project.
+  when the project changes its folder name. It holds only inside its project.
 - The menu of a chat in the list copies the link to it, for a user with full access or `propose`. A
   message of the user and an ended answer to the user have a button that copies the link to the message.
 - The user pastes a link into a message or a proposal. The app does nothing with it: the agent finds the
   text file of the chat, as its rules tell it. A link to a chat in the trash is how a user points to it.
-- An agent names another chat in its answer as a Markdown link, `[title](chats/<id>)`.
+- An agent names another chat in its answer as a Markdown link, `[title](chats/<chat number>)`.
 - A page shows a link as a link to the chat page: in a message of the user and in a proposal where it
   stands in the text, in an answer and in a file of the project where it is a Markdown link. The app
   looks up no chat: a link to a chat that is not there leads to a page that says so.

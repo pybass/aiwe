@@ -23,19 +23,19 @@
     <p class="muted">Proposals. No agent gets one until a user with full access sends it.</p>
     <ul>
       {% for proposal in proposals %}
-      {% set own = access == "propose" and proposal.user_id == request.state.user.id %}
-      <li class="proposal" data-proposal="{{ proposal.id }}">
+      {% set own = access == "propose" and proposal.username == request.state.user.username %}
+      <li class="proposal" data-proposal="{{ proposal.proposal_number }}">
         <div class="meta"><b>{{ proposal.username }}</b> <span class="muted">proposes · <time datetime="{{ proposal.created_at.isoformat() }}">{{ proposal.created_at | age }}</time></span></div>
-        <div class="text">{{ proposal.text | chat_links(chat.project_slug) | safe }}</div>
+        <div class="text">{{ proposal.text | chat_links(chat.project_dirname) | safe }}</div>
         {% for path in proposal.attachments %}
-        <div><a href="/projects/{{ chat.project_slug }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
+        <div><a href="/projects/{{ chat.project_dirname }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
         {% endfor %}
         {% if not chat.in_trash and (access == "full" or own) %}
         <div class="line">
           {% if own or can_send %}
           <button type="button" class="small take">{{ "Edit" if own else "Send…" }}</button>
           {% endif %}
-          <button class="small" hx-post="/proposals/{{ proposal.id }}/delete" hx-target="closest .proposal" hx-swap="delete">{{ "Delete" if own else "Decline" }}</button>
+          <button class="small" hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/proposals/{{ proposal.proposal_number }}/delete" hx-target="closest .proposal" hx-swap="delete">{{ "Delete" if own else "Decline" }}</button>
         </div>
         {# Shown in place of the buttons while the form holds the proposal. #}
         <div class="meta muted note">In the form below</div>

@@ -13,12 +13,12 @@
     </select>
   </label>
   <label>Name <input name="name" required autocomplete="off"></label>
-  <label>Settings, one per line: key=value
-    <textarea name="settings" rows="3" placeholder="empty = the server's login" autocapitalize="none" autocomplete="off"></textarea>
+  <label>Options, one per line: key=value
+    <textarea name="options" rows="3" placeholder="empty = the server's login" autocapitalize="none" autocomplete="off"></textarea>
   </label>
   <button class="primary">Add agent</button>
 </form>
-<p class="muted">An agent with no settings uses the login the CLI already has on this server; a Codex agent then also runs with the Codex settings of the server's account. For another account, sign the CLI in on the server with a folder of its own:</p>
+<p class="muted">An agent with no options uses the login the CLI already has on this server; a Codex agent then also runs with the Codex settings of the server's account. For another account, sign the CLI in on the server with a folder of its own:</p>
 <pre>CLAUDE_CONFIG_DIR=/path/to/folder claude auth login
 CODEX_HOME=/path/to/folder codex login</pre>
 <p class="muted">Then give that folder as a setting:</p>

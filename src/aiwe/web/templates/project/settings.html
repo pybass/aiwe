@@ -5,7 +5,7 @@
 {% extends "base.html" %}
 {% block breadcrumb %}
 <span class="muted">/</span>
-<a class="place" href="/projects/{{ project.slug }}">{{ project.name }}</a>
+<a class="place" href="/projects/{{ project.dirname }}">{{ project.title }}</a>
 <span class="muted">/</span>
 <span aria-current="page">Settings</span>
 {% endblock %}
@@ -14,7 +14,7 @@
   {# The class of a link is the end of its address: it picks the mark before the link. #}
   <nav class="side" aria-label="Project settings">
     {% for page, name in settings_pages %}
-    {% set href = "/projects/" + project.slug + "/settings/" + page %}
+    {% set href = "/projects/" + project.dirname + "/settings/" + page %}
     <a class="{{ page }}" href="{{ href }}"{% if request.url.path == href %} aria-current="page"{% endif %}>{{ name }}</a>
     {% endfor %}
   </nav>
