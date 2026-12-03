@@ -1,7 +1,8 @@
 // The script of the chat page, for the form that writes to an agent, or writes a proposal: that form has no agents.
 // It runs where its tag stands, after the form. htmx posts the form and fetches the answers an agent still writes;
-// this script does the rest: the focus of the folded form, the model on its button, the files, the lines that tell of
-// a request that failed, the dictation, the unsent text, and a proposal the form holds.
+// this script does the rest: the focus of the folded form, a height of the message set by hand, the model on its
+// button, the files, the lines that tell of a request that failed, the dictation, the unsent text, and a proposal the
+// form holds.
 {
   const form = document.querySelector(".compose");
   const pick = form.querySelector(".pick");  // the agents; null in the form that writes a proposal
@@ -22,6 +23,28 @@
     if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey) return;
     if (!event.target.closest("input, textarea, select")) form.text.focus();
   });
+
+  // A drag of the top edge of the form sets the height of the message, which then no longer follows its text. The
+  // message grows only into the height the messages have, so the form never leaves the window. The style sheet
+  // holds the least height.
+  const grip = form.querySelector(".grip");
+  grip.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const y = event.clientY;
+    const height = form.text.offsetHeight;
+    const most = height + document.querySelector(".messages").offsetHeight;
+    const move = (moved) => {
+      form.classList.add("sized");
+      // Never under zero: the tag would refuse such a height and keep the one it had.
+      form.text.style.height =`${Math.max(0, Math.min(most, height + y - moved.clientY))}px`;
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("lostpointercapture", () => grip.removeEventListener("pointermove", move), { once: true });
+    // The moves keep coming while the pointer is outside the window.
+    grip.setPointerCapture(event.pointerId);
+  });
+  // The message keeps the focus through the drag, so the user goes on writing.
+  grip.addEventListener("mousedown", (event) => event.preventDefault());
 
   // The button of the form names what the picked agent writes with. The rows of the lists it opens tell it for
   // every agent, and come anew when a pick is saved.
@@ -278,9 +301,12 @@
     lost("");
     if (event.target.closest(".models")) refused.hidden = true;  // a pick is saved: the line of an earlier refusal goes
     if (event.target !== form) return;
-    // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent. It
-    // gives up the focus, so it folds and the answer gets its height. After a proposal the unsent text is back.
+    // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent and as
+    // tall as its text. It gives up the focus, so it folds and the answer gets its height. After a proposal the
+    // unsent text is back.
     refused.hidden = true;
+    form.classList.remove("sized");
+    form.text.style.height = "";
     if (form.elements.proposal_number.value) hold(null);
     else {
       form.text.value = "";

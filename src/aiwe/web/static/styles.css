@@ -1596,8 +1596,9 @@ li.proposal {
 }
 
 /* The form is one box: the message, the files to send with it, and the line that picks who answers. It is wider
-   than the messages over it, on purpose. */
+   than the messages over it, on purpose. The grip is placed by the box. */
 .compose {
+  position: relative;
   display: grid;
   gap: .6rem;
   width: 100%;
@@ -1626,11 +1627,12 @@ li.proposal {
   /* important: a height the user dragged is set on the tag itself. */
   textarea {
     height: 1.5rem !important;
+    min-height: 0;
     overflow: hidden;
     white-space: nowrap;
-    resize: none;
   }
 
+  .grip,
   .line > :not(.pick),
   .pick label:not(:has(:checked)) {
     display: none;
@@ -1667,12 +1669,51 @@ li.proposal {
   outline-offset: 3px;
 }
 
+/* The message is as tall as its text, from three lines to under half of the window; a longer text scrolls inside. */
 .compose textarea {
+  min-height: 4.5rem;
+  max-height: 45dvh;
   padding: 0;
   border: 0;
   outline: 0;
   background: none;
-  resize: vertical;
+  resize: none;
+  field-sizing: content;
+}
+
+/* A height the user dragged holds whatever the text is: the script sets it on the tag, and keeps the form in the
+   window. */
+.compose.sized textarea {
+  max-height: none;
+}
+
+/* The top edge of the form: a drag on it sets the height of the message. The strip lies over the edge, and the bar
+   in its middle shows where to take it. */
+.compose .grip {
+  position: absolute;
+  inset: -.45rem .6rem auto;
+  height: .9rem;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.compose .grip::after {
+  position: absolute;
+  inset: calc(50% - 2px) calc(50% - 1.25rem);
+  border-radius: 2px;
+  background: var(--line);
+  content: "";
+}
+
+.compose .grip:hover::after,
+.compose .grip:active::after {
+  background: var(--muted);
+}
+
+/* The bar takes the colour the edge has then. */
+.compose:has(textarea:focus) .grip::after,
+.compose.listening .grip::after {
+  background: var(--accent);
 }
 
 /* While the message is on its way. A dictation locks the message too, and keeps its colour: its text is being written. */

@@ -32,7 +32,9 @@
     {% endif %}
     <button type="button" class="link">Cancel</button>
   </div>
-  <textarea name="text" rows="3" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
+  {# The top edge of the form: the script sets the height of the message by a drag on it. #}
+  <div class="grip" title="Drag to change the height"></div>
+  <textarea name="text" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
   {# Hidden: the script lists its files below, each with a button that takes it back. #}
   <input type="file" name="files" multiple hidden>
   <ul class="files" aria-label="Files to send"></ul>

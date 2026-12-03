@@ -48,6 +48,10 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 - A text not sent yet, or a file picked for it, keeps the form open: nothing the user wrote is hidden.
 - The form folds again when a message is sent. A chat with messages opens folded, a chat with none opens
   ready to write.
+- The open form is as tall as its text: from three lines to about half of the window. A longer text
+  scrolls inside.
+- A drag of the top edge of the form sets its height by hand, up to all the height the messages
+  have. The form keeps that height until the message is sent.
 - For a user with `propose` the same form writes a proposal: it has no agents and no model. A user
   who only reads has no form, and neither has a user with full access and no open agent: a line says
   why.
