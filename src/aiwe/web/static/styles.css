@@ -815,8 +815,8 @@ button.link.danger {
   align-items: end;
 }
 
-/* Project frame: a page inside a project fills the height of the window, and its width up to `--wide`. The page and
-   the two panes scroll, each by itself. */
+/* Project frame: a page inside a project fills the height of the window, and its width up to `--wide`. The page, the
+   tree of the files and the pane of the chats scroll, each by itself. */
 
 body:has(.shell) {
   height: 100dvh;
@@ -1129,8 +1129,28 @@ body:has(.shell) main {
   display: none;
 }
 
-/* The tree of the files, one row per entry. A row reaches past its text into the room the pane keeps at its sides,
-   as a row of the chats does. */
+/* The heading of the files stays in place, and the box of the tree under it scrolls both ways: a long name stays
+   whole on one line. The box takes the room the pane keeps at its sides, so a row reaches past its text into it, as
+   a row of the chats does. The box is no taller than its tree: the bar of the sideways scroll stands right under
+   the last row, not at the bottom of the window. `:where` keeps the rule weak: on a phone a rule with classes alone
+   hides the pane, and must win. */
+:where(#files-pane) {
+  display: flex;
+  flex-direction: column;
+}
+
+#files {
+  min-height: 0;
+  margin-inline: -.6rem;
+  overflow: auto;
+}
+
+/* The note of a project without files stands in line with the heading. */
+#files > p {
+  margin-inline: .6rem;
+}
+
+/* The tree of the files, one row per entry. */
 .tree,
 .tree ul {
   margin: 0;
@@ -1138,8 +1158,10 @@ body:has(.shell) main {
   list-style: none;
 }
 
+/* As wide as its longest name, and never narrower than its box: the fill of every row reaches both edges. */
 .tree {
-  margin-inline: -.6rem;
+  width: max-content;
+  min-width: 100%;
 }
 
 /* The mark of a row and the gap after it: an entry starts under the name of its folder. */
@@ -1148,11 +1170,13 @@ body:has(.shell) main {
 }
 
 /* The row of a file holds its name and the button of its menu. The menu is in the row too: a rule for the name must
-   not reach the link inside it. */
+   not reach the link inside it. The fill of a row lets nothing show through: its button takes the same fill. */
 .tree .file {
   display: flex;
   align-items: center;
+  padding-right: .35rem;
   border-radius: .4rem;
+  background: var(--paper);
 }
 
 .tree .file > a,
@@ -1163,13 +1187,12 @@ body:has(.shell) main {
   padding: .2rem .6rem;
   border-radius: .4rem;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
-/* The name takes the row, and is broken before it pushes the button out. */
+/* The name takes the row: the button stands at its end. */
 .tree .file > a {
   flex: 1;
-  min-width: 0;
 }
 
 .tree summary {
@@ -1184,7 +1207,7 @@ body:has(.shell) main {
 .tree .file:hover,
 .tree .file:has(:popover-open),
 .tree summary:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
 }
 
 .tree .file > a:hover {
@@ -1193,21 +1216,24 @@ body:has(.shell) main {
 
 /* The file the page shows. */
 .tree .file:has(> [aria-current]) {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: color-mix(in srgb, var(--ink) 10%, var(--paper));
 }
 
-/* The ring is drawn inside the row: the pane cuts off what sticks out of it. */
+/* The ring is drawn inside the row: the box of the tree cuts off what sticks out of it. */
 .tree :focus-visible {
   outline-offset: -2px;
 }
 
+/* The button stays at the right edge of the pane while its row reaches past it, and covers the name under it. */
 .tree .more {
-  margin-right: .35rem;
+  position: sticky;
+  right: .35rem;
+  background: inherit;
 }
 
 /* With a pointer the button of a menu shows only on the row in use, and on the row of the file the page shows. It
-   keeps its room while hidden, so a long name is broken the same way with it and without. A touch screen has no
-   hover: there the button always shows. */
+   keeps its room while hidden, so a row is as wide with it as without. A touch screen has no hover: there the
+   button always shows. */
 @media (hover: hover) {
   .tree .file:not(:hover, :focus-within, :has(:popover-open), :has(> [aria-current])) .more {
     visibility: hidden;
@@ -1227,9 +1253,10 @@ body:has(.shell) main {
   }
 }
 
-/* The menu of a file opens under its row, right edges in line: the row of the open menu is the anchor. The shadow
-   sets it off from the rows it covers. Until its content comes it does not show. */
-.tree .file:has(> :popover-open) {
+/* The menu of a file opens under its button, right edges in line: the button of the open menu is the anchor, for
+   its row may reach past the pane. The shadow sets it off from the rows it covers. Until its content comes it does
+   not show. */
+.tree .more:has(+ :popover-open) {
   anchor-name: --file-menu;
 }
 
