@@ -22,6 +22,7 @@ class Special(StrEnum):
 
     README = "README.md"
     RULES = "RULES.md"
+    SERVER_RULES = "SERVER-RULES.md"  # the app makes it only in the system project, but sets it apart in any
     UPLOADS = UPLOADS_DIR
     DRAFTS = ".aiwe/drafts"
 
@@ -217,11 +218,11 @@ def delete_file(root: Path, path: str) -> None:
 def _is_deletable(path: str) -> bool:
     """Whether a user may delete the file *path*, given from the project folder with every `..` and symlink resolved.
 
-    A file the main view of a tree shows, but `README.md` and `RULES.md`: a file of the project, an upload or a draft.
-    The rest is the app's or the agents'.
+    A file the main view of a tree shows, but `README.md`, `RULES.md` and `SERVER-RULES.md`: a file of the project, an
+    upload or a draft. The rest is the app's or the agents'.
     """
     # Without regard to case: macOS finds `README.md` under the name `readme.md` too.
-    if path.casefold() in ("readme.md", "rules.md", "agents.md"):
+    if path.casefold() in ("readme.md", "rules.md", "server-rules.md", "agents.md"):
         return False
     for folder in (Special.UPLOADS, Special.DRAFTS):
         if path.startswith(f"{folder}/"):

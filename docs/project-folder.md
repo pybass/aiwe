@@ -38,16 +38,19 @@ answer another agent.
 
 - The app makes one project by itself, with the folder name `system`: when the first admin is created, or
   at a start on a server whose admin has none yet. The admin is its manager. In all else it
-  is a project like any other: chats, files, history, access.
-- Its `RULES.md` holds the rules of the server, which the admin sets for every agent in every
-  project. It is written, read and kept short like `RULES.md` of any project.
+  is a project like any other: chats, files, history, access, its own `RULES.md`.
+- It has one more file, `SERVER-RULES.md`: the rules of the server, which the admin sets for every
+  agent in every project. Created empty; the folder gets an empty one when the app starts. It is
+  written, read and kept short like `RULES.md`.
 - The app puts its text into `AGENTS.md` of every project, as a section of its own, before the rules
   of the project. An empty file gives no section.
 - Where `RULES.md` of a project says otherwise, the rule of the project holds. The rules of the
   server do not change how the app works.
-- `AGENTS.md` of the system project differs in two places. It tells that `RULES.md` there holds for
-  every project. And it lets the agent read and change files outside the folder, on the whole server:
-  such a change has no history, so the agent names it in its answer.
+- "Add a rule" there goes to `RULES.md`, as in every project. The agent writes `SERVER-RULES.md` only
+  when the user asks for a rule for all projects or all agents.
+- `AGENTS.md` of the system project differs in two places. It tells what `SERVER-RULES.md` is for. And
+  it lets the agent read and change files outside the folder, on the whole server: such a change has
+  no history, so the agent names it in its answer.
 
 ## Title and folder name
 
@@ -157,9 +160,9 @@ first chat file.
   after a git error it is empty.
 - A path from a client must stay inside the project folder after every `..` and symlink is resolved.
   A `.git` folder is never listed or served.
-- The tree has two views. The main view is made for a person. `README.md` and `RULES.md` come first,
-  then the folders and the files of the project, then `uploads/` and `drafts/` of `.aiwe`. Each of
-  these four has an icon.
+- The tree has two views. The main view is made for a person. `README.md`, `RULES.md` and
+  `SERVER-RULES.md`, which the app makes only in the system project, come first, then the folders and
+  the files of the project, then `uploads/` and `drafts/` of `.aiwe`. Each of these has an icon.
 - The main view leaves out `AGENTS.md`, every name that starts with a dot, and with it the rest of
   `.aiwe`. It also leaves out a folder that holds nothing but such names.
 - `Show all` gives the folder as it is on the disk, with `.aiwe` whole, as its last folder. The browser
@@ -168,8 +171,8 @@ first chat file.
 - A file in the tree has a menu. It names the size of the file and how long ago it changed, copies its
   path, and downloads the file. The tree fetches a menu when the user opens it.
 - A writer or a manager deletes a file from its menu. Only a file the main view shows goes, and not
-  `README.md` or `RULES.md`: the rest is the app's or the agents'. No folder is deleted: one left
-  empty leaves the main view by itself.
+  `README.md`, `RULES.md` or `SERVER-RULES.md`: the rest is the app's or the agents'. No folder is
+  deleted: one left empty leaves the main view by itself.
 - A deleted file of the project stays in the history as the last commit took it; what no commit took
   is lost. An upload or a draft is outside the history and gone for good. The app asks before it
   deletes, and says of a file of `.aiwe` that it cannot be brought back.

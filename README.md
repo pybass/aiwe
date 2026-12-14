@@ -70,12 +70,13 @@ An agent uses the login its CLI has on the server, or one in a folder of its own
 `home_dir=/path/to/folder`. More in
 [Agents](https://github.com/pybass/aiwe/blob/main/docs/agents-work.md#kinds-and-logins).
 
-The app makes one project by itself, System, open to the admin. Its `RULES.md` holds the rules every
-agent follows in every project, such as the language to answer in: tell an agent there which rule to
-add. An agent there is also allowed to work outside the project folder, on the whole server. More in
+The app makes one project by itself, System, open to the admin. Its `SERVER-RULES.md` holds the rules
+every agent follows in every project, such as the language to answer in: tell an agent there which rule
+to add for all projects. An agent there is also allowed to work outside the project folder, on the whole
+server. More in
 [Project folder](https://github.com/pybass/aiwe/blob/main/docs/project-folder.md#the-system-project).
 
-Every other project has a `RULES.md` too, for its own rules.
+Every project, System too, has a `RULES.md` for its own rules.
 
 ### Other devices
 

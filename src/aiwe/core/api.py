@@ -68,8 +68,8 @@ class Api:
 
         The one way to make a user without a session, and the one way to make an admin; open only until it is used
         once. It also makes the system project, with the dirname `system` and the admin as its manager: a project like any
-        other, whose `RULES.md` holds the rules of the server. The app puts them into `AGENTS.md` of every project,
-        and an agent there is told it may change files outside the folder. A server whose admin was made before the
+        other, with one more file, `SERVER-RULES.md`, for the rules of the server. The app puts them into `AGENTS.md` of
+        every project, and an agent there is told it may change files outside the folder. A server whose admin was made before the
         app had such a project gets it at the next start. InvalidOperationError once any user exists, for a username
         not of lowercase letters, digits and dashes, or for an empty password.
         """
@@ -273,11 +273,11 @@ class Api:
     ) -> list[FileEntry]:
         """The files and folders of project *project_dirname*, as a tree. Reader.
 
-        Without *all_files* the tree is the main view, made for a person. `README.md` and `RULES.md` of the project
-        come first, then its folders, then its files, both by name, then `uploads` and `drafts` of `.aiwe`. Each of
-        those four has `special` set, so a client marks it. The view leaves out `AGENTS.md` of the project, every name
-        that starts with a dot, and every folder that holds nothing but such names. A file it leaves out is still read
-        by `get_file`.
+        Without *all_files* the tree is the main view, made for a person. `README.md`, `RULES.md` and `SERVER-RULES.md`,
+        which the app makes only in the system project, come first, then its folders, then its files, both by name,
+        then `uploads` and `drafts` of `.aiwe`. Each of those special entries has `special` set, so a client marks it.
+        The view leaves out `AGENTS.md` of the project, every name that starts with a dot, and every folder that holds
+        nothing but such names. A file it leaves out is still read by `get_file`.
 
         With *all_files* the tree is the folder as it is on the disk: its folders first, then its files, both by name,
         and `.aiwe` last, whole. No entry has `special` set.
@@ -322,10 +322,10 @@ class Api:
         """Delete the file *path* of project *project_dirname* from the disk. Writer.
 
         For a file the user no longer needs, such as one sent by mistake. Only a file with `deletable` set goes: one
-        the main view of `list_files` shows, but `README.md` and `RULES.md`. That is a file of the project, or one of
-        `.aiwe/uploads/` or `.aiwe/drafts/`, with no name on its way that starts with a dot. The rest is the app's or
-        the agents'. Only a file goes, never a folder, and a folder left empty stays. A path that is a symlink deletes
-        the file it leads to.
+        the main view of `list_files` shows, but `README.md`, `RULES.md` and `SERVER-RULES.md`. That is a file of the
+        project, or one of `.aiwe/uploads/` or `.aiwe/drafts/`, with no name on its way that starts with a dot. The rest
+        is the app's or the agents'. Only a file goes, never a folder, and a folder left empty stays. A path that is a
+        symlink deletes the file it leads to.
 
         A file of the project stays in the history as the last commit took it, and the next commit records that it is
         gone; what no commit took is lost, such as a file git ignores or a change made since. A file of `.aiwe` is
@@ -601,7 +601,7 @@ class Api:
         stays as it is with no such files, and the next commit takes the changes.
 
         Before the agent starts, the app writes `AGENTS.md` of the project again when its text is not current: the
-        rules of the server in it are `RULES.md` of the system project as it is then, and the rules of the project
+        rules of the server in it are `SERVER-RULES.md` of the system project as it is then, and the rules of the project
         are its own `RULES.md`.
 
         When the message is stored, and again when the answer is final, the app writes the whole chat as text to

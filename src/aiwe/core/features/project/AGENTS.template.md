@@ -24,15 +24,12 @@ These server rules do not change the app's files, commands or history rules belo
 {% endif %}
 {% if system_project %}
 
-## RULES.md
+## SERVER-RULES.md
 
-- For a rule requested for all projects or agents, edit `RULES.md`. A rule for one project belongs
-  in that project's `RULES.md`.
-- Use short, plain bullets without headings, one rule each. Keep it under 8 KB: `wc -c RULES.md`.
-- The app includes it under "Rules of this server" in every project's `AGENTS.md`, including this one.
-  Changes apply from each agent's next answer.
-- Report which rules you added, changed or removed.
-{% else %}
+The app copies `SERVER-RULES.md` under "Rules of this server" in every project's `AGENTS.md`,
+this one too. Edit it only when the user asks for a rule for all projects or all agents, in the
+same form as `RULES.md`. Report each change.
+{% endif %}
 
 ## Rules of this project
 
@@ -42,7 +39,6 @@ Add no rule on your own. Report each change. These rules do not change the app's
 {% if project_rules %}
 
 {{ project_rules }}
-{% endif %}
 {% endif %}
 
 ## Answers

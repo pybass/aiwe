@@ -37,31 +37,33 @@ class ProjectService(Service):
     def on_start(self) -> None:
         """Make the system project when the admin has none yet, and bring the app's files of every project folder up to date.
 
-        A folder made by an older version of the app gets an empty `RULES.md` when it has none, and `AGENTS.md` as this
-        version writes it.
+        A folder made by an older version of the app gets an empty `RULES.md` when it has none, the system project an
+        empty `SERVER-RULES.md` too, and `AGENTS.md` as this version writes it.
         """
         self.create_system_project()
         for row in self.core.db.conn.execute("SELECT dirname FROM projects").fetchall():
             folder = self.core.projects_dir / row["dirname"]
             if not folder.is_dir():  # a folder deleted by hand must not keep the app from starting
                 continue
-            if not (folder / "RULES.md").exists():
-                (folder / "RULES.md").write_text("")
+            names = ["RULES.md", "SERVER-RULES.md"] if row["dirname"] == SYSTEM_PROJECT_DIRNAME else ["RULES.md"]
+            for name in names:
+                if not (folder / name).exists():
+                    (folder / name).write_text("")
             self.write_agents_md(row["dirname"])
 
     def write_agents_md(self, project_dirname: str) -> None:
         """Write `AGENTS.md`, the app's rules for agents, into the folder of project *project_dirname*, unless it is current.
 
-        The rules of the server and of the project are in it: `RULES.md` of the system project and of this one, as they
-        are on the disk now. The system project gets a text of its own.
+        The rules of the server and of the project are in it: `SERVER-RULES.md` of the system project and `RULES.md` of
+        this one, as they are on the disk now. The system project gets a section of its own about `SERVER-RULES.md`.
         """
         # The text is Markdown for an agent, not HTML. The block tags leave no empty lines behind.
         environment = Environment(autoescape=False, trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True)  # noqa: S701 -- escaping would change the rules an agent reads
         template = environment.from_string((Path(__file__).parent / "AGENTS.template.md").read_text())
         text = template.render(
             system_project=project_dirname == SYSTEM_PROJECT_DIRNAME,
-            server_rules=self._read_rules(SYSTEM_PROJECT_DIRNAME),
-            project_rules=self._read_rules(project_dirname),  # the text of the system project leaves it out
+            server_rules=self._read_rules(SYSTEM_PROJECT_DIRNAME, "SERVER-RULES.md"),
+            project_rules=self._read_rules(project_dirname, "RULES.md"),
         )
         file = self.core.projects_dir / project_dirname / "AGENTS.md"
         # A current file is left alone: two agents may start in a project at once, and one would read the file while
@@ -69,9 +71,9 @@ class ProjectService(Service):
         if not file.is_file() or file.read_text() != text:
             file.write_text(text)
 
-    def _read_rules(self, project_dirname: str) -> str:
-        """The text of `RULES.md` of project *project_dirname*, without the space around it; empty when it has no such file."""
-        file = self.core.projects_dir / project_dirname / "RULES.md"
+    def _read_rules(self, project_dirname: str, name: str) -> str:
+        """The text of the rules file *name* of project *project_dirname*, without the space around it; empty when it has none."""
+        file = self.core.projects_dir / project_dirname / name
         # An agent wrote the file. Bytes that are no UTF-8 must not fail every run, the one that repairs the file too.
         return file.read_text(encoding="utf-8", errors="replace").strip() if file.is_file() else ""
 
@@ -89,7 +91,7 @@ class ProjectService(Service):
     def create_system_project(self) -> None:
         """Make the system project, with the admin as its manager; a no-op while the app has no admin, and once it is made.
 
-        It is a project like any other, known by its dirname. Its `RULES.md`, empty at first as in every project, holds
+        It is a project like any other, known by its dirname, with one more file: `SERVER-RULES.md`, empty at first, holds
         the rules of the server. InvalidOperationError for a folder of that name already in `projects/`.
         """
         conn = self.core.db.conn
@@ -98,8 +100,8 @@ class ProjectService(Service):
         if admin is None or conn.execute(sql, (SYSTEM_PROJECT_DIRNAME,)).fetchone() is not None:
             return
         readme = (
-            "# System\n\nThe system project of this server. RULES.md holds the rules for the agents of every project."
-            " An agent here may work on the whole server, not only in this folder.\n"
+            "# System\n\nThe system project of this server. SERVER-RULES.md holds the rules for the agents of every"
+            " project. An agent here may work on the whole server, not only in this folder.\n"
         )
         self._create(admin["username"], SYSTEM_PROJECT_DIRNAME, "System", readme)
 
@@ -126,6 +128,8 @@ class ProjectService(Service):
             try:
                 (path / "README.md").write_text(readme)
                 (path / "RULES.md").write_text("")  # there from the first, so the user sees in the files where the rules go
+                if project_dirname == SYSTEM_PROJECT_DIRNAME:
+                    (path / "SERVER-RULES.md").write_text("")
                 self.write_agents_md(project_dirname)
                 # `AGENTS.md` changes with the app, not with the project: in the history, every new version of the app
                 # would show as a change of the project.

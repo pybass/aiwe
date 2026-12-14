@@ -84,8 +84,8 @@ The cases use three agents:
 
 ## Rules for agents
 
-25. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
-    in Russian." From then on every agent follows it in every project.
+25. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule for all
+    projects: answer in Russian." From then on every agent follows it in every project.
 26. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
     weights in grams." From then on every agent follows it in that project.
 
