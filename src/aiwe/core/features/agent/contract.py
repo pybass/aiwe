@@ -1,4 +1,4 @@
-"""What the agents give and take: the models of an agent and the one set for it, a check of it, and a run with its result."""
+"""What the agents give and take: the models of an agent and the one set for it, a check of it, an update of its CLI, a run."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -52,6 +52,14 @@ class AgentCheck:
 
     ok: bool
     output: str  # the agent's answer, or why the check failed
+
+
+@dataclass(frozen=True)
+class CliUpdate:
+    """What one update of a CLI gave; shown to the admin, never stored."""
+
+    ok: bool  # the update command exited with 0; with no newer version it changes nothing and is ok too
+    output: str  # what the update command printed, or why it did not run
 
 
 # Ends a running agent and the commands it started, from any thread. It returns at once, and the run then ends as

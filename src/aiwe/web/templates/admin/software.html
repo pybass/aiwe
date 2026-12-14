@@ -8,14 +8,21 @@
 <div class="sheet">
   <table>
     <thead>
-      <tr><th>Software</th><th>For</th><th>Commands</th></tr>
+      <tr><th>Software</th><th>Version</th><th>For</th><th>Commands</th><th></th></tr>
     </thead>
     <tbody>
       {% for item in software %}
       <tr>
         <td>{{ item.name }}</td>
+        <td>{% if item.version %}{{ item.version }}{% else %}<span class="muted">unknown</span>{% endif %}</td>
         <td>{{ item.purpose }}</td>
         <td>{% for command, path in item.commands.items() %}{% if path %}<code>{{ path }}</code>{% else %}<span class="error">{{ command }} is missing</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+        {# The app updates only the CLIs of its agents, by their own update command. The page waits until it ends. #}
+        <td class="end">
+          {% if item.name in ("claude", "codex") and item.commands[item.name] %}
+          <form method="post" action="/admin/software/{{ item.name }}/update"><button class="small" title="Install the newest version; the page waits until it is done">Update</button></form>
+          {% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>

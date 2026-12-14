@@ -65,6 +65,14 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
         """The form for a new agent."""
         return templates.TemplateResponse(request, "admin/agent_new.html")
 
+    # Not under `/agents/`: there `reload-models` would be taken for the name of an agent.
+    @router.post("/reload-models", response_class=HTMLResponse)
+    def models_reload(request: Request) -> HTMLResponse:
+        """Ask the CLI of every agent again which models it offers, and show what changed; it may take a minute."""
+        # Rendered here, not after a redirect: the result is stored nowhere.
+        context = {"reloads": api.reload_models(request.state.user)}
+        return templates.TemplateResponse(request, "admin/models_reload.html", context)
+
     @router.post("/agents")
     def agent_create(request: Request, form: Form) -> RedirectResponse:
         """Add an agent and open its page: the agent is open to no user until the admin opens it there."""
@@ -141,5 +149,12 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
             "dictation": api.get_dictation_state(user),
         }
         return templates.TemplateResponse(request, "admin/software.html", context)
+
+    @router.post("/software/{cli}/update", response_class=HTMLResponse)
+    def software_update(request: Request, cli: str) -> HTMLResponse:
+        """Update the CLI `claude` or `codex` and show what its update command printed; it may take minutes."""
+        # Rendered here, not after a redirect: the result is stored nowhere.
+        context = {"cli": cli, "update": api.update_cli(request.state.user, cli)}
+        return templates.TemplateResponse(request, "admin/software_update.html", context)
 
     return router

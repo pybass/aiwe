@@ -1,0 +1,10 @@
+{% extends "admin/base.html" %}
+{% block title %}update of {{ cli }} — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1><a href="/admin/software">Software</a> <span class="muted">/</span> Update of {{ cli }}</h1>
+</div>
+<p class="{{ 'muted' if update.ok else 'error' }}" role="status">{{ "Done" if update.ok else "Failed" }}</p>
+<pre>{{ update.output }}</pre>
+<p><a href="/admin/software">Back to the software</a></p>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "admin/base.html" %}
+{% block title %}reload of models — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1><a href="/admin/agents">Agents</a> <span class="muted">/</span> Reload of models</h1>
+</div>
+{% if reloads %}
+<div class="sheet">
+  <table>
+    <thead>
+      <tr><th>Agent</th><th>Models</th><th>Changes</th></tr>
+    </thead>
+    <tbody>
+      {% for reload in reloads %}
+      <tr>
+        <td>{{ reload.agent_name }}</td>
+        <td>{{ reload.models | length }}</td>
+        <td>
+          {% if reload.error %}
+          <span class="error">Failed, the old list stays: {{ reload.error }}</span>
+          {% elif reload.added or reload.removed %}
+          {% if reload.added %}New: {{ reload.added | map(attribute="title") | join(", ") }}{% endif %}
+          {% if reload.added and reload.removed %}<br>{% endif %}
+          {% if reload.removed %}Gone: {{ reload.removed | map(attribute="title") | join(", ") }}{% endif %}
+          {% else %}
+          <span class="muted">no change</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">No agents yet.</p>
+{% endif %}
+<p><a href="/admin/agents">Back to the agents</a></p>
+{% endblock %}

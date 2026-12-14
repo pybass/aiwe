@@ -1,6 +1,6 @@
 """The agents: adding, changing and deleting one, listing them and their models, what each writes with, checking and running one.
 
-Also the software the app and its agents need on the server.
+Also the software the app and its agents need on the server, and the update of a CLI.
 """
 
 import json
@@ -9,8 +9,11 @@ import re
 import shlex
 import sys
 import threading
-from collections.abc import Callable
-from dataclasses import asdict, astuple
+from collections import Counter
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future
+from contextlib import contextmanager
+from dataclasses import asdict, astuple, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, override
@@ -25,6 +28,7 @@ from aiwe.core.features.agent.contract import (
     AgentRunListener,
     AgentRunResult,
     AgentStep,
+    CliUpdate,
     Kill,
     ModelSetting,
     Send,
@@ -36,19 +40,38 @@ if TYPE_CHECKING:  # Core builds the services, so importing it for real here wou
     from aiwe.core.core import Core
 
 
+@dataclass(frozen=True)
+class ModelsReload:
+    """What a reload of the models gave for one agent; shown to the admin, never stored."""
+
+    agent_name: str
+    models: list[AgentModel]  # the list the agent has now: the new one, or the old one when the CLI gave none
+    added: list[AgentModel]  # in the new list and not in the old one, by name
+    removed: list[AgentModel]  # in the old list and not in the new one, by name
+    error: str | None  # why the CLI gave no list; None = it gave one
+
+
 class AgentService(Service):
     """Owner of `agents`, `agent_access` and `model_settings`, and the one place the kind of an agent becomes its adapter.
 
     It also holds, in memory, the models the CLI of each agent offers. It asks a CLI in the background at the start
-    of the app and when an agent gets a login, and not again until a restart. `model_settings` holds which of them
-    an agent writes with: in the app, in a project, in a chat.
+    of the app and when an agent gets a login, and again on a reload by the admin and after an update of the CLI.
+    `model_settings` holds which of them an agent writes with: in the app, in a project, in a chat.
+
+    It updates a CLI on the server, and starts no run of it meanwhile.
 
     It writes the record of how the agents worked, `agent_runs` and `agent_events`.
     """
 
     def __init__(self, core: Core) -> None:
         super().__init__(core)
+        self._lock = threading.Lock()  # guards the fields below
         self._models: dict[str, list[AgentModel]] = {}  # by agent name; no entry until the agent's CLI gave its list
+        # By agent name: a mark of the latest load of its models. Only that load stores its list, so an older one that
+        # ends later cannot replace a newer list.
+        self._model_loads: dict[str, object] = {}
+        self._cli_uses: Counter[str] = Counter()  # by CLI command: its runs and checks that go on now
+        self._updating: set[str] = set()  # the CLI commands being updated now
 
     @override
     def on_start(self) -> None:
@@ -60,7 +83,7 @@ class AgentService(Service):
         command.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -m aiwe "$@"\n')
         command.chmod(0o700)
         for agent in self.list_agents():
-            self._load_models(agent)
+            self._load_models(agent, forget=False)
 
     def create_agent(self, kind: str, name: str, options: str) -> Agent:
         """Add an agent, open to no user, and return it; the spaces around the name are dropped.
@@ -81,7 +104,7 @@ class AgentService(Service):
             """
             conn.execute(sql, (name, kind, stored_options, datetime.now(UTC).isoformat(timespec="seconds")))
         agent = self.get_agent(name)
-        self._load_models(agent)
+        self._load_models(agent, forget=False)
         return agent
 
     def update_agent(self, agent_name: str, new_name: str, options: str) -> None:
@@ -104,18 +127,21 @@ class AgentService(Service):
             # `ON UPDATE CASCADE` gives the new name to every row that holds the old one.
             conn.execute("UPDATE agents SET name = ?, options = ? WHERE name = ?", (new_name, stored_options, agent_name))
         agent = self.get_agent(new_name)
-        reload = agent.options != old.options  # another login may offer other models
+        new_login = agent.options != old.options  # another login may offer other models
+        reload = new_login
         if new_name != agent_name:
-            if agent_name in self._models:
-                self._models[new_name] = self._models.pop(agent_name)
-            else:
-                reload = True  # a list still on its way would come under the old name
+            with self._lock:
+                self._model_loads.pop(agent_name, None)  # a list still on its way would come under the old name
+                if agent_name in self._models:
+                    self._models[new_name] = self._models.pop(agent_name)
+                else:
+                    reload = True
             # The text file of a chat names the agents that wrote in it.
             sql = "SELECT DISTINCT project_dirname, chat_number FROM messages WHERE agent_name = ?"
             for row in self.core.db.conn.execute(sql, (new_name,)).fetchall():
                 self.core.services.message.write_chat_file(ChatKey(row["project_dirname"], row["chat_number"]))
         if reload:
-            self._load_models(agent)
+            self._load_models(agent, forget=new_login)
 
     def set_default_agent(self, agent_name: str) -> None:
         """Make agent *agent_name* the default agent of the app, in place of the one that was.
@@ -142,7 +168,9 @@ class AgentService(Service):
                 raise InvalidOperationError("an agent that wrote in a chat cannot be deleted")
             if conn.execute("DELETE FROM agents WHERE name = ?", (agent_name,)).rowcount == 0:
                 raise NotFoundError(f"agent {agent_name} not found")
-        self._models.pop(agent_name, None)
+        with self._lock:
+            self._models.pop(agent_name, None)
+            self._model_loads.pop(agent_name, None)
 
     def list_agents(self) -> list[Agent]:
         """Every agent, by name."""
@@ -201,21 +229,69 @@ class AgentService(Service):
         """Check that agent *agent_name* works, which may take a minute; a failed check is a result, not an error.
 
         The agent answers one short prompt, with its login and the options its runs get: a real run, which spends
-        a little of the account's limit. NotFoundError for a name no agent has.
+        a little of the account's limit. NotFoundError for a name no agent has; InvalidOperationError while the CLI of
+        the agent is being updated.
         """
         agent = self.get_agent(agent_name)
-        match agent.kind:
-            case AgentKind.CLAUDE_CLI:
-                return claude_cli.check(agent)
-            case AgentKind.CODEX_CLI:
-                return codex_cli.check(agent)
+        cli = self._cli(agent.kind)
+        with self._cli_use(cli) as allowed:
+            if not allowed:
+                raise InvalidOperationError(f"{cli} is being updated: check the agent when it has finished")
+            match agent.kind:
+                case AgentKind.CLAUDE_CLI:
+                    return claude_cli.check(agent)
+                case AgentKind.CODEX_CLI:
+                    return codex_cli.check(agent)
+
+    def update_cli(self, cli: str) -> CliUpdate:
+        """Update CLI *cli*, `claude` or `codex`, on the server by its own command, then ask its agents for their models.
+
+        It takes up to 10 minutes, and the models up to a minute more. Meanwhile no run, check or load of models
+        starts that CLI: a run fails at once and tells why. The command replaces the CLI for every user of the
+        server's account. A failed update is a result, and the models are asked again anyway. NotFoundError for
+        another name; InvalidOperationError while an agent of the CLI writes or is checked, and while it is being
+        updated.
+        """
+        match cli:
+            case "claude":
+                update = claude_cli.update
+            case "codex":
+                update = codex_cli.update
+            case _:
+                raise NotFoundError(f"the app does not update {cli}")
+        with self._lock:
+            if cli in self._updating:
+                raise InvalidOperationError(f"{cli} is being updated now")
+            if self._cli_uses[cli]:
+                raise InvalidOperationError(f"agents of {cli} work now: update later")
+            self._updating.add(cli)
+        try:
+            result = update()
+        finally:
+            with self._lock:
+                self._updating.discard(cli)
+        self._load_models_and_wait([agent for agent in self.list_agents() if self._cli(agent.kind) == cli])
+        return result
+
+    def reload_models(self) -> list[ModelsReload]:
+        """Ask the CLI of every agent for its models again, wait for the answers, and tell for each agent what changed.
+
+        It takes seconds, a minute at most. An agent keeps its list until the new one comes, and when its CLI gives
+        none, so a run started meanwhile writes with the setting it would have had. InvalidOperationError while a CLI
+        is being updated.
+        """
+        with self._lock:
+            if self._updating:
+                raise InvalidOperationError(f"{', '.join(sorted(self._updating))} is being updated: reload when it has finished")
+        return self._load_models_and_wait(self.list_agents())
 
     def list_models(self, agent_name: str) -> list[AgentModel]:
         """The models the CLI of agent *agent_name* offers its login, as the CLI said when the app last asked it.
 
         Empty until the CLI answers, when it gave no list, and for a name no agent has.
         """
-        return self._models.get(agent_name, [])
+        with self._lock:
+            return self._models.get(agent_name, [])
 
     def get_model_setting(self, agent_name: str, scope: ChatKey | str | None = None) -> ModelSetting:
         """What agent *agent_name* writes with in *scope*: a chat by its key, a project by its dirname, or None for the app.
@@ -306,7 +382,8 @@ class AgentService(Service):
         thread of the caller; and, with `done` false, what the agent is on meanwhile, which the next step replaces.
         The run of its CLI is recorded as a run of *message_key*, the answer it writes: the command, the prompt, every
         line the CLI prints but the pieces of a block it prints whole later, and how it exited; not the later
-        messages. NotFoundError for a name no agent has.
+        messages. While the CLI of the agent is being updated, the run fails at once and its CLI does not start.
+        NotFoundError for a name no agent has.
         """
         agent = self.get_agent(agent_name)
         listener = self._record_run(message_key, prompt, spawned, on_step)
@@ -314,11 +391,16 @@ class AgentService(Service):
         if answer_token is not None and self.core.app_url is not None:
             path = f"{self._bin_dir()}{os.pathsep}{os.environ.get('PATH', '')}"
             env |= {"AIWE_URL": self.core.app_url, "AIWE_TOKEN": answer_token, "PATH": path}
-        match agent.kind:
-            case AgentKind.CLAUDE_CLI:
-                return claude_cli.run(agent, cwd, prompt, agent_session_id, model, effort, env, listener)
-            case AgentKind.CODEX_CLI:
-                return codex_cli.run(agent, cwd, prompt, agent_session_id, model, effort, env, listener)
+        cli = self._cli(agent.kind)
+        with self._cli_use(cli) as allowed:
+            if not allowed:
+                error = f"{cli} is being updated: send the message again when it has finished"
+                return AgentRunResult(text=None, error=error, agent_session_id=None)
+            match agent.kind:
+                case AgentKind.CLAUDE_CLI:
+                    return claude_cli.run(agent, cwd, prompt, agent_session_id, model, effort, env, listener)
+                case AgentKind.CODEX_CLI:
+                    return codex_cli.run(agent, cwd, prompt, agent_session_id, model, effort, env, listener)
 
     @staticmethod
     def list_software() -> list[Software]:
@@ -382,23 +464,90 @@ class AgentService(Service):
 
         return AgentRunListener(started=started, event=event, step=on_step, exited=exited)
 
-    def _load_models(self, agent: Agent) -> None:
-        """Forget the models of the agent and ask its CLI for them again, in a thread: a CLI takes seconds to answer.
+    def _load_models(self, agent: Agent, forget: bool) -> Future[list[AgentModel]] | None:
+        """Ask the agent's CLI for its models again, in a thread: a CLI takes seconds to answer.
 
-        A CLI that gives no list leaves the agent without one, and the error of its thread in the output of the app.
+        It returns at once, with what the CLI will give: its list, or the error. With *forget*, for a new login, the
+        agent has no list until the CLI gives one. Otherwise its list stays until the new one comes, and when the CLI
+        gives none. Of two loads of an agent only the later one stores its list. A CLI that gives no list also leaves
+        the error of its thread in the output of the app. While the CLI is being updated nothing is asked, and None
+        comes back: the update asks when it ends.
         """
-        self._models.pop(agent.name, None)
+        mark = object()
+        with self._lock:
+            if forget:
+                self._models.pop(agent.name, None)
+            self._model_loads[agent.name] = mark  # before the return below too: a list on its way may be of an old login
+            if self._cli(agent.kind) in self._updating:
+                return None
         match agent.kind:
             case AgentKind.CLAUDE_CLI:
                 list_models = claude_cli.list_models
             case AgentKind.CODEX_CLI:
                 list_models = codex_cli.list_models
 
+        loaded: Future[list[AgentModel]] = Future()
+
         def load() -> None:
-            self._models[agent.name] = list_models(agent)
+            try:
+                models = list_models(agent)
+            except Exception as e:
+                loaded.set_exception(e)
+                raise  # into the output of the app too
+            with self._lock:
+                if self._model_loads.get(agent.name) is mark:
+                    self._models[agent.name] = models
+            loaded.set_result(models)
 
         # A daemon: a CLI that hangs must not hold up the stop of the app.
         threading.Thread(target=load, name=f"models-{agent.name}", daemon=True).start()
+        return loaded
+
+    def _load_models_and_wait(self, agents: list[Agent]) -> list[ModelsReload]:
+        """Ask the CLIs of *agents* for their models at once, each keeping its list meanwhile, and wait for every answer.
+
+        It tells for each agent what changed. An agent whose CLI is being updated is left out: nothing was asked.
+        """
+        old = {agent.name: self.list_models(agent.name) for agent in agents}
+        loads = [(agent.name, self._load_models(agent, forget=False)) for agent in agents]
+        reloads = []
+        for agent_name, loaded in loads:
+            if loaded is None:
+                continue
+            error = loaded.exception()  # waits for the answer
+            models = self.list_models(agent_name)
+            old_names = {m.name for m in old[agent_name]}
+            new_names = {m.name for m in models}
+            added = [m for m in models if m.name not in old_names]
+            removed = [m for m in old[agent_name] if m.name not in new_names]
+            reloads.append(ModelsReload(agent_name, models, added, removed, None if error is None else str(error)))
+        return reloads
+
+    @contextmanager
+    def _cli_use(self, cli: str) -> Iterator[bool]:
+        """Count a run or a check of CLI *cli* while the block runs, so no update starts meanwhile.
+
+        It gives False, and counts nothing, while the CLI is being updated: the block must not start it.
+        """
+        with self._lock:
+            allowed = cli not in self._updating
+            if allowed:
+                self._cli_uses[cli] += 1
+        try:
+            yield allowed
+        finally:
+            if allowed:
+                with self._lock:
+                    self._cli_uses[cli] -= 1
+
+    @staticmethod
+    def _cli(kind: AgentKind) -> str:
+        """The command of the CLI that agents of *kind* run: one update of it serves every agent of the kind."""
+        match kind:
+            case AgentKind.CLAUDE_CLI:
+                return "claude"
+            case AgentKind.CODEX_CLI:
+                return "codex"
 
     def _validate_name(self, name: str) -> None:
         """Refuse a new agent name that is not lowercase letters, digits and dashes, or that an agent has."""

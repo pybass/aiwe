@@ -1,4 +1,4 @@
-"""The `claude` CLI as an agent: the check of its login, its list of models, and one print-mode run per answer."""
+"""The `claude` CLI as an agent: the check of its login, its update, its list of models, and one print-mode run per answer."""
 
 import contextlib
 import json
@@ -8,8 +8,8 @@ import tempfile
 from pathlib import Path
 
 from aiwe.core.db.models import Agent
-from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli
-from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep
+from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli, update_cli
+from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep, CliUpdate
 
 _HOME_VARIABLE = "CLAUDE_CONFIG_DIR"
 # No settings of the server's account: its hooks, plugins and MCP servers would run too. The login is not a setting.
@@ -19,6 +19,11 @@ _NO_USER_SETTINGS = ["--setting-sources", "", "--strict-mcp-config"]
 def check(agent: Agent) -> AgentCheck:
     """Answer one short prompt with the agent's login: a real run, which spends a little of the account's limit."""
     return check_cli(agent, _HOME_VARIABLE, ["claude", "-p", CHECK_PROMPT, "--no-session-persistence", *_NO_USER_SETTINGS])
+
+
+def update() -> CliUpdate:
+    """Update the CLI by its own command; an install by a package manager tells to update there and changes nothing."""
+    return update_cli(["claude", "update"])
 
 
 def list_models(agent: Agent) -> list[AgentModel]:

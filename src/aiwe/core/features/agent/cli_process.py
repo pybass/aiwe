@@ -1,4 +1,4 @@
-"""What the adapters of the CLI agents share: their options, the check that a CLI answers, and the process of one run."""
+"""What the adapters of the CLI agents share: their options, the check that a CLI answers, its update, and one run."""
 
 import contextlib
 import os
@@ -14,7 +14,7 @@ from typing import IO, Protocol
 
 from aiwe.core.db.models import Agent
 from aiwe.core.errors import InvalidOperationError
-from aiwe.core.features.agent.contract import AgentCheck, AgentRunListener, AgentRunResult, AgentStep
+from aiwe.core.features.agent.contract import AgentCheck, AgentRunListener, AgentRunResult, AgentStep, CliUpdate
 
 CHECK_PROMPT = "Reply with one word: ok"
 
@@ -118,6 +118,35 @@ def check_cli(agent: Agent, home_variable: str, argv: list[str]) -> AgentCheck:
     if proc.returncode != 0:
         return AgentCheck(ok=False, output=proc.stderr.strip() or proc.stdout.strip() or f"exited with {proc.returncode}")
     return AgentCheck(ok=True, output=proc.stdout.strip())
+
+
+def update_cli(argv: list[str]) -> CliUpdate:
+    """Run the update command *argv* of a CLI, in the environment of the app, and give what it printed.
+
+    The command replaces the CLI on the server for every user of the account, not for one agent. Up to 10 minutes.
+    """
+    binary = shutil.which(argv[0])
+    if binary is None:
+        return CliUpdate(ok=False, output=f"{argv[0]} is not in the PATH of the app")
+    try:
+        # stderr into stdout: the output reads in the order the command printed it.
+        proc = subprocess.run(  # noqa: S603 -- fixed argv, resolved binary, no shell
+            [binary, *argv[1:]],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=600,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        # What it printed so far comes as bytes, `text` or not.
+        printed = e.output.decode(errors="replace") if isinstance(e.output, bytes) else ""
+        return CliUpdate(ok=False, output=f"{printed}\nno end in 10 minutes".strip())
+    output = proc.stdout.strip()
+    if proc.returncode != 0:
+        return CliUpdate(ok=False, output=output or f"exited with {proc.returncode}")
+    return CliUpdate(ok=True, output=output)
 
 
 def cli_env(agent: Agent, home_variable: str) -> dict[str, str]:

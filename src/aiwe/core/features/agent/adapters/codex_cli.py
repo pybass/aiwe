@@ -1,4 +1,4 @@
-"""The `codex` CLI as an agent: the check of its login, its list of models, and one run of its app server per answer."""
+"""The `codex` CLI as an agent: the check of its login, its update, its models, and one run of its app server per answer."""
 
 import contextlib
 import json
@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from aiwe.core.db.models import Agent
-from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli
-from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep
+from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli, update_cli
+from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep, CliUpdate
 
 _HOME_VARIABLE = "CODEX_HOME"
 # The first request to an app server. The notifications it turns off carry a text or the output of a command piece by
@@ -42,6 +42,11 @@ def check(agent: Agent) -> AgentCheck:
     """Answer one short prompt with the agent's login: a real run, which spends a little of the account's limit."""
     # The run is in a temporary folder, and codex refuses a folder outside a git repository without the flag.
     return check_cli(agent, _HOME_VARIABLE, ["codex", "exec", "--skip-git-repo-check", "--ephemeral", CHECK_PROMPT])
+
+
+def update() -> CliUpdate:
+    """Update the CLI by its own command, which runs the install script again, or Homebrew for an install by Homebrew."""
+    return update_cli(["codex", "update"])
 
 
 def list_models(agent: Agent) -> list[AgentModel]:

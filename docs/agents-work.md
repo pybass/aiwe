@@ -37,6 +37,13 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - The models and effort levels of an agent come from its CLI, never from the code. The app asks the
   CLI in the background, at a start and when an agent gets a login, and keeps the answer in memory.
   An agent with no list still runs: its CLI then chooses.
+- The admin asks every CLI again with Reload models, and the app does so after an update of a CLI. An
+  agent keeps its old list until the new one comes, and when its CLI gives none. Reload models shows,
+  for each agent, the models that came and went, or why its CLI gave no list. A new login is the
+  exception: its agent has no list until the CLI answers, since another subscription may offer other
+  models.
+- Codex keeps its list of models for about 5 minutes. A Codex model that came out since shows with
+  Reload models only after that.
 - A model goes by its exact name, such as `claude-opus-5-5`, never by an alias the CLI moves to a newer
   model, such as `opus`. So a setting stays on the model the user picked, and an answer tells which
   model wrote it.
@@ -79,6 +86,8 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   Claude CLI also tells when it thinks and when it writes the arguments of a tool call. A Codex CLI
   prints nothing then, so the chat shows only the time.
 - A failed run stays failed: the app never runs it again, since it may have changed files.
+- While the CLI of the agent is being updated, the message fails at once and says why. The user sends
+  it again later.
 - At a start the app fails every message left `writing`. At a stop it kills the agents and waits
   until their messages are stored.
 - `messages` alone holds the meaning of a chat. `agent_runs` and `agent_events` record how an
@@ -141,6 +150,18 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - The agent learns of the stop with its next message in the chat, unless the stop came before its
   CLI started.
 - A stop of a message no agent writes now does nothing: the button on a page may be a second old.
+
+## Updating a CLI
+
+- The admin updates `claude` or `codex` on the Software page. The app runs the CLI's own update command,
+  and shows what it printed. With no newer version it changes nothing. It works only where that command
+  works: a CLI installed by a package manager tells so in the output.
+- The update replaces the CLI for the whole account that runs the app, not for one agent.
+- The app refuses the update while an agent of that CLI writes or is checked.
+- While the update runs, the app starts no run of that CLI. The check of its agents and Reload models are
+  refused.
+- When the update ends, the app asks every agent of that CLI for its models again.
+- Claude Code also updates itself in the background. The app does not turn that off.
 
 ## Changing an adapter
 

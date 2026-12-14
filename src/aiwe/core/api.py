@@ -21,7 +21,8 @@ from aiwe.core.db.models import (
     UserMessage,
 )
 from aiwe.core.errors import ForbiddenError, InvalidOperationError, NotFoundError, UnauthorizedError
-from aiwe.core.features.agent.contract import AgentCheck, AgentStep, ModelSetting
+from aiwe.core.features.agent.contract import AgentCheck, AgentStep, CliUpdate, ModelSetting
+from aiwe.core.features.agent.service import ModelsReload
 from aiwe.core.features.agent.software import Software
 from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.features.dictation.state import DictationState
@@ -1069,11 +1070,25 @@ class Api:
         account's limit. So the admin checks only an agent that is open to them; `list_software` tells of any agent
         whether its CLI is on the server. A check that fails is a result with `ok` false and the reason as its
         output: the CLI missing, no login, no answer in time. NotFoundError for a name no agent has; ForbiddenError
-        also for an agent that is not open to the admin.
+        also for an agent that is not open to the admin; InvalidOperationError while the CLI of the agent is being
+        updated by `update_cli`.
         """
         self._ensure_admin(current_user)
         self._ensure_open(current_user, agent_name)
         return self._core.services.agent.check_agent(agent_name)
+
+    def reload_models(self, current_user: User) -> list[ModelsReload]:
+        """Ask the CLI of every agent again which models it offers, wait for the answers, and tell what changed. Admin only.
+
+        The app asks a CLI at its start and when an agent gets a login, so a model that came out since shows only
+        after this call. It takes seconds, a minute at most, and spends nothing of an account's limit. It works while
+        agents write: an agent keeps its list until the new one comes, and keeps it when its CLI gives none. Each
+        agent, by name, comes with the list it has now, the models that came and went by this call, and the error
+        when its CLI gave no list. InvalidOperationError while a CLI is being updated by `update_cli`, which reloads
+        the lists itself.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.agent.reload_models()
 
     # --- Software ---
     # The programs of the server that the app and its agents run. The app installs none and stores nothing of them.
@@ -1081,13 +1096,29 @@ class Api:
     def list_software(self, current_user: User) -> list[Software]:
         """Every package the app or its agents run on the server, and which of its commands are there. Admin only.
 
-        A package comes with what does not work without it, and with each of its commands: the path the command has
-        in the `PATH` of the app, or None for a missing one. An agent looks in the same `PATH`. The list is fixed:
-        `git`, the `claude` and `codex` CLIs, `uv` and `poppler`. Each call looks again, so a program installed
-        meanwhile shows at once, unless its folder is not in the `PATH` the app started with.
+        A package comes with what does not work without it, with each of its commands: the path the command has in
+        the `PATH` of the app, or None for a missing one, and with its installed version, or None when its first
+        command is missing or tells none. An agent looks in the same `PATH`. The list is fixed: `git`, the `claude`
+        and `codex` CLIs, `uv` and `poppler`. Each call looks again, so a program installed or updated meanwhile shows
+        at once, unless its folder is not in the `PATH` the app started with. The call runs each package once for
+        its version, which takes about a second.
         """
         self._ensure_admin(current_user)
         return self._core.services.agent.list_software()
+
+    def update_cli(self, current_user: User, cli: str) -> CliUpdate:
+        """Update the CLI *cli*, `claude` or `codex`, on the server by its own update command. Admin only.
+
+        The call waits for the command, up to 10 minutes, then asks every agent of that CLI again for its models,
+        up to a minute more. With no newer version the command changes nothing. It replaces the CLI for every user of
+        the server's account, and works only where that command works: a CLI installed by a package manager tells so
+        in the output. A failed update is a result with `ok` false and the output of the command.
+        While it runs, a message to an agent of that CLI fails at once and tells why; the user sends it again later.
+        A check of such an agent and `reload_models` are refused. NotFoundError for any other name;
+        InvalidOperationError while an agent of that CLI writes or is checked, and while it is being updated.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.agent.update_cli(cli)
 
     def get_search_path(self, current_user: User) -> list[str]:
         """The folders `list_software` looks in, in order: the `PATH` of the app's process. Admin only.

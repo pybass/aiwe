@@ -113,18 +113,20 @@ From then on root runs the app, in place of `aiwe start` and `aiwe stop`:
 
 ## Updates of Claude and Codex
 
-Claude Code updates itself in the background, and the new version runs from its next start. By hand:
-`claude update`.
+Claude Code updates itself in the background, and the new version runs from its next start.
 
-Codex does not update itself: run its install command again. Do it by hand, not on a schedule, since a new
-version may change how aiwe talks to it:
+To update a CLI now, press Update in its row on the Software page of the Admin page. The app runs the
+CLI's own update, `claude update` or `codex update`, and then asks its agents for their models again. It
+refuses while an agent of that CLI works. Then press Check for each agent. The rules are in
+[Agents](agents-work.md#updating-a-cli).
 
-1. Wait until no agent works.
-2. Run the install command of Codex.
-3. Restart aiwe: it asks a CLI for its models when it starts.
-4. On the Admin page, press Check for each agent.
+Through Cloudflare a request ends after about 100 seconds with an error page. The update goes on: open
+the Software page again later, and it shows the new version.
 
-When agents start to fail, suspect a new version of a CLI first, of Claude Code too.
+Update by hand, not on a schedule: a new version may change how aiwe talks to it. When agents start to
+fail, suspect a new version of a CLI first, of Claude Code too.
+
+A model that came out with no new version of its CLI shows after Reload models on the Agents page.
 
 ## From other devices
 

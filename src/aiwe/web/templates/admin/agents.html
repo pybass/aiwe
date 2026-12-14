@@ -4,7 +4,11 @@
 {% block admin %}
 <div class="head">
   <h1>Agents</h1>
-  <a class="primary" href="/admin/new-agent">Add an agent</a>
+  {# In the form only to stand beside its button: the head spreads its parts apart. #}
+  <form class="line" method="post" action="/admin/reload-models">
+    <button title="Ask each CLI again which models it offers">Reload models</button>
+    <a class="primary" href="/admin/new-agent">Add an agent</a>
+  </form>
 </div>
 {% if agents %}
 <div class="sheet">
