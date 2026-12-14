@@ -7,7 +7,7 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 ## Creating a chat
 
 - `New chat` opens a page with the form, and makes no chat. The first message sent there makes the chat.
-  For a user with `propose` the first proposal does.
+  For a proposer the first proposal does.
 - The chat is stored together with that message or proposal: one the app refuses leaves no chat.
 - So no chat is made empty. A chat has nothing in it only when its one proposal was declined or deleted.
 - The models picked on that page go with the first message:
@@ -21,9 +21,9 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 - While a chat has no title, an agent that starts an answer to the user there is told so, with the
   rules for a title. It may wait for a message that tells the topic.
 - An agent names a chat once: the app refuses a title for a chat that has one. After that only a
-  user with full access changes the title.
-- A user with full access renames a chat at any time, also while an agent writes there: no session
-  of a CLI depends on the title. A user with `propose` names only a chat that has no title.
+  writer or a manager changes the title.
+- A writer or a manager renames a chat at any time, also while an agent writes there: no session
+  of a CLI depends on the title. A proposer names only a chat that has no title.
 - A title is one line. A chat with no title shows as `Untitled`: on a page, in its text file and in
   a commit.
 
@@ -31,7 +31,7 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 
 - The form of a chat offers only the agents open to the user: [users.md](users.md#access-to-an-agent).
 - It starts on the agent written to last in the chat.
-- A chat with no message starts on the default agent of its project, which a user with full access
+- A chat with no message starts on the default agent of its project, which a manager
   names in the settings of the project. A project that names none starts on the default agent of the app.
 - The form starts on such an agent only when it is open to the user. Else it starts on no agent, and
   the user picks one.
@@ -52,9 +52,8 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
   scrolls inside.
 - A drag of the top edge of the form sets its height by hand, up to all the height the messages
   have. The form keeps that height until the message is sent.
-- For a user with `propose` the same form writes a proposal: it has no agents and no model. A user
-  who only reads has no form, and neither has a user with full access and no open agent: a line says
-  why.
+- For a proposer the same form writes a proposal: it has no agents and no model. A reader has no
+  form, and neither has a writer or a manager with no open agent: a line says why.
 - The proposals of a chat stand under its messages. `Send…` on one puts its text and its files into
   the form of a user who may send it, and `Edit` puts the text of their own proposal into the form of
   its author. Cancel gives the form back, with the text the user had not sent. Who may send or change
@@ -92,7 +91,7 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 - The mark of an ended answer goes when a chat page shows the answer: when the chat is opened, or at
   once when its page was open as the answer ended, in a hidden tab too. So a failure is marked only
   until a user has seen it.
-- The mark is the chat's, not the user's: one user clears it for all. Only a user with full access
+- The mark is the chat's, not the user's: one user clears it for all. Only a writer or a manager
   clears it.
 - The app keeps the unread chats in memory. A restart of the app forgets them, the answers it cut
   included. The mark `proposal` is read from the database, so a restart keeps it.
@@ -103,7 +102,7 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 
 - The trash is for a chat nobody needs: a test, or one that went wrong. A finished chat that is still
   true stays in the list, where it sinks by itself.
-- A user with full access puts a chat in the trash and takes it back. Nothing of the chat is deleted.
+- A manager puts a chat in the trash and takes it back. Nothing of the chat is deleted.
 - A chat in the trash is closed: its messages are read as before, and nobody writes there until it is
   taken back.
 - Agents do not search it: the app moves its text file to a folder their search skips, and back when
@@ -132,7 +131,7 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
   chat page.
 - A link names the chat, not its file. So it holds when the chat goes to the trash or comes back, and
   when the project changes its folder name. It holds only inside its project.
-- The menu of a chat in the list copies the link to it, for a user with full access or `propose`. A
+- The menu of a chat in the list copies the link to it, for all but a reader. A
   message of the user and an ended answer to the user have a button that copies the link to the message.
 - The user pastes a link into a message or a proposal. The app does nothing with it: the agent finds the
   text file of the chat, as its rules tell it. A link to a chat in the trash is how a user points to it.

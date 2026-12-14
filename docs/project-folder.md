@@ -37,7 +37,7 @@ answer another agent.
 ## The system project
 
 - The app makes one project by itself, with the folder name `system`: when the first admin is created, or
-  at a start on a server whose admin has none yet. The admin has full access to it. In all else it
+  at a start on a server whose admin has none yet. The admin is its manager. In all else it
   is a project like any other: chats, files, history, access.
 - Its `RULES.md` holds the rules of the server, which the admin sets for every agent in every
   project. It is written, read and kept short like `RULES.md` of any project.
@@ -53,7 +53,7 @@ answer another agent.
 
 - A project has a title and a folder name. The title is what people see: any text. The folder name is
   the name of `projects/<folder name>/`, and it stands in the address of the project.
-- A user with full access changes each of them in the settings of the project.
+- A manager changes each of them in the settings of the project.
 - A new title changes nothing in the folder: `README.md` keeps its heading.
 - A new folder name renames the folder. The files, their history and the chats move with it.
 - The app refuses a new folder name while an agent writes in the project: its CLI works in the folder.
@@ -139,7 +139,8 @@ first chat file.
   loaded.
 - A project where the user only reads or only proposes is marked so in the list. A user who may create a
   chat in a project has a link for it there.
-- To a user with full access the list names the other users of the project.
+- The list names the other users of the project, to every user of it. Only a manager sees their roles,
+  in the settings.
 - The address of a project shows its `README.md`. On a phone it lists the chats and the files of the
   project, and the file opens from that list.
 - The files of a project are read from the disk at every request: agents change them at any time.
@@ -165,7 +166,7 @@ first chat file.
 - A file the main view leaves out still opens by its link.
 - A file in the tree has a menu. It names the size of the file and how long ago it changed, copies its
   path, and downloads the file. The tree fetches a menu when the user opens it.
-- A user with full access deletes a file from its menu. Only a file the main view shows goes, and not
+- A writer or a manager deletes a file from its menu. Only a file the main view shows goes, and not
   `README.md` or `RULES.md`: the rest is the app's or the agents'. No folder is deleted: one left
   empty leaves the main view by itself.
 - A deleted file of the project stays in the history as the last commit took it; what no commit took

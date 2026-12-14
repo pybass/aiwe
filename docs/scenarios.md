@@ -62,17 +62,18 @@ The cases use three agents:
 
 17. **Read together.** A user opens the project with health notes to another user, to read. That
     user sees its chats and files, and cannot write there.
-18. **Work together.** A user opens the trips project to another user with full access. Both write
-    to agents there.
+18. **Work together.** A user opens the trips project to another user as a writer. Both write to
+    agents there. Only the first user changes who may open the project.
 19. **A shared tablet.** The admin makes a user for the tablet, who may not create projects. Two
     projects are opened to it, to read. The kids read them and can change nothing.
-20. **Take it back.** A user with full access removes another user from the project. That user no
+20. **Take it back.** A manager of the project removes another user from it. That user no
     longer sees it.
 
 ## Chats
 
-21. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. The user puts it
-    in the trash: it leaves the list, and agents no longer read it. The user can take it back.
+21. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. A manager of the
+    project puts it in the trash: it leaves the list, and agents no longer read it. The manager can
+    take it back.
 22. **Point to another chat.** In a new chat the user pastes a link: "We chose the boiler in
     `chats/12`. Claude, find the prices there." Claude reads that chat. The user clicks the link to
     open it.

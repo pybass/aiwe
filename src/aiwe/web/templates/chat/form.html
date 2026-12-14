@@ -1,12 +1,12 @@
-{#- What the user may write on the page of a chat, under its messages. With `full` and an agent of `open_agents`,
-    the agents open to the user, it is the form that sends a message to one of them. With `propose` it is the same
-    form without the agents: it writes a proposal. Anyone else gets a line that says why there is no form.
+{#- What the user may write on the page of a chat, under its messages. For a writer or a manager with an agent of
+    `open_agents`, the agents open to the user, it is the form that sends a message to one of them. For a proposer it
+    is the same form without the agents: it writes a proposal. Anyone else gets a line that says why there is no form.
 
     The page of a chat gives `chat`. The page of a new chat gives none: no chat is made yet. Its form posts to the
     project, the first message or proposal makes the chat, and the answer opens the page of that chat. -#}
 {% from "model_setting.html" import used_title %}
-{% set proposing = access == "propose" %}
-{% if access == "read" %}
+{% set proposing = role == "proposer" %}
+{% if role == "reader" %}
 <p class="muted">You may only read this project.</p>
 {% elif proposing or open_agents %}
 {# The script shows one of these while the page cannot reach the server or the sign-in is gone. The link opens a new
@@ -40,7 +40,7 @@
   <ul class="files" aria-label="Files to send"></ul>
   <div class="line">
     {% if proposing %}
-    <span class="muted">A user with full access reads it and sends it to an agent.</span>
+    <span class="muted">A writer or a manager reads it and sends it to an agent.</span>
     {% else %}
     {# Only the agents open to the user. None is checked when the agent the form would start on is not among them. #}
     <div class="pick" role="radiogroup" aria-label="Agent">

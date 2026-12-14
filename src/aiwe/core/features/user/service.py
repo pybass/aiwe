@@ -106,19 +106,19 @@ class UserService(Service):
 
         The messages they wrote stay, and no longer name a user.
 
-        NotFoundError for an unknown user; InvalidOperationError for a user who alone has full access to a project:
-        nobody could open that project to anyone after.
+        NotFoundError for an unknown user; InvalidOperationError for the only manager of a project: nobody could open
+        that project to anyone after.
         """
         with self.core.db.transaction() as conn:
             sql = """
-                SELECT 1 FROM project_access AS mine WHERE mine.username = ? AND mine.level = 'full' AND NOT EXISTS (
+                SELECT 1 FROM project_access AS mine WHERE mine.username = ? AND mine.role = 'manager' AND NOT EXISTS (
                     SELECT 1 FROM project_access AS other
-                    WHERE other.project_dirname = mine.project_dirname AND other.level = 'full'
+                    WHERE other.project_dirname = mine.project_dirname AND other.role = 'manager'
                         AND other.username != mine.username
                 )
             """
             if conn.execute(sql, (username,)).fetchone() is not None:
-                raise InvalidOperationError(f"user {username} alone has full access to a project: give it to another user first")
+                raise InvalidOperationError(f"user {username} is the only manager of a project: make another one first")
             # The sessions and the access go with the row: their `username` cascades. That of a message becomes NULL.
             if conn.execute("DELETE FROM users WHERE username = ?", (username,)).rowcount == 0:
                 raise NotFoundError(f"user {username} not found")

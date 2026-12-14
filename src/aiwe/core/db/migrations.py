@@ -143,4 +143,22 @@ CREATE TABLE agent_events (
         REFERENCES agent_runs(project_dirname, chat_number, message_number, run_number) ON UPDATE CASCADE
 ) STRICT;
 """,
+    # v2: the roles of a project. The column `level` becomes `role`. 'read' becomes 'reader' and 'propose' 'proposer'.
+    # 'full' is split into 'writer' and 'manager': every user with 'full' becomes a manager, so nobody loses a right.
+    # SQLite changes no check in place, so the table is made again.
+    2: """
+CREATE TABLE project_access_new (
+    project_dirname TEXT NOT NULL REFERENCES projects(dirname) ON UPDATE CASCADE ON DELETE CASCADE,
+    username TEXT NOT NULL REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('reader', 'proposer', 'writer', 'manager')),
+    PRIMARY KEY (project_dirname, username)
+) STRICT, WITHOUT ROWID;
+
+INSERT INTO project_access_new (project_dirname, username, role)
+SELECT project_dirname, username, CASE level WHEN 'read' THEN 'reader' WHEN 'propose' THEN 'proposer' ELSE 'manager' END
+FROM project_access;
+
+DROP TABLE project_access;
+ALTER TABLE project_access_new RENAME TO project_access;
+""",
 }

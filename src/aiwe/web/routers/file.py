@@ -59,7 +59,7 @@ def create_router(api: Api) -> APIRouter:
         current_user = request.state.user
         context = {
             "project": api.get_project(current_user, project_dirname),
-            "access": api.get_project_access(current_user, project_dirname),
+            "role": api.get_project_role(current_user, project_dirname),
             "file": api.get_file(current_user, project_dirname, path),
             "shown": shown,
         }

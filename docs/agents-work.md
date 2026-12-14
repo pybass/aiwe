@@ -52,7 +52,7 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   else of the app, else the choice of its CLI.
 - A scope stores only what was set there, never a copy of a wider one. So a changed default holds
   at once in every chat that sets nothing itself.
-- The model settings are the same for every user. In a project and a chat, a user with full access sets them.
+- The model settings are the same for every user. A manager sets them in a project, and a writer or a manager in a chat.
 - The form that sends a message names the setting of the picked agent, on a button that opens the settings
   of every agent. A change is saved by itself, not with a message. So the user sets the model of an agent
   that another agent will ask.

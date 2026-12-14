@@ -3,7 +3,7 @@
     is this list anew, which takes the place of the one on the page. One box holds both lists: the box of the page
     is reversed, and would show a second child over the first.
 
-    A proposal is no message: no agent gets it. A user with full access sends it or declines it; `can_send` says
+    A proposal is no message: no agent gets it. A writer or a manager sends it or declines it; `can_send` says
     whether an agent is open to the user, so that they may send one. Its author changes it or deletes it. The button
     that sends or changes puts the proposal into the form of the page, which `chat.js` does. The button that declines
     or deletes posts by htmx: the answer has no body, and the proposal leaves the page. No button in a chat of the
@@ -20,17 +20,17 @@
   {% endif %}
   {% if proposals %}
   <section class="proposals" aria-label="Proposals">
-    <p class="muted">Proposals. No agent gets one until a user with full access sends it.</p>
+    <p class="muted">Proposals. No agent gets one until a writer or a manager sends it.</p>
     <ul>
       {% for proposal in proposals %}
-      {% set own = access == "propose" and proposal.username == request.state.user.username %}
+      {% set own = role == "proposer" and proposal.username == request.state.user.username %}
       <li class="proposal" data-proposal="{{ proposal.proposal_number }}">
         <div class="meta"><b>{{ proposal.username }}</b> <span class="muted">proposes · <time datetime="{{ proposal.created_at.isoformat() }}">{{ proposal.created_at | age }}</time></span></div>
         <div class="text">{{ proposal.text | chat_links(chat.project_dirname) | safe }}</div>
         {% for path in proposal.attachments %}
         <div><a href="/projects/{{ chat.project_dirname }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
         {% endfor %}
-        {% if not chat.in_trash and (access == "full" or own) %}
+        {% if not chat.in_trash and (role.covers("writer") or own) %}
         <div class="line">
           {% if own or can_send %}
           <button type="button" class="small take">{{ "Edit" if own else "Send…" }}</button>

@@ -1,6 +1,7 @@
-{#- The menu of one file of a tree, from `project`, `file`, `access` and `shown`: whether the page shows this file.
+{#- The menu of one file of a tree, from `project`, `file`, `role` and `shown`: whether the page shows this file.
     The row of the file fetches it into its popover when the user opens it. It names the size of the file and how
-    long ago it changed, copies its path, downloads it, and at `full` deletes a file that may be deleted. `copy.js`
+    long ago it changed, copies its path, downloads it, and for a writer or a manager deletes a file that may be
+    deleted. `copy.js`
     copies the path, and `files.js` asks the question of `data-confirm` before the form is sent. -#}
 {% set url = "/projects/" ~ project.dirname %}
 {% set path = file.path | urlencode %}
@@ -9,7 +10,7 @@
   <button type="button" class="link" data-copy="{{ file.path }}"><span>Copy path</span><span>Copied</span></button>
   <a href="{{ url }}/raw/{{ path }}" download>Download</a>
 </div>
-{% if access == "full" and file.deletable %}
+{% if role.covers("writer") and file.deletable %}
 <div>
   {# For the file the page shows it is a plain form: the page of the project opens in place of the file. For any other
      file htmx posts it and the page stays. The answer then has no body: it fires `files`, and the tree comes anew,

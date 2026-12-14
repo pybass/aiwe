@@ -27,7 +27,7 @@ def create_router(api: Api) -> APIRouter:
             "project": api.get_project(current_user, project_dirname),
             "chats": api.list_chats(current_user, project_dirname),
             "marks": api.list_chat_marks(current_user, project_dirname),
-            "access": api.get_project_access(current_user, project_dirname),
+            "role": api.get_project_role(current_user, project_dirname),
             "current_chat_number": current,
         }
         return templates.TemplateResponse(request, "project/chats.html", context)

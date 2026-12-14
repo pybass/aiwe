@@ -23,7 +23,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
     def answer_parts(current_user: User, chat: Chat, answers: list[Answer]) -> dict[str, object]:
         """What `message.html` shows of *answers* of *chat* besides their text.
 
-        The talk of each, the steps of the agents that write, the titles of the models, and the user's level in the
+        The talk of each, the steps of the agents that write, the titles of the models, and the user's role in the
         project: it decides whether the user may stop them.
         """
         # Both by the number of the answer: the answers are all of one chat.
@@ -40,7 +40,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
                 }
                 for agent_name in {answer.agent_name for answer in shown}
             },
-            "access": api.get_project_access(current_user, chat.project_dirname),
+            "role": api.get_project_role(current_user, chat.project_dirname),
         }
 
     def message_list(current_user: User, chat: Chat, messages: list[UserMessage | Answer]) -> dict[str, object]:
@@ -53,7 +53,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             # By the number of an answer: the agent that wrote it.
             "writers": {answer.message_number: answer.agent_name for answer in answers},
             "proposals": api.list_proposals(current_user, chat.key),
-            "can_send": bool(api.list_open_agents(current_user)),  # with full access the user may then send a proposal
+            "can_send": bool(api.list_open_agents(current_user)),  # a writer or a manager may then send a proposal
         }
 
     def message_list_part(request: Request, chat_key: ChatKey) -> HTMLResponse:

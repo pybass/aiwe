@@ -39,17 +39,18 @@ CREATE TABLE projects (
     created_at TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 
--- The users who may open a project, each at a level. A user with no row here does not see the project. The user who
--- creates a project gets 'full', and a project always keeps a user with 'full': nobody changes their own row, and
--- a user who alone has 'full' in a project is not deleted.
+-- The users who may open a project, each in a role. A user with no row here does not see the project. The user who
+-- creates a project gets 'manager', and a project always keeps a manager: nobody changes their own row, and a user
+-- who is the only manager of a project is not deleted.
 CREATE TABLE project_access (
     project_dirname TEXT NOT NULL REFERENCES projects(dirname) ON UPDATE CASCADE ON DELETE CASCADE,
     username TEXT NOT NULL REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE,
-    -- 'read': sees the chats, the files and the proposals. 'propose': also creates chats, names a chat that has no
-    -- title, writes proposals, and changes and deletes their own. 'full': writes to the agents open to them, sends
-    -- and declines proposals, stops agents, renames and trashes chats, sets models, and changes these rows; creates
-    -- chats too, and writes no proposal.
-    level TEXT NOT NULL CHECK (level IN ('read', 'propose', 'full')),
+    -- Each role may do what the one before it may, but only 'proposer' writes proposals. 'reader': sees the chats,
+    -- the files and the proposals. 'proposer': also creates chats, names a chat that has no title, writes proposals,
+    -- and changes and deletes their own. 'writer': writes to the agents open to them, sends and declines proposals,
+    -- stops agents, renames chats, sets the model of a chat, and deletes files. 'manager': also changes these rows,
+    -- the project and its models, and puts chats in the trash.
+    role TEXT NOT NULL CHECK (role IN ('reader', 'proposer', 'writer', 'manager')),
     PRIMARY KEY (project_dirname, username)
 ) STRICT, WITHOUT ROWID;
 
@@ -185,7 +186,7 @@ CREATE TABLE messages (
         REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE
 ) STRICT;
 
--- A proposal is a message a user with the level 'propose' wrote for a user with 'full' to send. It waits in its chat
+-- A proposal is a message a user in the role 'proposer' wrote for a writer or a manager to send. It waits in its chat
 -- until that user sends it as their own message, or it is deleted. It is not a message: no agent ever gets it, and
 -- the text file of the chat does not hold it. A sent proposal leaves no row: the message keeps no link to it.
 CREATE TABLE proposals (

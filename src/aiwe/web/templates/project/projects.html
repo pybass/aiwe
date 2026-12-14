@@ -14,7 +14,7 @@
       {% set project = overview.project %}
       <li>
         <div>
-          <a href="/projects/{{ project.dirname }}"><b>{{ project.title }}</b></a>{% if overview.level != "full" %} <small class="muted">{{ "read only" if overview.level == "read" else "you propose" }}</small>{% endif %}
+          <a href="/projects/{{ project.dirname }}"><b>{{ project.title }}</b></a>{% if not overview.role.covers("writer") %} <small class="muted">{{ "read only" if overview.role == "reader" else "you propose" }}</small>{% endif %}
           {% if overview.description %}<div class="about muted">{{ overview.description }}</div>{% endif %}
           {% if overview.shared_with %}
           <div class="shared muted"><svg viewBox="0 0 16 16" role="img"><title>Shared with</title><circle cx="8" cy="4.8" r="3.3"/><path d="M1.8 15.5c0-3.6 2.8-6 6.2-6s6.2 2.4 6.2 6z"/></svg>{{ overview.shared_with | join(", ") }}</div>
@@ -31,7 +31,7 @@
           <li class="muted">No chats yet</li>
           {% endfor %}
           {# A user who only reads creates no chat. #}
-          {% if overview.level != "read" %}
+          {% if overview.role != "reader" %}
           <li><a class="add" href="/projects/{{ project.dirname }}/chats/new">+ New chat</a></li>
           {% endif %}
         </ul>

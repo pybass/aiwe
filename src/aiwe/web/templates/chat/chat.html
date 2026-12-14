@@ -1,14 +1,15 @@
 {#- The page of a chat: its messages and proposals, then what the user may write, which is `chat/form.html`. In a
-    chat of the trash nobody writes: a line says so in its place, to a user who could write. -#}
+    chat of the trash nobody writes: a line says so in its place, to a user who could write, with the button that
+    takes the chat back for a manager. -#}
 {% extends "project/base.html" %}
 {% block title %}{{ chat.shown_title }} — aiwe{% endblock %}
 {% block project %}
 <div class="messages">
   {% include "chat/messages.html" %}
 </div>
-{% if not chat.in_trash or access == "read" %}
+{% if not chat.in_trash or role == "reader" %}
 {% include "chat/form.html" %}
-{% elif access == "propose" %}
+{% elif role != "manager" %}
 <p class="muted">This chat is in the trash: nobody writes here.</p>
 {% else %}
 {# A plain form: the page comes anew, with the form that sends a message. #}

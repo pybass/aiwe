@@ -1,8 +1,8 @@
 {#- The frame of every page inside a project: it fills the window, up to the width the styles set, with the files
-    pane, the page, in the `project` block, and the chats pane. A route gives it `project`, `access`, `files`, `chats` and `marks`; a page that shows a
+    pane, the page, in the `project` block, and the chats pane. A route gives it `project`, `role`, `files`, `chats` and `marks`; a page that shows a
     chat gives that chat as `chat`, and a page that shows a file gives that file as `file`: the header then names it,
-    so such a page has no title of its own. `access` is the user's level in the project: the pages offer what changes
-    the project only at `full`, and a new chat also at `propose`.
+    so such a page has no title of its own. `role` is the user's role in the project, a `ProjectRole`: the pages offer
+    only what it may do, such as a new chat to all but a reader.
 
     The front page of a project gives `front`: the header names no file there. On a phone the frame shows the page
     alone, and on the front page a pane in its place: the chats, or the files while the address ends with the id of
@@ -54,7 +54,7 @@
   <aside class="pane" id="chats-pane">
     {# The link makes no chat: the first message or proposal written on its page does. A user who only reads has no
        link. #}
-    <h2>Chats <a class="tab" href="#files-pane">Files</a>{% if access != "read" %} <a class="add" href="/projects/{{ project.dirname }}/chats/new">+ New chat</a>{% endif %}</h2>
+    <h2>Chats <a class="tab" href="#files-pane">Files</a>{% if role != "reader" %} <a class="add" href="/projects/{{ project.dirname }}/chats/new">+ New chat</a>{% endif %}</h2>
     {% include "project/chats.html" %}
   </aside>
 </div>

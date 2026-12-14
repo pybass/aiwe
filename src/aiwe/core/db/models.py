@@ -52,21 +52,23 @@ class Project:
         return self.dirname == SYSTEM_PROJECT_DIRNAME
 
 
-class AccessLevel(StrEnum):
-    """What a user may do in a project: the `level` of a row in `project_access`."""
+class ProjectRole(StrEnum):
+    """What a user may do in a project: the `role` of a row in `project_access`."""
 
-    READ = "read"  # sees the chats, the files and the proposals
-    PROPOSE = "propose"  # also creates chats, names a chat that has no title, writes proposals, changes and deletes their own
-    FULL = "full"  # writes to the agents open to them, sends and declines proposals, stops agents, renames and
-    # trashes chats, sets models, changes who has access; creates chats too, and writes no proposal
+    READER = "reader"  # sees the chats, the files and the proposals
+    PROPOSER = "proposer"  # also creates chats, names a chat that has no title, writes proposals, changes and deletes their own
+    WRITER = "writer"  # writes to the agents open to them, sends and declines proposals, stops agents, renames chats,
+    # sets the model of a chat, deletes files, clears the marks of new answers; writes no proposal
+    MANAGER = "manager"  # also changes who has access, the title, the dirname, the models and the default agent of
+    # the project, and puts chats in the trash and takes them back
 
-    def covers(self, need: AccessLevel) -> bool:
-        """Whether a user at this level may do what needs the level *need*: each level may do what the one before may.
+    def covers(self, need: ProjectRole) -> bool:
+        """Whether a user in this role may do what needs the role *need*: each role may do what the one before may.
 
-        The one exception is not here: a user with `full` writes no proposal.
+        The one exception is not here: only a proposer writes proposals.
         """
-        levels = list(AccessLevel)
-        return levels.index(self) >= levels.index(need)
+        roles = list(ProjectRole)
+        return roles.index(self) >= roles.index(need)
 
 
 class AgentKind(StrEnum):

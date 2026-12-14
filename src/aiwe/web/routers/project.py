@@ -5,6 +5,7 @@ from fastapi.requests import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from aiwe.core.api import Api
+from aiwe.core.db.models import ProjectRole
 from aiwe.web.form import Form
 from aiwe.web.project_frame import project_frame
 from aiwe.web.templating import templates
@@ -49,7 +50,7 @@ def create_router(api: Api) -> APIRouter:
         current_user = request.state.user
         context = {
             "project": api.get_project(current_user, project_dirname),
-            "access": api.get_project_access(current_user, project_dirname),
+            "role": api.get_project_role(current_user, project_dirname),
         }
         return templates.TemplateResponse(request, "project/title.html", context)
 
@@ -68,19 +69,23 @@ def create_router(api: Api) -> APIRouter:
 
     @router.get("/projects/{project_dirname}/settings/access", response_class=HTMLResponse)
     def access_page(request: Request, project_dirname: str) -> HTMLResponse:
-        """The Access page of the project's settings: every user with their level, and the forms that change it."""
+        """The Access page of the project's settings: every user with their role, and the forms that change it."""
         current_user = request.state.user
         context = {
             "project": api.get_project(current_user, project_dirname),
-            "access": api.get_project_access(current_user, project_dirname),
-            "levels": api.list_project_access(current_user, project_dirname),
+            "role": api.get_project_role(current_user, project_dirname),
+            "roles": api.list_project_access(current_user, project_dirname),
+            "all_roles": list(ProjectRole),
         }
         return templates.TemplateResponse(request, "project/access.html", context)
 
     @router.post("/projects/{project_dirname}/settings/access")
     def access_set(request: Request, project_dirname: str, form: Form) -> RedirectResponse:
-        """Set the level of one user in the project; the empty `level` takes their access away."""
-        api.set_project_access(request.state.user, project_dirname, form.get("username", ""), form.get("level"))
+        """Set the role of one user in the project; the `role` `none` takes their access away."""
+        # `none` is a value of its own: a form with no `role`, such as one a page of an older version posts, must fail
+        # and not take the access away.
+        role = form.get("role", "")
+        api.set_project_access(request.state.user, project_dirname, form.get("username", ""), None if role == "none" else role)
         return RedirectResponse(f"/projects/{project_dirname}/settings/access", status_code=303)
 
     @router.get("/projects/{project_dirname}/settings/agents", response_class=HTMLResponse)
@@ -90,7 +95,7 @@ def create_router(api: Api) -> APIRouter:
         agents = api.list_project_agents(current_user, project_dirname)
         context = {
             "project": api.get_project(current_user, project_dirname),
-            "access": api.get_project_access(current_user, project_dirname),
+            "role": api.get_project_role(current_user, project_dirname),
             "agents": agents,
             # By agent name: what the agent writes with in the project, and the models the page offers for it.
             "model_settings": {

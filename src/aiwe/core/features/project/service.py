@@ -10,7 +10,7 @@ from typing import override
 
 from jinja2 import Environment
 
-from aiwe.core.db.models import SYSTEM_PROJECT_DIRNAME, AccessLevel, Chat, Project
+from aiwe.core.db.models import SYSTEM_PROJECT_DIRNAME, Chat, Project, ProjectRole
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.service import Service
@@ -21,7 +21,7 @@ class ProjectOverview:
     """A project as the list of a user's projects shows it."""
 
     project: Project
-    level: AccessLevel  # of the user the list is for
+    role: ProjectRole  # of the user the list is for
     description: str | None  # the first paragraph of its `README.md` after the title, on one line; None = it has none
     last_chats: list[Chat]  # the chats outside the trash where something happened last, the latest first: three at most
     marks: dict[int, ChatMark]  # by chat number: the mark of each chat of the project that has one
@@ -75,7 +75,7 @@ class ProjectService(Service):
         return file.read_text(encoding="utf-8", errors="replace").strip() if file.is_file() else ""
 
     def create_project(self, username: str, project_dirname: str, title: str) -> None:
-        """Add a project, give user *username* full access to it, and make its folder; the spaces around *title* are dropped.
+        """Add a project, make user *username* its manager, and make its folder; the spaces around *title* are dropped.
 
         The folder starts as a git repository with one commit: `README.md`, `RULES.md` and `.gitignore`. `AGENTS.md`
         is there too, outside the history. InvalidOperationError for a dirname not of 1 to 64 lowercase letters, digits
@@ -86,7 +86,7 @@ class ProjectService(Service):
         self._create(username, project_dirname, title, f"# {title}\n")
 
     def create_system_project(self) -> None:
-        """Make the system project, with full access for the admin; a no-op while the app has no admin, and once it is made.
+        """Make the system project, with the admin as its manager; a no-op while the app has no admin, and once it is made.
 
         It is a project like any other, known by its dirname. Its `RULES.md`, empty at first as in every project, holds
         the rules of the server. InvalidOperationError for a folder of that name already in `projects/`.
@@ -103,7 +103,7 @@ class ProjectService(Service):
         self._create(admin["username"], SYSTEM_PROJECT_DIRNAME, "System", readme)
 
     def _create(self, username: str, project_dirname: str, title: str, readme: str) -> None:
-        """Add project *project_dirname*, give user *username* full access to it, and make its folder as a git repository.
+        """Add project *project_dirname*, make user *username* its manager, and make its folder as a git repository.
 
         *readme* is the text its `README.md` starts with. InvalidOperationError for a taken dirname, or a folder of that
         name already in `projects/`.
@@ -113,9 +113,8 @@ class ProjectService(Service):
                 raise InvalidOperationError(f"the folder name {project_dirname} is taken")
             sql = "INSERT INTO projects (dirname, title, created_at) VALUES (?, ?, ?)"
             conn.execute(sql, (project_dirname, title, datetime.now(UTC).isoformat(timespec="seconds")))
-            conn.execute(
-                "INSERT INTO project_access (project_dirname, username, level) VALUES (?, ?, 'full')", (project_dirname, username)
-            )
+            sql = "INSERT INTO project_access (project_dirname, username, role) VALUES (?, ?, 'manager')"
+            conn.execute(sql, (project_dirname, username))
             # Last in the transaction, so a folder that cannot be made takes the row back with it. A folder already
             # there belongs to no project, and its files must not pass to whoever asks for its name.
             path = self.core.projects_dir / project_dirname
@@ -136,13 +135,13 @@ class ProjectService(Service):
                 raise
 
     def list_projects(self, username: str) -> list[ProjectOverview]:
-        """The projects user *username* has access to, at any level, the one where something happened last first.
+        """The projects user *username* has access to, in any role, the one where something happened last first.
 
         Reads `README.md` of every project from the disk, and the chats, the marks and the users of every project.
         """
         conn = self.core.db.conn
         sql = (
-            "SELECT projects.*, level FROM projects JOIN project_access ON project_dirname = dirname"
+            "SELECT projects.*, role FROM projects JOIN project_access ON project_dirname = dirname"
             " WHERE username = ? ORDER BY dirname"
         )
         others_sql = "SELECT username FROM project_access WHERE project_dirname = ? AND username != ? ORDER BY username"
@@ -154,7 +153,7 @@ class ProjectService(Service):
             overviews.append(
                 ProjectOverview(
                     project=project,
-                    level=AccessLevel(row["level"]),
+                    role=ProjectRole(row["role"]),
                     description=self._read_description(self.core.projects_dir / project.dirname),
                     last_chats=last_chats,
                     marks=self.core.services.chat.list_marks(project.dirname),
@@ -245,38 +244,38 @@ class ProjectService(Service):
         with self.core.db.transaction() as conn:
             conn.execute("UPDATE projects SET default_agent_name = ? WHERE dirname = ?", (agent_name, project_dirname))
 
-    def get_access(self, project_dirname: str, username: str) -> AccessLevel | None:
-        """The level of user *username* in project *project_dirname*; None for a user with no access to it."""
-        sql = "SELECT level FROM project_access WHERE project_dirname = ? AND username = ?"
+    def get_role(self, project_dirname: str, username: str) -> ProjectRole | None:
+        """The role of user *username* in project *project_dirname*; None for a user with no access to it."""
+        sql = "SELECT role FROM project_access WHERE project_dirname = ? AND username = ?"
         row = self.core.db.conn.execute(sql, (project_dirname, username)).fetchone()
-        return None if row is None else AccessLevel(row["level"])
+        return None if row is None else ProjectRole(row["role"])
 
-    def list_access(self, project_dirname: str) -> dict[str, AccessLevel | None]:
-        """Every user of the app, by username, with their level in project *project_dirname*; None for a user with no access."""
+    def list_access(self, project_dirname: str) -> dict[str, ProjectRole | None]:
+        """Every user of the app, by username, with their role in project *project_dirname*; None for a user with no access."""
         sql = """
-            SELECT users.username, level FROM users
+            SELECT users.username, role FROM users
             LEFT JOIN project_access ON project_access.username = users.username AND project_dirname = ?
             ORDER BY users.username
         """
         rows = self.core.db.conn.execute(sql, (project_dirname,))
-        return {row["username"]: None if row["level"] is None else AccessLevel(row["level"]) for row in rows}
+        return {row["username"]: None if row["role"] is None else ProjectRole(row["role"]) for row in rows}
 
-    def set_access(self, project_dirname: str, username: str, level: str | None) -> None:
-        """Give user *username* the level *level* in project *project_dirname*: `read`, `propose` or `full`; None takes it away.
+    def set_access(self, project_dirname: str, username: str, role: str | None) -> None:
+        """Give user *username* the role *role* in project *project_dirname*, one of `ProjectRole`; None takes their access away.
 
-        The caller keeps a user with full access in the project. NotFoundError for an unknown user;
-        InvalidOperationError for any other level.
+        The caller keeps a manager in the project. NotFoundError for an unknown user; InvalidOperationError for any
+        other role.
         """
-        if level is not None and level not in AccessLevel:
-            raise InvalidOperationError(f"the level {level} is not read, propose or full")
+        if role is not None and role not in ProjectRole:
+            raise InvalidOperationError(f"the role is one of {', '.join(ProjectRole)}, not '{role}'")
         with self.core.db.transaction() as conn:
             if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone() is None:
                 raise NotFoundError(f"user {username} not found")
-            if level is None:
+            if role is None:
                 conn.execute("DELETE FROM project_access WHERE project_dirname = ? AND username = ?", (project_dirname, username))
             else:
-                sql = "INSERT OR REPLACE INTO project_access (project_dirname, username, level) VALUES (?, ?, ?)"
-                conn.execute(sql, (project_dirname, username, level))
+                sql = "INSERT OR REPLACE INTO project_access (project_dirname, username, role) VALUES (?, ?, ?)"
+                conn.execute(sql, (project_dirname, username, role))
 
 
 def _ensure_dirname(project_dirname: str) -> None:

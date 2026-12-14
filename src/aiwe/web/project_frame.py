@@ -9,7 +9,7 @@ from aiwe.core.api import Api
 
 
 def project_frame(api: Api, request: Request, project_dirname: str, path: str = "") -> dict[str, object]:
-    """The context `project/base.html` needs: the project, the user's level in it, the tree of its files, and its chats.
+    """The context `project/base.html` needs: the project, the user's role in it, the tree of its files, and its chats.
 
     All are read for the signed-in user of *request*. The chats come with their marks. *path* is the file the page
     shows. The tree starts with the folders on the way to it open, and every other closed.
@@ -19,7 +19,7 @@ def project_frame(api: Api, request: Request, project_dirname: str, path: str = 
     open_paths = [parent.as_posix() for parent in PurePosixPath(path).parents][:-1]  # the last one is the project folder
     return {
         "project": api.get_project(current_user, project_dirname),
-        "access": api.get_project_access(current_user, project_dirname),
+        "role": api.get_project_role(current_user, project_dirname),
         "files": api.list_files(current_user, project_dirname, open_paths, all_files),
         "all_files": all_files,
         "open_paths": open_paths,

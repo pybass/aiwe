@@ -1,9 +1,9 @@
-{#- The chats of a project as the chats pane lists them, from `project`, `chats`, `marks`, `access` and
+{#- The chats of a project as the chats pane lists them, from `project`, `chats`, `marks`, `role` and
     `current_chat_number`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
     number: the mark before the title, for a chat that has one. A chat with no title yet is muted. After the title stands
-    how long ago something last happened in the chat. At `full` and at `propose` each chat has a menu, which copies
-    the link to the chat. At `full` it also renames the chat and moves it to the trash or back; at `propose` it
-    names only a chat with no title. The menu and the field that renames the chat are placed by the row of the chat,
+    how long ago something last happened in the chat. For all but a reader each chat has a menu, which copies the link
+    to the chat. A writer and a manager also rename the chat there, and a proposer names only a chat with no title. A
+    manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the row of the chat,
     which gives them an anchor name of its own.
 
     The chats in the trash stand under the rest, folded away with their count; the fold is there only while the
@@ -33,8 +33,8 @@
     {{- chat_mark(mark) -}}
     {{ chat.shown_title }}</a>
   <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
-  {% set can_rename = not chat.in_trash and (access == "full" or not chat.title) %}
-  {% if access != "read" %}
+  {% set can_rename = not chat.in_trash and (role.covers("writer") or not chat.title) %}
+  {% if role != "reader" %}
   <button type="button" class="more" popovertarget="chat-menu-{{ chat.chat_number }}" aria-label="Menu of the chat">⋯</button>
   <div class="menu" id="chat-menu-{{ chat.chat_number }}" popover style="position-anchor: --chat-{{ chat.chat_number }}">
     <div>
@@ -44,9 +44,9 @@
       {# The browser closes the menu when it opens the field. #}
       <button type="button" class="link" commandfor="chat-rename-{{ chat.chat_number }}" command="show-modal">Rename</button>
       {% endif %}
-      {% if access == "full" and chat.in_trash %}
+      {% if role == "manager" and chat.in_trash %}
       <form {{ posts(chat, "restore") }}><button class="link">Restore</button></form>
-      {% elif access == "full" %}
+      {% elif role == "manager" %}
       {# The app refuses a chat where an agent writes. #}
       <form {{ posts(chat, "trash") }}><button class="link"{% if mark == "working" %} disabled title="An agent works here"{% endif %}>Move to trash</button></form>
       {% endif %}

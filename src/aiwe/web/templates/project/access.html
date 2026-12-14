@@ -1,27 +1,27 @@
-{#- Who may open the project, from `levels`: every user by username, with their level, none for a user with no
-    access. Each row but the user's own is a form that sets one level. -#}
+{#- Who may open the project, from `roles`: every user by username, with their role, none for a user with no
+    access. Each row but the user's own is a form that sets one role. -#}
 {% extends "project/settings.html" %}
 {% block title %}Access — {{ project.title }} — aiwe{% endblock %}
 {% block settings %}
 <div class="head">
   <h1>Access</h1>
 </div>
-<p class="muted">Read: sees the chats and files. Propose: also writes proposals, which a user with full access sends. Full: writes to agents, and changes this list.</p>
+<p class="muted">Reader: sees the chats and files. Proposer: also writes proposals, which a writer or a manager sends. Writer: writes to agents, renames chats and deletes files. Manager: also changes the project, its settings and this list, and uses the trash.</p>
 <div class="sheet">
   <ul class="rows">
-    {% for username, level in levels.items() %}
+    {% for username, user_role in roles.items() %}
     <li class="row">
       {% if username == request.state.user.username %}
-      <span><b>{{ username }}</b> <span class="muted">{{ level }}, you</span></span>
+      <span><b>{{ username }}</b> <span class="muted">{{ user_role }}, you</span></span>
       {% else %}
       <b>{{ username }}</b>
       <form class="line" method="post" action="/projects/{{ project.dirname }}/settings/access">
         <input type="hidden" name="username" value="{{ username }}">
-        <select name="level" aria-label="Access of {{ username }}">
-          <option value=""{% if level is none %} selected{% endif %}>No access</option>
-          <option value="read"{% if level == "read" %} selected{% endif %}>Read</option>
-          <option value="propose"{% if level == "propose" %} selected{% endif %}>Propose</option>
-          <option value="full"{% if level == "full" %} selected{% endif %}>Full</option>
+        <select name="role" aria-label="Role of {{ username }}">
+          <option value="none"{% if user_role is none %} selected{% endif %}>No access</option>
+          {% for value in all_roles %}
+          <option value="{{ value }}"{% if user_role == value %} selected{% endif %}>{{ value | capitalize }}</option>
+          {% endfor %}
         </select>
         <button>Save</button>
       </form>

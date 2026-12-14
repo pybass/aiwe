@@ -12,8 +12,8 @@ agents work is in [agents-work.md](agents-work.md).
   to the users who may write to it.
 - The admin says which users may create projects. A user who may not works only in the projects other
   users open to them, such as a login for a shared tablet.
-- A deleted user leaves their messages in the chats; their proposals go with them. A user who alone
-  has full access to a project cannot be deleted: nobody could open that project to anyone after.
+- A deleted user leaves their messages in the chats; their proposals go with them. The only manager
+  of a project cannot be deleted: nobody could open that project to anyone after.
 
 ## Passwords
 
@@ -25,17 +25,19 @@ agents work is in [agents-work.md](agents-work.md).
 
 ## Access to a project
 
-- A project is open only to the users on its access list, each at one of three levels: `read`,
-  `propose` or `full`.
-- A user who creates a project gets full access to it.
-- A user with `read` sees the chats, the files and the proposals, and changes nothing.
-- A user with `propose` also creates chats, names a chat that has no title, writes proposals, and
-  changes and deletes their own. It is the level for a user who asks agents through another user.
-- A user with full access writes to the agents open to them, sends and declines proposals, stops
-  agents, renames chats, sets models, uses the trash, deletes files, and changes the access list. They
-  also rename the project and change its folder name. They create chats too, and write no proposal.
-- A user with full access opens the project to other users, at any level, and takes it back. Nobody
-  changes their own level, so a project always keeps a user with full access.
+- A project is open only to the users on its access list, each in one of four roles. Each role can
+  do all that the role before it can, but only a proposer writes proposals.
+  - **reader**: sees the chats, the files and the proposals, and changes nothing.
+  - **proposer**: also creates chats, names a chat that has no title, writes proposals, and changes
+    and deletes their own. It is the role for a user who asks agents through another user.
+  - **writer**: writes to the agents open to them, sends and declines proposals, stops agents,
+    renames chats, sets the model of a chat, deletes files, and clears the marks of new and failed answers.
+    Writes no proposal.
+  - **manager**: also changes the access list, the title and the folder name of the project, its
+    models and its default agent, and puts chats in the trash and takes them back.
+- A user who creates a project is its manager.
+- A manager opens the project to other users, in any role, and takes it back. Nobody changes their
+  own role, so a project always keeps a manager.
 - The admin has no access of their own: a project is open to the admin only when its list names them.
 - To a user it is not open to, a project answers as if it did not exist.
 
@@ -47,9 +49,9 @@ agents work is in [agents-work.md](agents-work.md).
 - The admin opens an agent to a user and closes it. The admin is a user like any other here: they
   write only to the agents open to them.
 - A new agent is open to nobody, and a new user gets no agent.
-- To send a message, a user needs full access to the project and an agent that is open to them. A
-  message added to an answer that is being written is checked the same way.
-- A user with full access and no open agent writes nothing in a chat.
+- To send a message, a user needs to be a writer or a manager of the project, and an agent that is
+  open to them. A message added to an answer that is being written is checked the same way.
+- A writer or a manager with no open agent writes nothing in a chat.
 - Reading is not using the subscription, so it is not checked. Every user of a project sees the
   answers, the steps and the talk of the agents there. An agent gets the messages of every user of a
   chat, as the text of the chat.
@@ -57,8 +59,8 @@ agents work is in [agents-work.md](agents-work.md).
   messages added to the answer, it must be open to every user who wrote one of them. A user deleted
   since has no agent.
 - A question that is refused tells the agent why, and names only the agents it may ask.
-- Stopping an agent, setting its model and naming the default agent of a project need only full
-  access: they start no run.
+- Stopping an agent, setting its model and naming the default agent of a project need only the role
+  for it, with no open agent: they start no run.
 - Closing an agent to a user does not stop an answer it writes for them. Their next message is
   checked anew, and so is the next message added to that answer and the next question of its agent.
 
@@ -67,13 +69,13 @@ agents work is in [agents-work.md](agents-work.md).
 - A proposal is how a user who may write to no agent asks one. They write the message; a user who
   may write to the agent reads it and sends it as their own. A message a person reads and sends
   themselves is that person's use of their subscription.
-- A user with `propose` writes a proposal in a chat: a text, with files. A user with full access
-  writes none: they write to an agent themselves.
+- A proposer writes a proposal in a chat: a text, with files. A writer and a manager write none:
+  they write to an agent themselves.
 - No agent ever gets a proposal. It is not a message: it is not in the text file of the chat, and
   not in the record of any run.
 - Its files are saved to the uploads at once, like the files of a message.
 - Every user of the project sees the proposals of a chat.
-- A user with full access and an open agent sends a proposal. They pick the agent and may change the
+- A writer or a manager with an open agent sends a proposal. They pick the agent and may change the
   text. The message is theirs: it keeps no link to the proposal, and the agent cannot tell who
   proposed.
 - The message gets the files of the proposal that are still in the uploads, and the files the sender
@@ -82,6 +84,6 @@ agents work is in [agents-work.md](agents-work.md).
   proposal at the same moment, one succeeds.
 - While a proposal waits, its author changes its text and deletes it; its files stay as they are.
   Once it is sent or declined it is gone: nothing tells its author.
-- Any user with full access declines a proposal. Its files stay in the uploads.
+- Any writer or manager declines a proposal. Its files stay in the uploads.
 - A user sends each proposal by hand. The app never sends one by itself, and never several at once.
 - In a chat in the trash the proposals are only read.
