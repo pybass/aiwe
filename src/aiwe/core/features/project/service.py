@@ -23,7 +23,8 @@ class ProjectOverview:
     project: Project
     role: ProjectRole  # of the user the list is for
     description: str | None  # the first paragraph of its `README.md` after the title, on one line; None = it has none
-    last_chats: list[Chat]  # the chats outside the trash where something happened last, the latest first: three at most
+    # The chats outside the trash where something happened last, the latest first: three at most, the project chat never
+    last_chats: list[Chat]
     marks: dict[int, ChatMark]  # by chat number: the mark of each chat of the project that has one
     shared_with: list[str]  # the usernames of the other users the project is open to, sorted
     active_at: datetime  # `active_at` of the first of `last_chats`; with no such chat, when the project was created
@@ -137,7 +138,8 @@ class ProjectService(Service):
     def list_projects(self, username: str) -> list[ProjectOverview]:
         """The projects user *username* has access to, in any role, the one where something happened last first.
 
-        Reads `README.md` of every project from the disk, and the chats, the marks and the users of every project.
+        What happens in the project chat does not count. Reads `README.md` of every project from the disk, and the
+        chats, the marks and the users of every project.
         """
         conn = self.core.db.conn
         sql = (
@@ -148,8 +150,10 @@ class ProjectService(Service):
         overviews = []
         for row in conn.execute(sql, (username,)).fetchall():
             project = Project.from_row(row)
-            # `list_chats` gives the chat where something happened last first.
-            last_chats = [chat for chat in self.core.services.chat.list_chats(project.dirname) if not chat.in_trash][:3]
+            # `list_chats` gives the chat where something happened last first. The project chat is no content of the
+            # project, so it neither shows here nor moves the project up.
+            chats = self.core.services.chat.list_chats(project.dirname)
+            last_chats = [chat for chat in chats if not chat.in_trash and not chat.key.is_project_chat][:3]
             overviews.append(
                 ProjectOverview(
                     project=project,

@@ -1,8 +1,8 @@
 # Chats
 
-How chats behave in aiwe, in detail: how a chat is made, their titles, the agent a chat starts on, the
-form that sends a message, dictation, their list, the trash, how a chat shows its messages, and the links
-to a chat and to a message. How agents write in a chat is in [agents-work.md](agents-work.md).
+How chats behave in aiwe, in detail: how a chat is made, their titles, the project chat, the agent a chat
+starts on, the form that sends a message, dictation, their list, the trash, how a chat shows its messages,
+and the links to a chat and to a message. How agents write in a chat is in [agents-work.md](agents-work.md).
 
 ## Creating a chat
 
@@ -26,6 +26,22 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
   of a CLI depends on the title. A proposer names only a chat that has no title.
 - A title is one line. A chat with no title shows as `Untitled`: on a page, in its text file and in
   a commit.
+
+## The project chat
+
+- Every project has chat 0, for requests about the project itself: its `README.md`, its rules, the order
+  of its files, cleanup. So such a request does not land in a chat about something else.
+- It is there in every project, new and old, with no setup. It is stored with its first message, as any
+  chat. Until then its page is like the page of a new chat. For a manager it has a line that says what
+  the chat is for.
+- It has no title, and no agent gives it one. It shows as `Project` wherever a title stands: on a page,
+  in its text file and in a commit. A page shows an icon beside the name.
+- It cannot be renamed or put in the trash.
+- Only a manager writes there: to agents, a stop, the models of the chat, the marks it clears. Nobody
+  writes a proposal there. Who is a manager is in [users.md](users.md#access-to-a-project).
+- Only a manager sees it in the list of chats. Any user of the project reads it by its link.
+- It is not content: the list of projects does not show it, and what happens in it does not move the
+  project up there.
 
 ## Picking an agent
 
@@ -81,6 +97,7 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 
 - The chats of a project are listed by what happened last: a message was sent, an answer ended, or a
   proposal was written. A chat with none of these stands by its creation.
+- For a manager the project chat stands over the list, apart, with its mark and its time, and no menu.
 - Each chat in the list shows how long ago that was. From a week on it shows the date, in UTC: the
   app does not know the time zone of the user.
 - A chat has at most one mark in the list, the first of these that holds. `working`: an agent writes
@@ -124,8 +141,9 @@ to a chat and to a message. How agents write in a chat is in [agents-work.md](ag
 
 ## Links
 
-- A chat has a number in its project: 1 for the first chat, then the largest plus one. A message has a
-  number in its chat, given the same way; every kind of message counts. Neither ever changes.
+- A chat has a number in its project: 1 for the first chat, then the largest plus one; the project chat
+  is 0. A message has a number in its chat, given the same way; every kind of message counts. Neither
+  ever changes.
 - A user points an agent to another chat with a link: `chats/<chat number>` for a chat,
   `chats/<chat number>#<message number>` for one message of it. It is the end of the address of the
   chat page.

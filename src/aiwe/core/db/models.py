@@ -60,7 +60,7 @@ class ProjectRole(StrEnum):
     WRITER = "writer"  # writes to the agents open to them, sends and declines proposals, stops agents, renames chats,
     # sets the model of a chat, deletes files, clears the marks of new answers; writes no proposal
     MANAGER = "manager"  # also changes who has access, the title, the dirname, the models and the default agent of
-    # the project, and puts chats in the trash and takes them back
+    # the project, puts chats in the trash and takes them back, and alone writes in the project chat
 
     def covers(self, need: ProjectRole) -> bool:
         """Whether a user in this role may do what needs the role *need*: each role may do what the one before may.
@@ -123,7 +123,16 @@ class ChatKey:
     """What names a chat: its project, and its number there."""
 
     project_dirname: str
-    chat_number: int  # 1 for the first chat of the project; never changes
+    chat_number: int  # 1 for the first chat of the project, 0 for its project chat; never changes
+
+    @property
+    def is_project_chat(self) -> bool:
+        """Whether this is chat 0, the project chat: every project has it, for work on the project itself.
+
+        It is stored with its first message, as any chat. It has no title, never goes to the trash, and only a manager
+        writes there.
+        """
+        return self.chat_number == 0
 
 
 @dataclass(frozen=True)
@@ -160,7 +169,7 @@ class Chat:
 
     project_dirname: str
     chat_number: int
-    title: str  # any text on one line, not unique; empty until an agent or the user names the chat
+    title: str  # any text on one line, not unique; empty until an agent or the user names the chat, always in chat 0
     in_trash: bool  # the user put it in the trash: nobody writes there, and the search of an agent skips its text file
     created_at: datetime
     # Not in the row: when something last happened in the chat. A message was sent there, an answer ended, or a
@@ -186,7 +195,9 @@ class Chat:
 
     @property
     def shown_title(self) -> str:
-        """The title as people and agents read it: `Untitled` while the chat has none."""
+        """The title as people and agents read it: `Project` for the project chat, `Untitled` for a chat with none."""
+        if self.key.is_project_chat:
+            return "Project"
         return self.title or "Untitled"
 
 

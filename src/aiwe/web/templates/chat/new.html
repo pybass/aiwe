@@ -1,17 +1,26 @@
-{#- The page of a new chat. No chat is made yet, so it has no messages: only what the user may write, which is
-    `chat/form.html`. The first message or proposal makes the chat, and the page of that chat opens. -#}
+{#- The page of a chat not stored yet: a new chat, or the project chat before its first message, with `project_chat`.
+    It has no messages: only what the user may write, which is `chat/form.html`. The first message or proposal stores
+    the chat, and the page of that chat opens. To a manager an empty project chat says what it is for. -#}
 {% extends "project/base.html" %}
-{% block title %}New chat — aiwe{% endblock %}
+{% block title %}{{ "Project" if project_chat else "New chat" }} — aiwe{% endblock %}
 {% block breadcrumb %}
 {{ super() }}
 <span class="muted">/</span>
+{% if project_chat %}
+<span aria-current="page"><svg class="project-icon" aria-hidden="true"><use href="#icon-project"/></svg>Project</span>
+{% else %}
 <span aria-current="page">New chat</span>
+{% endif %}
 {% endblock %}
 {% block project %}
 {# The box the page of a chat has its messages in: it takes the height the form leaves, and the script of the form
    looks for it. #}
 <div class="messages">
+  {% if project_chat and role == "manager" %}
+  <div><p class="muted"><b>The chat of the project itself.</b> Ask here about the project, not its content: what <code>README.md</code> says, the rules in <code>RULES.md</code>, the order of the files, cleanup. Only managers see this chat in the list and write here.</p></div>
+  {% else %}
   <div><p class="muted">No messages yet.</p></div>
+  {% endif %}
 </div>
 {% include "chat/form.html" %}
 {% endblock %}

@@ -49,7 +49,7 @@ CREATE TABLE project_access (
     -- the files and the proposals. 'proposer': also creates chats, names a chat that has no title, writes proposals,
     -- and changes and deletes their own. 'writer': writes to the agents open to them, sends and declines proposals,
     -- stops agents, renames chats, sets the model of a chat, and deletes files. 'manager': also changes these rows,
-    -- the project and its models, and puts chats in the trash.
+    -- the project and its models, puts chats in the trash, and alone writes in the project chat.
     role TEXT NOT NULL CHECK (role IN ('reader', 'proposer', 'writer', 'manager')),
     PRIMARY KEY (project_dirname, username)
 ) STRICT, WITHOUT ROWID;
@@ -81,8 +81,9 @@ CREATE TABLE agent_access (
 -- A chat is a named line of work in a project.
 CREATE TABLE chats (
     project_dirname TEXT NOT NULL REFERENCES projects(dirname) ON UPDATE CASCADE,
-    -- The number of the chat in its project: 1 for the first, then the largest plus one. It never changes. The page
-    -- of the chat, its text file and a link to it name the chat by it.
+    -- The number of the chat in its project: 1 for the first, then the largest plus one. 0 is the project chat, for
+    -- work on the project itself, stored with its first message. It never changes. The page of the chat, its text
+    -- file and a link to it name the chat by it.
     chat_number INTEGER NOT NULL,
     -- What people see in the list of chats: any text on one line, not unique. Empty until an agent or the user
     -- names the chat.

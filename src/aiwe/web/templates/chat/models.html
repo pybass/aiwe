@@ -31,6 +31,6 @@
   {% if chat is defined %}
   <p class="hint">What each agent writes with in this chat, also when another agent asks it. Default is the setting of the project.</p>
   {% else %}
-  <p class="hint">What each agent writes with in the new chat, also when another agent asks it. A pick is saved with the first message. Default is the setting of the project.</p>
+  <p class="hint">What each agent writes with in {{ "this chat" if project_chat else "the new chat" }}, also when another agent asks it. A pick is saved with the first message. Default is the setting of the project.</p>
   {% endif %}
 </div>

@@ -132,8 +132,9 @@ first chat file.
 ## Showing files
 
 - The list of projects shows each with what its `README.md` says it is: the first paragraph after the
-  title. Beside it stand its chats outside the trash where something happened last, three at most. The
-  project of the latest such chat comes first; a project with no chat stands by its creation.
+  title. Beside it stand its chats outside the trash where something happened last, three at most,
+  without the [project chat](chats.md#the-project-chat). The project of the latest such chat comes first; a
+  project with no chat stands by its creation.
 - A chat there shows its mark and how long ago something happened in it, as in
   [the list of chats](chats.md#the-list-of-chats). The marks are those of the moment the page was
   loaded.

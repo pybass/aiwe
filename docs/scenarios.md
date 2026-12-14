@@ -79,27 +79,29 @@ The cases use three agents:
     open it.
 23. **Point to one message.** The user copies the link to one answer: "Claude, save the table from
     `chats/12#345` to a file." Claude reads that answer, not the whole chat.
+24. **Work on the project itself.** A manager of the trips project opens the Project chat, the chat of
+    the project itself: "Claude, add a rule: give prices in euros." The request does not land in a chat about hotels.
 
 ## Rules for agents
 
-24. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
+25. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule: answer
     in Russian." From then on every agent follows it in every project.
-25. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
+26. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
     weights in grams." From then on every agent follows it in that project.
 
 ## Agents and subscriptions
 
-26. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
+27. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
     to the first user and Codex to the second. Each writes only to their own agent. Both read all
     the answers.
-27. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
+28. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
     a proposal: "Explain fractions with pizza." A parent reads it and sends it to Claude as their
     own message. The kid reads the answer.
-28. **Change before sending.** The parent makes the proposal clearer first, then sends it.
-29. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
+29. **Change before sending.** The parent makes the proposal clearer first, then sends it.
+30. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
 
 ## Projects
 
-30. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
+31. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
     the title "Trips" and changes its folder name to `trips`. The files and the chats stay, and the agents
     remember their work.

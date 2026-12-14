@@ -34,7 +34,8 @@ agents work is in [agents-work.md](agents-work.md).
     renames chats, sets the model of a chat, deletes files, and clears the marks of new and failed answers.
     Writes no proposal.
   - **manager**: also changes the access list, the title and the folder name of the project, its
-    models and its default agent, and puts chats in the trash and takes them back.
+    models and its default agent, and puts chats in the trash and takes them back. Only a manager
+    writes in the [project chat](chats.md#the-project-chat).
 - A user who creates a project is its manager.
 - A manager opens the project to other users, in any role, and takes it back. Nobody changes their
   own role, so a project always keeps a manager.

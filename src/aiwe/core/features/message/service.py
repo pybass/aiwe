@@ -110,6 +110,22 @@ class MessageService(Service):
         """
         return self._send(project_dirname, None, username, agent_name, text, files, None, model_settings)
 
+    def create_project_chat_with_message(
+        self,
+        project_dirname: str,
+        username: str,
+        agent_name: str,
+        text: str,
+        files: list[tuple[str, BinaryIO]],
+        model_settings: dict[str, tuple[str, str | None]],
+    ) -> None:
+        """Store the project chat of the project with the message of user *username* as its first.
+
+        As `create_chat_with_message`, for chat 0. When the chat is stored already, by a first message sent meanwhile,
+        the message goes there, and *model_settings* become its settings all the same.
+        """
+        self._send(project_dirname, 0, username, agent_name, text, files, None, model_settings)
+
     def send_proposal(
         self, proposal_key: ProposalKey, username: str, agent_name: str, text: str, files: list[tuple[str, BinaryIO]]
     ) -> None:
@@ -296,11 +312,14 @@ class MessageService(Service):
         No agent gets it, and the text file of the chat does not hold it. *files* come each as its name and its open
         file, and are saved in the uploads of the project at once, as `send_message` saves the files of a message.
 
-        InvalidOperationError for an empty text, a chat in the trash, or a bad file name. NotFoundError for a key no
-        chat has.
+        InvalidOperationError for an empty text, a chat in the trash, the project chat, or a bad file name. NotFoundError
+        for a key no chat has.
         """
         if not text.strip():
             raise InvalidOperationError("the proposal is empty")
+        # Before the files are saved: a refused proposal leaves none.
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("nobody writes a proposal in the project chat")
         self._get_chat_outside_trash(chat_key)
         root = self.core.projects_dir / chat_key.project_dirname
         attachments = json.dumps([save_upload(root, name, file) for name, file in files], ensure_ascii=False)
@@ -394,7 +413,8 @@ class MessageService(Service):
         """Store the message of user *username* in chat *chat_number* of project *project_dirname*; agent *agent_name* answers it.
 
         The work of `send_message`; gives the key of the chat. None for *chat_number* = the message starts a chat: the
-        transaction that stores the message first makes the chat, with *model_settings* as its settings. With
+        transaction that stores the message first makes the chat. 0 = the transaction first stores the project chat,
+        unless it is there. *model_settings* become settings of the chat in that transaction. With
         *proposal*, a proposal of the chat, the message also gets its files, and the proposal is deleted in that
         transaction.
         """
@@ -413,13 +433,15 @@ class MessageService(Service):
         # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
         with self._lock:
             with self.core.db.transaction() as conn:
+                # Both services write in this transaction: a refusal below undoes the chat too.
                 if chat_number is None:
-                    # Both services write in this transaction: a refusal below undoes the chat too.
                     chat_key = self.core.services.chat.create_chat(project_dirname)
-                    for setting_agent_name, setting in model_settings.items():
-                        self.core.services.agent.set_model_setting(setting_agent_name, chat_key, *setting)
+                elif chat_number == 0:
+                    chat_key = self.core.services.chat.create_project_chat(project_dirname)
                 else:
                     chat_key = ChatKey(project_dirname, chat_number)
+                for setting_agent_name, setting in model_settings.items():
+                    self.core.services.agent.set_model_setting(setting_agent_name, chat_key, *setting)
                 if proposal is not None:
                     # First: a refusal below undoes it, so the proposal goes only when its message is stored.
                     self._delete_proposal(conn, proposal.key)
@@ -676,8 +698,12 @@ class MessageService(Service):
         rows = conn.execute(sql, values).fetchall()
         missed = [(row["agent_name"], with_attachments(row["text"], json.loads(row["attachments"]))) for row in rows]
         new_text = with_attachments(request["text"], json.loads(request["attachments"]))
-        # Only the agent that answers the user titles the chat: an asked one has no token for it.
-        untitled = request["asking"] is None and not self.core.services.chat.get_chat(message_key.chat_key).title
+        # Only the agent that answers the user titles the chat: an asked one has no token for it. The project chat has
+        # no title.
+        chat_key = message_key.chat_key
+        untitled = (
+            request["asking"] is None and not chat_key.is_project_chat and not self.core.services.chat.get_chat(chat_key).title
+        )
         return build_prompt(missed, new_text, seen_error, request["asking"], untitled)
 
     def _finish(self, message_key: MessageKey, agent_name: str, result: AgentRunResult, to_user: bool) -> None:

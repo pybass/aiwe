@@ -58,6 +58,7 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
   a link, a file name, a commit.
 - A number is given in the transaction that stores the row: the largest of the parent plus one. No
   number is given twice: where rows are deleted, the parent keeps the last number it gave.
+- 0 is kept for a thing every parent has. The code gives it by name; the rule above never gives it.
 - A table that holds data of a project starts with `project_dirname`. So the rows of a project are found
   the same way in every table.
 - A column, parameter or variable that holds a key is named for what it points to: `project_dirname`,

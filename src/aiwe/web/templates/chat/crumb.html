@@ -1,3 +1,5 @@
-{#- The title of the open chat, `chat`, at the end of the path in the header. It fetches itself again when `chats`
-    fires in the page: the title may have changed. -#}
-<span aria-current="page" title="{{ chat.shown_title }}" hx-get="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/title" hx-trigger="chats from:body" hx-swap="outerHTML">{{ chat.shown_title }}</span>
+{#- The title of the open chat, `chat`, at the end of the path in the header, with an icon for the project chat. It
+    fetches itself again when `chats` fires in the page: the title may have changed. -#}
+<span aria-current="page" title="{{ chat.shown_title }}" hx-get="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/title" hx-trigger="chats from:body" hx-swap="outerHTML">
+  {%- if chat.chat_number == 0 %}<svg class="project-icon" aria-hidden="true"><use href="#icon-project"/></svg>{% endif -%}
+  {{ chat.shown_title }}</span>

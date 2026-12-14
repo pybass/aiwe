@@ -59,12 +59,29 @@ class ChatService(Service):
             now = datetime.now(UTC).isoformat(timespec="seconds")
             return ChatKey(project_dirname, int(conn.execute(sql, (project_dirname, now, project_dirname)).fetchone()[0]))
 
+    def create_project_chat(self, project_dirname: str) -> ChatKey:
+        """Store chat 0, the project chat, of project *project_dirname* unless it is there, and return its key.
+
+        Only for the transaction that stores a message of the chat: the first one stores the chat. Of two first
+        messages sent at once, the later one finds the chat. NotFoundError for a dirname no project has.
+        """
+        self.core.services.project.get_project(project_dirname)
+        with self.core.db.transaction() as conn:
+            sql = (
+                "INSERT INTO chats (project_dirname, chat_number, title, created_at) VALUES (?, 0, '', ?)"
+                " ON CONFLICT (project_dirname, chat_number) DO NOTHING"
+            )
+            conn.execute(sql, (project_dirname, datetime.now(UTC).isoformat(timespec="seconds")))
+        return ChatKey(project_dirname, 0)
+
     def set_chat_title(self, chat_key: ChatKey, title: str) -> None:
         """Give the chat the title *title*, whatever title it has, and write its text file again: the title is in it.
 
         For the user. The title is stored as `_one_line` gives it. NotFoundError for a key no chat has;
-        InvalidOperationError for an empty title.
+        InvalidOperationError for an empty title, and for the project chat, which has none.
         """
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("the project chat has no title")
         title = _one_line(title)
         with self.core.db.transaction() as conn:
             sql = "UPDATE chats SET title = ? WHERE project_dirname = ? AND chat_number = ?"
@@ -77,8 +94,10 @@ class ChatService(Service):
 
         For an agent: it titles a chat once, and after that only the user changes the title. The text file of the chat
         gets the title when the answer of the agent ends. InvalidOperationError for an empty title, and for a chat
-        that has a title or a key no chat has.
+        that has a title, the project chat, or a key no chat has.
         """
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("the project chat has no title")
         title = _one_line(title)
         with self.core.db.transaction() as conn:
             sql = "UPDATE chats SET title = ? WHERE project_dirname = ? AND chat_number = ? AND title = ''"
@@ -89,8 +108,10 @@ class ChatService(Service):
         """Put the chat in the trash, and its text file with it: nobody writes there, and the search of an agent skips it.
 
         The chat is unread no more. A chat already in the trash stays there. NotFoundError for a key no chat has;
-        InvalidOperationError while an agent writes in the chat.
+        InvalidOperationError for the project chat, and while an agent writes in the chat.
         """
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("the project chat cannot go to the trash")
         with self.core.db.transaction() as conn:
             # One statement checks and sets, so no agent starts in the chat between the two.
             sql = (

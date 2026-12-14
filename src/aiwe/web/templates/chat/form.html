@@ -3,11 +3,24 @@
     is the same form without the agents: it writes a proposal. Anyone else gets a line that says why there is no form.
 
     The page of a chat gives `chat`. The page of a new chat gives none: no chat is made yet. Its form posts to the
-    project, the first message or proposal makes the chat, and the answer opens the page of that chat. -#}
+    project, the first message or proposal makes the chat, and the answer opens the page of that chat. The project
+    chat gives `project_chat` true, stored or not: only a manager writes there.
+
+    `posts_to` is where the form posts, from the project: a chat, a new chat, or the project chat before its first
+    message. -#}
 {% from "model_setting.html" import used_title %}
 {% set proposing = role == "proposer" %}
+{% if chat is defined %}
+{% set posts_to = "chats/" ~ chat.chat_number ~ ("/proposals" if proposing else "/messages") %}
+{% elif project_chat %}
+{% set posts_to = "chats/0/first-message" %}
+{% else %}
+{% set posts_to = "chats/new/" ~ ("proposals" if proposing else "messages") %}
+{% endif %}
 {% if role == "reader" %}
 <p class="muted">You may only read this project.</p>
+{% elif project_chat and role != "manager" %}
+<p class="muted">Only a manager of the project writes in this chat.</p>
 {% elif proposing or open_agents %}
 {# The script shows one of these while the page cannot reach the server or the sign-in is gone. The link opens a new
    tab, so the files picked here stay. #}
@@ -19,7 +32,7 @@
    its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
    on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
    to write. id: on the page of a new chat the lists of models, which stand after the form, are its fields. #}
-<form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/chats/{{ chat.chat_number if chat is defined else "new" }}/{{ "proposals" if proposing else "messages" }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
+<form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/{{ posts_to }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
   {# The form may hold a proposal of the list over it: the script puts its text into the message and its number here.
      The form then sends that proposal as the user's message, or, for its author, gives it the new text. The line
      under this says so, and its button gives the form back. #}

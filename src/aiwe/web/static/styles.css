@@ -1122,6 +1122,26 @@ body:has(.shell) main {
   font-size: .9rem;
 }
 
+/* The project chat stands over the other chats, with a line under it. */
+.chats.project-chat {
+  margin-bottom: .5rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The icon of the project chat, in the list and in the path at the top, drawn as the icons of the tree. */
+.project-icon {
+  width: 1rem;
+  height: 1rem;
+  margin-right: .4rem;
+  vertical-align: -.15rem;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Files */
 
 /* The symbols a tree draws its icons from: they show only where a row uses one. */

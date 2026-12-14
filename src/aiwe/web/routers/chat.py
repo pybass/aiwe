@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from aiwe.core.api import Api
 from aiwe.core.db.models import Agent, Answer, AnswerStatus, Chat, ChatKey, MessageKey, ProposalKey, User, UserMessage
+from aiwe.core.errors import NotFoundError
 from aiwe.web.form import Files, Form
 from aiwe.web.project_frame import project_frame, refresh_panes
 from aiwe.web.templating import templates
@@ -86,13 +87,36 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             "speech_models": api.list_speech_models(current_user),
         }
 
+    def new_chat_page(request: Request, project_dirname: str, project_chat: bool) -> HTMLResponse:
+        """The page of a chat not stored yet: a new chat, or the project chat with *project_chat*. The form alone."""
+        current_user = request.state.user
+        agents = api.list_project_agents(current_user, project_dirname)
+        context = {
+            **project_frame(api, request, project_dirname),
+            **form_parts(current_user, project_dirname, agents, None),
+            # By agent name: what the agent writes with in a new chat, and the models the page offers for it.
+            "model_settings": {
+                agent.name: api.get_new_chat_model_setting(current_user, project_dirname, agent.name) for agent in agents
+            },
+            "project_chat": project_chat,
+        }
+        return templates.TemplateResponse(request, "chat/new.html", context)
+
     # `:int` keeps `new` out: that address is the page of a new chat.
     @router.get("/projects/{project_dirname}/chats/{chat_number:int}", response_class=HTMLResponse)
     def chat_page(request: Request, project_dirname: str, chat_number: int) -> HTMLResponse:
-        """One chat: its messages and proposals, and the form that writes one. The chat is read from then on."""
+        """One chat: its messages and proposals, and the form that writes one. The chat is read from then on.
+
+        The project chat before its first message has the page of a new chat.
+        """
         current_user = request.state.user
         chat_key = ChatKey(project_dirname, chat_number)
-        chat = api.get_chat(current_user, chat_key)
+        try:
+            chat = api.get_chat(current_user, chat_key)
+        except NotFoundError:
+            if not chat_key.is_project_chat:
+                raise
+            return new_chat_page(request, project_dirname, project_chat=True)
         api.mark_chat_read(current_user, chat_key)  # before the chats pane is read, so it shows this chat as read
         messages = api.list_messages(current_user, chat_key)
         agents = api.list_project_agents(current_user, project_dirname)
@@ -103,43 +127,44 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             **form_parts(current_user, project_dirname, agents, last_agent_name),
             # By agent name: what the agent writes with in this chat, and the models the page offers for it.
             "model_settings": {agent.name: api.get_chat_model_setting(current_user, chat_key, agent.name) for agent in agents},
+            "project_chat": chat_key.is_project_chat,
         }
         return templates.TemplateResponse(request, "chat/chat.html", context)
 
     @router.get("/projects/{project_dirname}/chats/new", response_class=HTMLResponse)
     def chat_new_page(request: Request, project_dirname: str) -> HTMLResponse:
         """The page of a new chat of the project: the form alone. It makes no chat: the first message or proposal does."""
-        current_user = request.state.user
-        agents = api.list_project_agents(current_user, project_dirname)
-        context = {
-            **project_frame(api, request, project_dirname),
-            **form_parts(current_user, project_dirname, agents, None),
-            # By agent name: what the agent writes with in a new chat, and the models the page offers for it.
-            "model_settings": {
-                agent.name: api.get_new_chat_model_setting(current_user, project_dirname, agent.name) for agent in agents
-            },
-        }
-        return templates.TemplateResponse(request, "chat/new.html", context)
+        return new_chat_page(request, project_dirname, project_chat=False)
 
     @router.post("/projects/{project_dirname}/chats/new/messages")
     def chat_create_with_message(request: Request, project_dirname: str, form: Form, files: Files) -> Response:
         """Create a chat with the user's message to an agent as its first, with the files added to it, and open the chat.
 
-        The lists of models of the page post `model-<agent name>` and `effort-<agent name>` for each agent: a pick
-        becomes the setting of that agent in the chat. The default posts no model.
+        The lists of models of the page post their picks, as `_model_settings` reads them.
         """
         agent_name = form.get("agent_name")
         if agent_name is None:
             raise HTTPException(status_code=400, detail="pick an agent")
         text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
-        model_settings: dict[str, tuple[str, str | None]] = {}
-        for name, model in form.items():
-            if name.startswith("model-"):
-                setting_agent_name = name.removeprefix("model-")
-                model_settings[setting_agent_name] = (model, form.get(f"effort-{setting_agent_name}"))
+        model_settings = _model_settings(form)
         chat_key = api.create_chat_with_message(request.state.user, project_dirname, agent_name, text, files, model_settings)
         # htmx posted the form: it opens the chat
         return Response(headers={"HX-Redirect": f"/projects/{project_dirname}/chats/{chat_key.chat_number}"})
+
+    @router.post("/projects/{project_dirname}/chats/0/first-message")
+    def project_chat_create(request: Request, project_dirname: str, form: Form, files: Files) -> Response:
+        """Store the project chat with the user's message to an agent as its first, and show the chat anew.
+
+        The lists of models of the page post their picks, as `_model_settings` reads them.
+        """
+        agent_name = form.get("agent_name")
+        if agent_name is None:
+            raise HTTPException(status_code=400, detail="pick an agent")
+        text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
+        model_settings = _model_settings(form)
+        api.create_project_chat_with_message(request.state.user, project_dirname, agent_name, text, files, model_settings)
+        # htmx posted the form: the page of the stored chat comes in place of the page of a new one
+        return Response(headers={"HX-Redirect": f"/projects/{project_dirname}/chats/0"})
 
     @router.post("/projects/{project_dirname}/chats/new/proposals")
     def chat_create_with_proposal(request: Request, project_dirname: str, form: Form, files: Files) -> Response:
@@ -242,6 +267,19 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         return templates.TemplateResponse(request, "chat/models.html", _model_lists(api, request.state.user, chat_key))
 
     return router
+
+
+def _model_settings(form: dict[str, str]) -> dict[str, tuple[str, str | None]]:
+    """The picks of the lists of models on the page of a new chat: the model and the effort, by agent name.
+
+    The lists post `model-<agent name>` and `effort-<agent name>` for each agent. The default posts no model.
+    """
+    model_settings: dict[str, tuple[str, str | None]] = {}
+    for name, model in form.items():
+        if name.startswith("model-"):
+            agent_name = name.removeprefix("model-")
+            model_settings[agent_name] = (model, form.get(f"effort-{agent_name}"))
+    return model_settings
 
 
 def _held_proposal_number(form: dict[str, str]) -> int | None:

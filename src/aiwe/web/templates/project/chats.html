@@ -6,6 +6,10 @@
     manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the row of the chat,
     which gives them an anchor name of its own.
 
+    For a manager the project chat, chat 0, stands over the rest, apart, with an icon and the name `Project`, its mark,
+    and the time once it is stored. It has no menu: it has no title to change and never goes to the trash. `chats`
+    holds it only for a manager.
+
     The chats in the trash stand under the rest, folded away with their count; the fold is there only while the
     trash holds a chat. It starts open on a page that shows a chat of the trash. After that the morph leaves it as the
     user left it: `open` is on the `morphIgnore` list of htmx.
@@ -67,14 +71,30 @@
 {% endmacro %}
 
 {% set trash = chats | selectattr("in_trash") | list %}
-<div id="chats" hx-get="/projects/{{ project.dirname }}/chats{% if current_chat_number %}?current={{ current_chat_number }}{% endif %}" hx-trigger="chats{% if "working" in marks.values() %}, every 1s{% endif %}" hx-swap="outerMorph" hx-sync="queue last">
-  {% if chats | length > trash | length %}
+{% set listed = chats | rejectattr("in_trash") | rejectattr("chat_number", "equalto", 0) | list %}
+<div id="chats" hx-get="/projects/{{ project.dirname }}/chats{% if current_chat_number is not none %}?current={{ current_chat_number }}{% endif %}" hx-trigger="chats{% if "working" in marks.values() %}, every 1s{% endif %}" hx-swap="outerMorph" hx-sync="queue last">
+  {% if role == "manager" %}
+  {% set stored = chats | selectattr("chat_number", "equalto", 0) | first %}
+  <ul class="chats project-chat">
+    <li id="chat-0">
+      <a href="/projects/{{ project.dirname }}/chats/0"{% if current_chat_number == 0 %} aria-current="page"{% endif %} title="The chat of the project itself">
+        <svg class="project-icon" aria-hidden="true"><use href="#icon-project"/></svg>
+        {{- chat_mark(marks.get(0)) -}}
+        Project</a>
+      {% if stored %}
+      <time class="muted" datetime="{{ stored.active_at.isoformat() }}">{{ stored.active_at | age }}</time>
+      {% endif %}
+    </li>
+  </ul>
+  {% endif %}
+  {% if listed %}
   <ul class="chats">
-    {% for chat in chats | rejectattr("in_trash") %}
+    {% for chat in listed %}
     {{ row(chat) }}
     {% endfor %}
   </ul>
-  {% elif not trash %}
+  {% elif not trash and role != "manager" %}
+  {# A manager has the row of the project chat: the line would read as if that chat were missing. #}
   <p class="muted">No chats yet.</p>
   {% endif %}
   {% if trash %}
