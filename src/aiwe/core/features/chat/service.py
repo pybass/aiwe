@@ -1,4 +1,4 @@
-"""The chats of a project: creating one, giving it a title, its way to the trash and back, and their list with its marks."""
+"""The chats of a project: creating one, its title, its pin, its way to the trash and back, and their list with its marks."""
 
 from dataclasses import astuple
 from datetime import UTC, datetime
@@ -107,15 +107,15 @@ class ChatService(Service):
     def trash_chat(self, chat_key: ChatKey) -> None:
         """Put the chat in the trash, and its text file with it: nobody writes there, and the search of an agent skips it.
 
-        The chat is unread no more. A chat already in the trash stays there. NotFoundError for a key no chat has;
-        InvalidOperationError for the project chat, and while an agent writes in the chat.
+        The chat is unread no more, and loses its pin. A chat already in the trash stays there. NotFoundError for a key
+        no chat has; InvalidOperationError for the project chat, and while an agent writes in the chat.
         """
         if chat_key.is_project_chat:
             raise InvalidOperationError("the project chat cannot go to the trash")
         with self.core.db.transaction() as conn:
             # One statement checks and sets, so no agent starts in the chat between the two.
             sql = (
-                "UPDATE chats SET in_trash = 1 WHERE project_dirname = ? AND chat_number = ?"
+                "UPDATE chats SET in_trash = 1, pinned = 0 WHERE project_dirname = ? AND chat_number = ?"
                 " AND NOT EXISTS (SELECT 1 FROM messages"
                 " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number"
                 " AND kind = 'answer' AND finished_at IS NULL)"
@@ -133,6 +133,32 @@ class ChatService(Service):
             if conn.execute(sql, astuple(chat_key)).rowcount == 0:
                 raise NotFoundError(f"chat {chat_key.chat_number} not found")
         self.core.services.message.write_chat_file(chat_key)
+
+    def pin_chat(self, chat_key: ChatKey) -> None:
+        """Pin the chat, so a list of chats sets it over the others. A pinned chat stays pinned.
+
+        NotFoundError for a key no chat has; InvalidOperationError for the project chat, and for a chat in the trash.
+        """
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("the project chat stands over the list already")
+        with self.core.db.transaction() as conn:
+            # One statement checks and sets, so the chat does not go to the trash between the two.
+            sql = "UPDATE chats SET pinned = 1 WHERE project_dirname = ? AND chat_number = ? AND NOT in_trash"
+            if conn.execute(sql, astuple(chat_key)).rowcount == 0:
+                self.get_chat(chat_key)  # NotFoundError for a key no chat has
+                raise InvalidOperationError("the chat is in the trash: restore it first")
+
+    def unpin_chat(self, chat_key: ChatKey) -> None:
+        """Unpin the chat: it goes back to its place in a list of chats. A chat not pinned stays as it is.
+
+        NotFoundError for a key no chat has; InvalidOperationError for the project chat, which is never pinned.
+        """
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("the project chat is never pinned")
+        with self.core.db.transaction() as conn:
+            sql = "UPDATE chats SET pinned = 0 WHERE project_dirname = ? AND chat_number = ?"
+            if conn.execute(sql, astuple(chat_key)).rowcount == 0:
+                raise NotFoundError(f"chat {chat_key.chat_number} not found")
 
     def take_proposal_number(self, chat_key: ChatKey) -> int:
         """The number for a new proposal of the chat: the last one given there plus one, which the chat then keeps.

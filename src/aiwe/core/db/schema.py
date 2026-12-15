@@ -48,7 +48,7 @@ CREATE TABLE project_access (
     -- Each role may do what the one before it may, but only 'proposer' writes proposals. 'reader': sees the chats,
     -- the files and the proposals. 'proposer': also creates chats, names a chat that has no title, writes proposals,
     -- and changes and deletes their own. 'writer': writes to the agents open to them, sends and declines proposals,
-    -- stops agents, renames chats, sets the model of a chat, and deletes files. 'manager': also changes these rows,
+    -- stops agents, renames and pins chats, sets the model of a chat, and deletes files. 'manager': also changes these rows,
     -- the project and its models, puts chats in the trash, and alone writes in the project chat.
     role TEXT NOT NULL CHECK (role IN ('reader', 'proposer', 'writer', 'manager')),
     PRIMARY KEY (project_dirname, username)
@@ -91,6 +91,9 @@ CREATE TABLE chats (
     -- 1 while the chat is in the trash, where the user put it: nobody writes there, and its text file is in a folder
     -- the search of an agent skips. The user may take it back.
     in_trash INTEGER NOT NULL DEFAULT 0 CHECK (in_trash IN (0, 1)),
+    -- 1 while the chat is pinned: the list of chats sets it over the others, for every user of the project.
+    -- Never 1 in the trash: the trash takes the pin away.
+    pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
     -- The `proposal_number` given to the latest proposal written in the chat, a deleted one too. 0 = none was
     -- written. A new proposal gets it plus one, so a number is never given twice.
     last_proposal_number INTEGER NOT NULL DEFAULT 0,

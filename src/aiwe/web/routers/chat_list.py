@@ -1,4 +1,4 @@
-"""The chats of a project around its pages: their list in the chats pane, a title, the trash."""
+"""The chats of a project around its pages: their list in the chats pane, a title, the pin, the trash."""
 
 from fastapi import APIRouter
 from fastapi.requests import Request
@@ -67,5 +67,17 @@ def create_router(api: Api) -> APIRouter:
         if "HX-Request" in request.headers:
             return Response(headers=refresh_panes("chats"))
         return RedirectResponse(f"/projects/{project_dirname}/chats/{chat_number}", status_code=303)
+
+    @router.post("/projects/{project_dirname}/chats/{chat_number:int}/pin")
+    def chat_pin(request: Request, project_dirname: str, chat_number: int) -> Response:
+        """Pin a chat from its menu in the chats pane, by htmx: the page stays and fetches the list of chats again."""
+        api.pin_chat(request.state.user, ChatKey(project_dirname, chat_number))
+        return Response(headers=refresh_panes("chats"))
+
+    @router.post("/projects/{project_dirname}/chats/{chat_number:int}/unpin")
+    def chat_unpin(request: Request, project_dirname: str, chat_number: int) -> Response:
+        """Unpin a chat from its menu in the chats pane, by htmx: the page stays and fetches the list of chats again."""
+        api.unpin_chat(request.state.user, ChatKey(project_dirname, chat_number))
+        return Response(headers=refresh_panes("chats"))
 
     return router

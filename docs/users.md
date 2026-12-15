@@ -31,7 +31,7 @@ agents work is in [agents-work.md](agents-work.md).
   - **proposer**: also creates chats, names a chat that has no title, writes proposals, and changes
     and deletes their own. It is the role for a user who asks agents through another user.
   - **writer**: writes to the agents open to them, sends and declines proposals, stops agents,
-    renames chats, sets the model of a chat, deletes files, and clears the marks of new and failed answers.
+    renames and pins chats, sets the model of a chat, deletes files, and clears the marks of new and failed answers.
     Writes no proposal.
   - **manager**: also changes the access list, the title and the folder name of the project, its
     models and its default agent, and puts chats in the trash and takes them back. Only a manager

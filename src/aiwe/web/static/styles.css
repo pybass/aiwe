@@ -1122,15 +1122,19 @@ body:has(.shell) main {
   font-size: .9rem;
 }
 
-/* The project chat stands over the other chats, with a line under it. */
-.chats.project-chat {
+/* The project chat stands over the other chats, with a line under it, and so do the pinned chats while other chats
+   follow them. */
+.chats.project-chat,
+.chats.pinned:has(+ .chats) {
   margin-bottom: .5rem;
   padding-bottom: .5rem;
   border-bottom: 1px solid var(--line);
 }
 
-/* The icon of the project chat, in the list and in the path at the top, drawn as the icons of the tree. */
-.project-icon {
+/* The icon of the project chat, in the list and in the path at the top, and the icon of a pinned chat, drawn as the
+   icons of the tree. */
+.project-icon,
+.pin-icon {
   width: 1rem;
   height: 1rem;
   margin-right: .4rem;

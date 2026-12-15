@@ -161,4 +161,8 @@ FROM project_access;
 DROP TABLE project_access;
 ALTER TABLE project_access_new RENAME TO project_access;
 """,
+    # v3: a chat may be pinned, so a list of chats keeps it over the others. Every chat starts unpinned.
+    3: """
+ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));
+""",
 }

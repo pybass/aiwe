@@ -98,6 +98,12 @@ and the links to a chat and to a message. How agents write in a chat is in [agen
 - The chats of a project are listed by what happened last: a message was sent, an answer ended, or a
   proposal was written. A chat with none of these stands by its creation.
 - For a manager the project chat stands over the list, apart, with its mark and its time, and no menu.
+- A writer or a manager pins a chat from its menu, for the few chats the users work with for days. The
+  pinned chats stand over the rest, under the project chat, each with a pin icon. Among themselves they
+  are listed as the rest.
+- A pin is the project's, not the user's: every user of the project sees the chat pinned. It stays until
+  a writer or a manager unpins the chat, or the chat goes to the trash. A chat in the trash cannot be
+  pinned.
 - Each chat in the list shows how long ago that was. From a week on it shows the date, in UTC: the
   app does not know the time zone of the user.
 - A chat has at most one mark in the list, the first of these that holds. `working`: an agent writes

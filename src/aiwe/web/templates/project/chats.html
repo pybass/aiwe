@@ -2,9 +2,12 @@
     `current_chat_number`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
     number: the mark before the title, for a chat that has one. A chat with no title yet is muted. After the title stands
     how long ago something last happened in the chat. For all but a reader each chat has a menu, which copies the link
-    to the chat. A writer and a manager also rename the chat there, and a proposer names only a chat with no title. A
-    manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the row of the chat,
-    which gives them an anchor name of its own.
+    to the chat. A writer and a manager also rename the chat there and pin it, and a proposer names only a chat with no
+    title. A manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the
+    row of the chat, which gives them an anchor name of its own.
+
+    The pinned chats stand over the rest, each with a pin icon, and a line divides them from the rest. The trash takes a
+    pin away.
 
     For a manager the project chat, chat 0, stands over the rest, apart, with an icon and the name `Project`, its mark,
     and the time once it is stored. It has no menu: it has no title to change and never goes to the trash. `chats`
@@ -34,6 +37,7 @@
 {% set mark = marks.get(chat.chat_number) %}
 <li id="chat-{{ chat.chat_number }}" style="anchor-name: --chat-{{ chat.chat_number }}">
   <a href="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}"{% if not chat.title %} class="muted"{% endif %}{% if chat.chat_number == current_chat_number %} aria-current="page"{% endif %} title="{{ chat.shown_title }}">
+    {%- if chat.pinned %}<svg class="pin-icon" role="img" aria-label="Pinned"><use href="#icon-pin"/></svg>{% endif -%}
     {{- chat_mark(mark) -}}
     {{ chat.shown_title }}</a>
   <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
@@ -47,6 +51,10 @@
       {% if can_rename %}
       {# The browser closes the menu when it opens the field. #}
       <button type="button" class="link" commandfor="chat-rename-{{ chat.chat_number }}" command="show-modal">Rename</button>
+      {% endif %}
+      {% if role.covers("writer") and not chat.in_trash %}
+      {# By htmx for the chat the page shows too: the page stays, with what its form holds. #}
+      <form hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ 'unpin' if chat.pinned else 'pin' }}" hx-target="closest .menu" hx-swap="delete"><button class="link">{{ "Unpin" if chat.pinned else "Pin" }}</button></form>
       {% endif %}
       {% if role == "manager" and chat.in_trash %}
       <form {{ posts(chat, "restore") }}><button class="link">Restore</button></form>
@@ -88,11 +96,22 @@
   </ul>
   {% endif %}
   {% if listed %}
-  <ul class="chats">
-    {% for chat in listed %}
+  {% set pinned = listed | selectattr("pinned") | list %}
+  {% set rest = listed | rejectattr("pinned") | list %}
+  {% if pinned %}
+  <ul class="chats pinned">
+    {% for chat in pinned %}
     {{ row(chat) }}
     {% endfor %}
   </ul>
+  {% endif %}
+  {% if rest %}
+  <ul class="chats">
+    {% for chat in rest %}
+    {{ row(chat) }}
+    {% endfor %}
+  </ul>
+  {% endif %}
   {% elif not trash and role != "manager" %}
   {# A manager has the row of the project chat: the line would read as if that chat were missing. #}
   <p class="muted">No chats yet.</p>
