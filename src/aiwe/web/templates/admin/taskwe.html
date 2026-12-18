@@ -1,0 +1,52 @@
+{% extends "admin/base.html" %}
+{% block title %}taskwe — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1>taskwe</h1>
+  {% if taskwe_url %}<span class="muted">{{ taskwe_url }}</span>{% endif %}
+</div>
+{% if not taskwe_url %}
+<p class="muted">taskwe is not set: write the table <code>taskwe</code> in <code>config.toml</code>.</p>
+{% endif %}
+<p class="muted">The agent that answers each user in the chat of taskwe. The list offers the agents open to the user.</p>
+<div class="sheet">
+  <ul class="rows">
+    {% for username, stored in taskwe_agents.items() %}
+    {% set open_agents = open_models[username] %}
+    {% set listed = (open_agents[stored.agent_name] | selectattr("name", "equalto", stored.model) | first) if stored else none %}
+    {# What holds is always in the lists, also when the CLI of the agent no longer offers the model or the effort, or has
+       not answered yet: it is then an option of its own. #}
+    {% set offered = listed if listed and stored.effort in listed.effort_choices() else none %}
+    {% set efforts = (offered.efforts if offered else [stored.effort] | select | list) if stored else [] %}
+    <li class="row">
+      <b>{{ username }}</b>
+      <form class="line" method="post" action="/admin/taskwe/{{ username }}">
+        {# `model_setting.js` fills the effort list again when the model changes. #}
+        <span class="model-setting">
+          <select class="model" name="agent_model" aria-label="Agent and model of {{ username }}" autocomplete="off">
+            <option value="" data-efforts="">No agent</option>
+            {% if stored and not offered %}
+            <option value="{{ stored.agent_name }} {{ stored.model }}" data-efforts="{{ stored.effort or '' }}" data-effort="{{ stored.effort or '' }}" selected>{{ stored.agent_name }}: {{ stored.model }}</option>
+            {% endif %}
+            {% for agent_name, models in open_agents.items() %}
+            {% for model in models %}
+            <option value="{{ agent_name }} {{ model.name }}" data-efforts="{{ model.efforts | join(' ') }}" data-effort="{{ model.start_effort() or '' }}"{% if offered and agent_name == stored.agent_name and model.name == stored.model %} selected{% endif %}>{{ agent_name }}: {{ model.title }}</option>
+            {% endfor %}
+            {% endfor %}
+          </select>
+          <select class="effort" name="effort" aria-label="Effort of {{ username }}" autocomplete="off"{% if not efforts %} disabled{% endif %}>
+            {% for effort in efforts %}
+            <option{% if effort == stored.effort %} selected{% endif %}>{{ effort }}</option>
+            {% else %}
+            <option>none</option>
+            {% endfor %}
+          </select>
+        </span>
+        <button>Save</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+<script src="{{ static_with_hash('model_setting.js') }}"></script>
+{% endblock %}

@@ -1,4 +1,7 @@
-"""The `claude` CLI as an agent: the check of its login, its update, its list of models, and one print-mode run per answer."""
+"""The `claude` CLI as an agent: the check of its login, its update, its list of models, and one print-mode run per answer.
+
+A run works in a project folder, with every permission, or is isolated: with the tools of one MCP server and nothing else.
+"""
 
 import contextlib
 import json
@@ -9,11 +12,25 @@ from pathlib import Path
 
 from aiwe.core.db.models import Agent
 from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli, update_cli
-from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep, CliUpdate
+from aiwe.core.features.agent.contract import (
+    AgentCheck,
+    AgentModel,
+    AgentRunListener,
+    AgentRunResult,
+    AgentStep,
+    CliUpdate,
+    McpServer,
+)
 
 _HOME_VARIABLE = "CLAUDE_CONFIG_DIR"
 # No settings of the server's account: its hooks, plugins and MCP servers would run too. The login is not a setting.
 _NO_USER_SETTINGS = ["--setting-sources", "", "--strict-mcp-config"]
+# JSON lines both ways. In: the input stays open for the user's later messages. Out: one line per step, as it happens;
+# print mode gives that only with `--verbose`. Partial messages: each block of the agent also comes piece by piece while
+# it is written, before the line that holds it whole.
+_STREAM = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
+# Holds the token of the MCP server of an isolated run. The CLI puts it into the header itself.
+_TOKEN_VARIABLE = "AIWE_MCP_TOKEN"  # noqa: S105 -- the name of a variable, not a token
 
 
 def check(agent: Agent) -> AgentCheck:
@@ -94,7 +111,42 @@ def run(
     # The CLI lets a command run for 10 minutes at most, and `aiwe ask` waits for another agent for longer. The
     # default stays, 2 minutes: only a command the agent gives a longer time gets it.
     env = cli_env(agent, _HOME_VARIABLE) | env | {"BASH_MAX_TIMEOUT_MS": "86400000"}
-    return run_cli(argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, agent_session_id))
+    return run_cli(argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, agent_session_id, None))
+
+
+def run_isolated(
+    agent: Agent,
+    instructions: str,
+    prompt: str,
+    model: str,
+    effort: str | None,
+    mcp_server: McpServer,
+    listener: AgentRunListener,
+) -> AgentRunResult:
+    """Write one answer to *prompt* with the tools of *mcp_server* alone: no files, no commands, no web.
+
+    *instructions* take the place of the CLI's own system prompt. *model* and *effort* come from `list_models`; None for a
+    model with no levels. The CLI runs in an empty folder that is gone after the run, and keeps no session, so the
+    result names one that nothing can resume. A run whose CLI did not connect to *mcp_server* fails. *listener* and a
+    failed run are as in `run`.
+    """
+    server = {"type": "http", "url": mcp_server.url, "headers": {"Authorization": f"Bearer ${{{_TOKEN_VARIABLE}}}"}}
+    with tempfile.TemporaryDirectory() as folder:
+        # In a file: every user of the server may read a command line.
+        instructions_path = Path(folder) / "instructions.md"
+        instructions_path.write_text(instructions)
+        argv = ["claude", *_STREAM, "--no-session-persistence", *_NO_USER_SETTINGS]
+        argv += ["--tools", "", "--disable-slash-commands", "--restricted"]
+        argv += ["--mcp-config", json.dumps({"mcpServers": {mcp_server.name: server}})]
+        argv += ["--allowedTools", f"mcp__{mcp_server.name}", "--system-prompt-file", str(instructions_path), "--model", model]
+        if effort is not None:
+            argv += ["--effort", effort]
+        # With no tool at all the CLI still puts a file the prompt names as `@/path` into the prompt. The variable turns
+        # that off. `--restricted` is the second protection: it keeps the CLI to the files of its empty folder.
+        env = cli_env(agent, _HOME_VARIABLE) | {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1", _TOKEN_VARIABLE: mcp_server.token}
+        return run_cli(
+            argv, Path(folder), env, listener, lambda cli_input: _Talk(cli_input, Path(folder), prompt, None, mcp_server.name)
+        )
 
 
 class _Talk:
@@ -103,10 +155,14 @@ class _Talk:
     `send` is called from any thread. Everything else runs on the thread that reads the output of the CLI.
     """
 
-    def __init__(self, cli_input: CliInput, cwd: Path, prompt: str, agent_session_id: str | None) -> None:
+    def __init__(
+        self, cli_input: CliInput, cwd: Path, prompt: str, agent_session_id: str | None, mcp_server_name: str | None
+    ) -> None:
+        """*mcp_server_name* is the MCP server the run cannot do without; None = it needs none."""
         self._input = cli_input
         self._cwd = cwd
         self._resumed = agent_session_id  # the session the run was asked to resume; None = a new one
+        self._mcp_server_name = mcp_server_name
         self._session: str | None = None  # the session the CLI runs in: every line of its stream names it
         # A message sent too late for the agent's next step gets a turn of its own, which ends with its own result.
         self._texts: list[str] = []  # the text of every turn that ended well
@@ -138,6 +194,12 @@ class _Talk:
                 self._session = event["session_id"]
             if event.get("subtype") == "background_tasks_changed":
                 self._background = bool(event.get("tasks"))  # the line lists every command that runs in the background now
+            if event.get("subtype") == "init" and self._mcp_server_name is not None:
+                servers = {server["name"]: server["status"] for server in event["mcp_servers"]}
+                status = servers.get(self._mcp_server_name)
+                if status != "connected":
+                    # The CLI goes on without the tools, and a model then makes up that it called them.
+                    self._error = f"claude did not connect to the MCP server {self._mcp_server_name}: {status}"
             if event.get("type") == "result":
                 self._ended = True
                 # With its input open the CLI would wait for a message forever, so the input closes at the end of
@@ -191,13 +253,8 @@ class _Talk:
 
 def _run_argv(cwd: Path, agent_session_id: str | None, model: str | None, effort: str | None) -> list[str]:
     """The command of one run of the CLI in *cwd*; *agent_session_id*, *model* and *effort* as in `run`."""
-    # JSON lines both ways. In: the input stays open for the user's later messages. Out: one line per step, as it
-    # happens; print mode gives that only with `--verbose`. Partial messages: each block of the agent also comes
-    # piece by piece while it is written, before the line that holds it whole.
-    argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
-    argv += ["--include-partial-messages"]
     # A headless CLI cannot ask for a permission, so it gets them all.
-    argv += ["--permission-mode", "bypassPermissions", *_NO_USER_SETTINGS]
+    argv = ["claude", *_STREAM, "--permission-mode", "bypassPermissions", *_NO_USER_SETTINGS]
     # The CLI does not read `AGENTS.md` itself with no setting sources. Snapshot off: by default a resumed session
     # reuses the system prompt of its first run, and the app may write `AGENTS.md` again before any run.
     argv += ["--append-system-prompt", (cwd / "AGENTS.md").read_text(), "--system-prompt-snapshot", "off"]

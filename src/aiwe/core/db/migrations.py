@@ -165,4 +165,14 @@ ALTER TABLE project_access_new RENAME TO project_access;
     3: """
 ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1));
 """,
+    # v4: the agent that answers each user in taskwe. No user has one until the admin sets it.
+    4: """
+CREATE TABLE taskwe_agents (
+    username TEXT PRIMARY KEY,
+    agent_name TEXT NOT NULL,
+    model TEXT NOT NULL,
+    effort TEXT,
+    FOREIGN KEY (agent_name, username) REFERENCES agent_access(agent_name, username) ON UPDATE CASCADE ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+""",
 }

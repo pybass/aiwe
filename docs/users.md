@@ -62,6 +62,9 @@ agents work is in [agents-work.md](agents-work.md).
 - A question that is refused tells the agent why, and names only the agents it may ask.
 - Stopping an agent, setting its model and naming the default agent of a project need only the role
   for it, with no open agent: they start no run.
+- The admin names the agent that answers a user in [taskwe](agents-work.md#answering-in-taskwe): one open to
+  that user. With none named, the chat of taskwe is closed to them. Closing the agent to the user takes the
+  name away, and the admin names it again after a reopening.
 - Closing an agent to a user does not stop an answer it writes for them. Their next message is
   checked anew, and so is the next message added to that answer and the next question of its agent.
 

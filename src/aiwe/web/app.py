@@ -15,7 +15,7 @@ from aiwe.config import Config
 from aiwe.core.api import Api
 from aiwe.core.errors import ForbiddenError, InvalidOperationError, NotFoundError, UnauthorizedError
 from aiwe.web.cloudflare_access import RequireCloudflareAccess
-from aiwe.web.routers import admin, agent_api, chat, chat_list, dictation, file, project, user
+from aiwe.web.routers import admin, agent_api, chat, chat_list, dictation, file, project, taskwe_api, user
 
 
 class CheckedStaticFiles(StaticFiles):
@@ -64,15 +64,20 @@ def create_app(api: Api, port: int, config: Config) -> FastAPI:
     # Named by the port: a browser keeps one cookie jar per host, whatever the port, so two apps on 127.0.0.1, such as
     # the dev app and the real one, would overwrite each other's session.
     cookie = f"aiwe_{port}"
-    # For an agent, not a browser: the answer token of the agent opens them, and they come with no `Origin`.
-    agent_paths = {"/api/ask", "/api/title"}
+
+    def is_for_program(request: Request) -> bool:
+        """Whether the path is for a program, not a browser: an agent or taskwe, which a token of its own lets in.
+
+        Such a request comes with no `Origin` and no cookie. Each route there hands its token to `Api`, which checks it.
+        """
+        return request.url.path in {"/api/ask", "/api/title"} or request.url.path.startswith("/api/taskwe/")
 
     def require_own_page(request: Request) -> None:
         """Refuse a write that no page of the app sent: its `Origin` must be the address the request came by.
 
         A browser sends `Origin` with every write, so a write without one is refused too.
         """
-        if request.method in {"GET", "HEAD"} or request.url.path in agent_paths:
+        if request.method in {"GET", "HEAD"} or is_for_program(request):
             return
         # The public name is always HTTPS and a local one plain HTTP: the app itself listens only on 127.0.0.1.
         scheme = "https" if request.url.hostname == public_host else "http"
@@ -82,7 +87,7 @@ def create_app(api: Api, port: int, config: Config) -> FastAPI:
     def require_user(request: Request) -> None:
         """Put the signed-in user in `request.state.user`; only the sign-in and setup pages open without one."""
         request.state.user = None
-        if request.url.path in {"/login", "/setup"} | agent_paths:
+        if request.url.path in {"/login", "/setup"} or is_for_program(request):
             return
         try:
             request.state.user = api.authenticate(request.cookies.get(cookie, ""))
@@ -116,6 +121,7 @@ def create_app(api: Api, port: int, config: Config) -> FastAPI:
     app.include_router(dictation.create_router(api))
     app.include_router(file.create_router(api))
     app.include_router(agent_api.create_router(api))
+    app.include_router(taskwe_api.create_router(api))
 
     @app.exception_handler(ForbiddenError)
     def forbidden(_request: Request, exc: Exception) -> PlainTextResponse:

@@ -1,5 +1,6 @@
 """Reference file: the contract of every operation, for a web route or any other client that acts for a user."""
 
+import secrets
 from collections.abc import Collection
 from pathlib import Path
 from typing import BinaryIO
@@ -16,6 +17,7 @@ from aiwe.core.db.models import (
     ProjectRole,
     Proposal,
     ProposalKey,
+    TaskweAgent,
     User,
     UserMessage,
 )
@@ -27,6 +29,7 @@ from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.features.dictation.state import DictationState
 from aiwe.core.features.file.folder import File, FileEntry
 from aiwe.core.features.project.service import ProjectOverview
+from aiwe.core.features.taskwe.answer import TaskweAnswer
 
 
 class Api:
@@ -1145,6 +1148,96 @@ class Api:
         self._ensure_admin(current_user)
         return self._core.services.agent.reload_models()
 
+    # --- The agents of taskwe ---
+    # taskwe is a task manager on the same server, with a chat for each of its users. Agents of this app answer there. A
+    # username names the same person in both apps. `config.toml` names the taskwe; with none there, no message comes.
+
+    def get_taskwe_url(self, current_user: User) -> str | None:
+        """The address of the taskwe the app was given; None while taskwe is not set. Admin only.
+
+        The app does not check that taskwe answers there.
+        """
+        self._ensure_admin(current_user)
+        return None if self._core.taskwe is None else self._core.taskwe.url
+
+    def list_taskwe_agents(self, current_user: User) -> dict[str, TaskweAgent | None]:
+        """Every user of the app, by username, with the agent that answers them in taskwe. Admin only.
+
+        None for a user with no agent set: the chat of taskwe is closed to them. The model or the effort of an agent may
+        be one its CLI no longer offers, until the admin sets another. With such a model a message fails with the reason its
+        CLI gives. With such an effort the agent answers, at a level its CLI picks.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.taskwe.list_agents()
+
+    def set_taskwe_agent(self, current_user: User, username: str, agent_name: str | None, model: str, effort: str | None) -> None:
+        """Have agent *agent_name* answer user *username* in taskwe, with *model* and *effort*. Admin only.
+
+        It opens the chat of taskwe to the user, and takes the place of the agent that was set. *model* is one of the
+        models `get_app_model_setting` gives for the agent, and *effort* one of its levels, or None for a model that has
+        none. The setting holds from the user's next message, and binds nothing in the projects of this app. It goes
+        when the agent is closed to the user, and does not come back when the agent is opened to them again.
+
+        None for *agent_name* closes the chat of taskwe to the user; *model* and *effort* are then not used, and a user
+        with no agent set is a no-op.
+
+        NotFoundError for a name no agent has; InvalidOperationError for an agent that is not open to the user, an unknown
+        user included, a model the agent's CLI does not offer, or an effort that is not a level of the model.
+        """
+        self._ensure_admin(current_user)
+        if agent_name is None:
+            self._core.services.taskwe.remove_agent(username)
+        else:
+            self._core.services.taskwe.set_agent(username, agent_name, model, effort)
+
+    # --- Answers in taskwe ---
+    # The server of taskwe calls the methods here for its users. No user of this app acts in them: *taskwe_token* is the
+    # check, the token of `config.toml` that the two apps share. A ForbiddenError when it is another one, and while taskwe
+    # is not set. taskwe keeps the chat; this app keeps only the latest answer to each user, in memory.
+
+    def is_taskwe_chat_open(self, taskwe_token: str, username: str) -> bool:
+        """Whether user *username* has an agent that answers them in taskwe. False also for a name no user has."""
+        self._ensure_taskwe(taskwe_token)
+        return self._core.services.taskwe.find_agent(username) is not None
+
+    def start_taskwe_answer(self, taskwe_token: str, username: str, user_token: str, instructions: str, prompt: str) -> None:
+        """Have the agent set for user *username* answer *prompt*, and return at once.
+
+        Follow the answer with `get_taskwe_answer`. It takes the place of the answer before it. *prompt* is all the agent
+        knows: the new message of the user, with whatever of the talk before it taskwe wants the agent to see. The agent
+        remembers nothing of an earlier message. *instructions* are its system prompt.
+
+        The agent has only the tools of the MCP server of taskwe, at `/mcp` of the address in `config.toml`. It sends
+        *user_token* with each call, as `Authorization: Bearer`; taskwe checks by it what the user may do. It reaches no
+        file, no command and no project of this server. Neither the prompt nor the answer is stored. The run spends the
+        limit of the account of the agent.
+
+        The answer has 5 minutes, and then fails. InvalidOperationError for a user with no agent set, and while the agent
+        still writes the last answer to the user.
+        """
+        self._ensure_taskwe(taskwe_token)
+        self._core.services.taskwe.start_answer(username, user_token, instructions, prompt)
+
+    def get_taskwe_answer(self, taskwe_token: str, username: str) -> TaskweAnswer:
+        """The latest answer to user *username*: `writing`, `done` with its text, or `failed` with the reason.
+
+        An answer fails when the agent breaks or ends with no text, when it cannot reach the MCP server of taskwe, when the
+        user stops it, and after 5 minutes. What the agent did with the tools by then stays. The app gives the same answer
+        at every call, until the next message of the user. NotFoundError when it knows no answer to the user: none was
+        asked for since the app started.
+        """
+        self._ensure_taskwe(taskwe_token)
+        return self._core.services.taskwe.get_answer(username)
+
+    def stop_taskwe_answer(self, taskwe_token: str, username: str) -> None:
+        """Stop the agent that writes the answer to user *username*. The call does not wait.
+
+        The answer is `writing` until the agent is gone, seconds at most, then `failed` with the stop as the reason,
+        also when the agent gives its answer at that moment. Nothing happens when no agent writes to the user.
+        """
+        self._ensure_taskwe(taskwe_token)
+        self._core.services.taskwe.stop_answer(username)
+
     # --- Software ---
     # The programs of the server that the app and its agents run. The app installs none and stores nothing of them.
 
@@ -1191,6 +1284,14 @@ class Api:
         """ForbiddenError unless *current_user* is the admin."""
         if not current_user.is_admin:
             raise ForbiddenError("only the admin may do this")
+
+    def _ensure_taskwe(self, taskwe_token: str) -> None:
+        """ForbiddenError unless *taskwe_token* is the one the app shares with its taskwe."""
+        taskwe = self._core.taskwe
+        if taskwe is None:
+            raise ForbiddenError("taskwe is not set in this aiwe: write the table `taskwe` in its `config.toml`")
+        if not secrets.compare_digest(taskwe.token.encode(), taskwe_token.encode()):
+            raise ForbiddenError("this is not the token aiwe shares with taskwe")
 
     def _ensure_access(self, current_user: User, key: str | ChatKey | MessageKey | ProposalKey, need: ProjectRole) -> ProjectRole:
         """The role of *current_user* in the project *key* names or is in, when it covers *need*.

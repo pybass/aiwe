@@ -78,6 +78,20 @@ CREATE TABLE agent_access (
     PRIMARY KEY (agent_name, username)
 ) STRICT, WITHOUT ROWID;
 
+-- The agent that answers a user in taskwe, the task manager that has a chat run by this app. A user with no row has no
+-- such chat. Only the admin changes these rows.
+CREATE TABLE taskwe_agents (
+    -- The same name in both apps.
+    username TEXT PRIMARY KEY,
+    agent_name TEXT NOT NULL,
+    -- A model name from the list of the agent's CLI.
+    model TEXT NOT NULL,
+    -- One of that model's effort levels. NULL = the model has none.
+    effort TEXT,
+    -- Only an agent open to the user: the row goes when the agent is closed to them.
+    FOREIGN KEY (agent_name, username) REFERENCES agent_access(agent_name, username) ON UPDATE CASCADE ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+
 -- A chat is a named line of work in a project.
 CREATE TABLE chats (
     project_dirname TEXT NOT NULL REFERENCES projects(dirname) ON UPDATE CASCADE,

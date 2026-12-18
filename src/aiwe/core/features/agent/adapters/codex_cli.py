@@ -1,4 +1,7 @@
-"""The `codex` CLI as an agent: the check of its login, its update, its models, and one run of its app server per answer."""
+"""The `codex` CLI as an agent: the check of its login, its update, its models, and one run of its app server per answer.
+
+A run works in a project folder, with every permission, or is isolated: with the tools of one MCP server and nothing else.
+"""
 
 import contextlib
 import json
@@ -14,7 +17,15 @@ from typing import Any
 
 from aiwe.core.db.models import Agent
 from aiwe.core.features.agent.cli_process import CHECK_PROMPT, CliInput, check_cli, cli_env, run_cli, update_cli
-from aiwe.core.features.agent.contract import AgentCheck, AgentModel, AgentRunListener, AgentRunResult, AgentStep, CliUpdate
+from aiwe.core.features.agent.contract import (
+    AgentCheck,
+    AgentModel,
+    AgentRunListener,
+    AgentRunResult,
+    AgentStep,
+    CliUpdate,
+    McpServer,
+)
 
 _HOME_VARIABLE = "CODEX_HOME"
 # The first request to an app server. The notifications it turns off carry a text or the output of a command piece by
@@ -35,7 +46,30 @@ _INITIALIZE: dict[str, object] = {
         ]
     },
 }
+# The same for an isolated run: `environments` of a thread and of a turn is an experimental field.
+_INITIALIZE_ISOLATED = _INITIALIZE | {"capabilities": {"experimentalApi": True}}
 _INITIALIZED = json.dumps({"method": "initialized"})  # the notification a client sends after `_INITIALIZE`
+# Holds the token of the MCP server of an isolated run. The CLI puts it into the header itself.
+_TOKEN_VARIABLE = "AIWE_MCP_TOKEN"  # noqa: S105 -- the name of a variable, not a token
+# What an isolated run turns off, only as a second protection: with no environment in its thread the agent reaches no
+# file and no command anyway. A new version of the CLI may bring a tool that is missing here. `code_mode_host` stays on:
+# the agent calls the tools of the MCP server through it.
+_SERVER_FEATURES = [
+    "shell_tool",
+    "unified_exec",
+    "apps",
+    "plugins",
+    "hooks",
+    "browser_use",
+    "computer_use",
+    "image_generation",
+    "in_app_browser",
+    "multi_agent",
+    "view_image",
+    "goals",
+    "memories",
+    "tool_suggest",
+]
 
 
 def check(agent: Agent) -> AgentCheck:
@@ -131,7 +165,56 @@ def run(
     """
     env = cli_env(agent, _HOME_VARIABLE) | env
     argv = ["codex", "app-server"]
-    return run_cli(argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, agent_session_id, model, effort))
+    return run_cli(
+        argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, agent_session_id, model, effort, None)
+    )
+
+
+def run_isolated(
+    agent: Agent,
+    instructions: str,
+    prompt: str,
+    model: str,
+    effort: str | None,
+    mcp_server: McpServer,
+    listener: AgentRunListener,
+) -> AgentRunResult:
+    """Write one answer to *prompt* with the tools of *mcp_server* alone: no files, no commands, no web.
+
+    *instructions* take the place of the CLI's own. *model* and *effort* come from `list_models`; None for a model with no
+    levels. The CLI runs in an empty folder, with a home folder of its own that holds only the login of the agent: the
+    settings, rules and MCP servers of the agent's usual home stay out. Both are gone after the run, with the logs the
+    CLI keeps of the talk. An agent whose login is not in the file `auth.json` of its usual home, but in a keyring, fails.
+    *listener* and a failed run are as in `run`.
+    """
+    env = cli_env(agent, _HOME_VARIABLE)
+    login = Path(env.get(_HOME_VARIABLE) or Path.home() / ".codex") / "auth.json"
+    if not login.is_file():
+        error = "codex keeps the login of this agent in no `auth.json` file, and an isolated agent needs one"
+        return AgentRunResult(text=None, error=error, agent_session_id=None)
+    argv = ["codex", "app-server"]
+    for feature in _SERVER_FEATURES:
+        argv += ["--disable", feature]
+    server = f'url={json.dumps(mcp_server.url)},bearer_token_env_var="{_TOKEN_VARIABLE}"'
+    for setting in (
+        'web_search="disabled"',
+        "project_doc_max_bytes=0",
+        "skills.include_instructions=false",
+        "agents.enabled=false",
+        # Without the approval every call of a tool is refused: nobody is there to allow it.
+        f'mcp_servers.{mcp_server.name}={{{server},default_tools_approval_mode="approve",required=true}}',
+    ):
+        argv += ["-c", setting]
+    with tempfile.TemporaryDirectory() as folder:
+        home, cwd = Path(folder) / "home", Path(folder) / "work"
+        home.mkdir()
+        cwd.mkdir()
+        # A link, not a copy: the CLI renews a login by writing through it, and a copy would keep the new one from the agent.
+        (home / "auth.json").symlink_to(login)
+        env |= {_HOME_VARIABLE: str(home), _TOKEN_VARIABLE: mcp_server.token}
+        return run_cli(
+            argv, cwd, env, listener, lambda cli_input: _Talk(cli_input, cwd, prompt, None, model, effort, instructions)
+        )
 
 
 def _request(request_id: int, method: str, params: Mapping[str, object]) -> str:
@@ -146,8 +229,16 @@ class _Talk:
     """
 
     def __init__(
-        self, cli_input: CliInput, cwd: Path, prompt: str, agent_session_id: str | None, model: str | None, effort: str | None
+        self,
+        cli_input: CliInput,
+        cwd: Path,
+        prompt: str,
+        agent_session_id: str | None,
+        model: str | None,
+        effort: str | None,
+        isolated_instructions: str | None,
     ) -> None:
+        """*isolated_instructions* make the run an isolated one, with them as its instructions; None = a run in a project."""
         self.session: str | None = None  # the thread the run is in, once the server has named it
         self.session_lost = False  # the server no longer has the thread it was asked to resume
         self.texts: list[str] = []  # the answer of every turn that ended well
@@ -156,7 +247,10 @@ class _Talk:
         self._input = cli_input
         self._cwd = cwd
         self._resumed = agent_session_id  # the thread the run was asked to resume; None = a new one
-        self._picked = {key: value for key, value in (("model", model), ("effort", effort)) if value is not None}
+        # What every turn is asked for with, beside its input.
+        self._turn_options: dict[str, object] = {
+            key: value for key, value in (("model", model), ("effort", effort)) if value is not None
+        }
         self._lock = threading.Lock()  # guards `over` and the fields below
         self._waiting = [prompt]  # the texts no turn has got yet, in the order they came
         self._starting = True  # the thread or a turn is asked for, and the server has not answered yet
@@ -168,9 +262,16 @@ class _Talk:
         self._answers: list[str] = []  # the texts of the running turn that the server marked as parts of its answer
         self._last_text: str | None = None  # the last text of the running turn: its answer when the server marked none
         self._text = ""  # the text the agent writes now, as far as it has come
-        # No sandbox and no question: a headless CLI cannot ask for a permission, so it gets them all.
-        thread: dict[str, object] = {"cwd": str(cwd), "sandbox": "danger-full-access", "approvalPolicy": "never"}
-        cli_input.write(_request(1, "initialize", _INITIALIZE))
+        # No question in any run: nobody is there to answer it.
+        thread: dict[str, object] = {"cwd": str(cwd), "approvalPolicy": "never"}
+        if isolated_instructions is None:
+            # A headless CLI cannot ask for a permission, so it gets them all.
+            thread["sandbox"] = "danger-full-access"
+        else:
+            # With no environment the agent has no place where a command runs or a file is read.
+            thread |= {"sandbox": "read-only", "environments": [], "ephemeral": True, "baseInstructions": isolated_instructions}
+            self._turn_options["environments"] = []
+        cli_input.write(_request(1, "initialize", _INITIALIZE if isolated_instructions is None else _INITIALIZE_ISOLATED))
         cli_input.write(_INITIALIZED)
         if agent_session_id is None:
             cli_input.write(_request(2, "thread/start", thread))
@@ -286,7 +387,8 @@ class _Talk:
         self._starting = True
         self._last_request += 1
         self._turn_request = self._last_request
-        turn = {"threadId": self.session, "input": [{"type": "text", "text": text} for text in self._waiting], **self._picked}
+        texts = [{"type": "text", "text": text} for text in self._waiting]
+        turn = {"threadId": self.session, "input": texts, **self._turn_options}
         self._waiting = []
         self._input.write(_request(self._turn_request, "turn/start", turn))
 

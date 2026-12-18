@@ -33,7 +33,8 @@ Features, cases and protections we looked at and decided to keep. Do not propose
 one while its reason holds. One line each: what stays, and why.
 
 - `agent_runs` and `agent_events`: the full record of every agent run. The app does not read it; a person
-  or an agent reads it to study how well the agents work and ask each other.
+  or an agent reads it to study how well the agents work and ask each other. The runs for taskwe are left
+  out: other agents can read the database, and that talk is private.
 - A commit after every answer of an agent, not only when the user saves: it makes the history long, but
   a file an agent damaged comes back as it was after any earlier answer.
 

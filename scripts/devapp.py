@@ -12,6 +12,7 @@ worktree, name the port in `DEVAPP_PORT`.
 
 import argparse
 import http.client
+import http.server
 import inspect
 import json
 import os
@@ -21,11 +22,14 @@ import signal
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
+import tomllib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, override
+from urllib.parse import urlsplit
 
 HOST, PORT = "127.0.0.1", int(os.environ.get("DEVAPP_PORT", "3000"))
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -62,6 +66,11 @@ def request(
         body += f"--{boundary}--\r\n".encode()
         headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         headers["Origin"] = f"http://{HOST}:{PORT}"  # the app takes a write only from a page of its own
+    return send(method, path, headers, body)
+
+
+def send(method: str, path: str, headers: dict[str, str], body: bytes | None) -> Reply:
+    """Send one request as it is given; the script ends when the dev app does not answer."""
     connection = http.client.HTTPConnection(HOST, PORT)
     try:
         connection.request(method, path, body=body, headers=headers)
@@ -162,6 +171,91 @@ def wait(args: argparse.Namespace) -> None:
             if row["question"] is not None:
                 sys.stdout.write(f"question: {row['question']}\n")
             sys.stdout.write(f"{row['text'] or ''}\n")
+
+
+class ToolHandler(http.server.BaseHTTPRequestHandler):
+    """The MCP server of a taskwe with one tool, `save_draft`: it prints each call of the tool and stores nothing."""
+
+    user_token = secrets.token_urlsafe()  # what the agent must send; each run of the script has its own
+
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        """Keep the requests out of the output of the script."""
+
+    def do_POST(self) -> None:
+        """Answer one message of MCP: a request gets its result as JSON, and a notification a 202."""
+        message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.headers["Authorization"] != f"Bearer {self.user_token}":
+            self._reply(401, {})
+            return
+        result: dict[str, object]
+        match message:
+            case {"id": _, "method": "initialize", "params": {"protocolVersion": version}}:
+                server = {"name": "taskwe", "version": "0"}
+                result = {"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": server}
+            case {"id": _, "method": "tools/list"}:
+                fields = {"title": {"type": "string"}, "due": {"type": "string", "description": "a date, YYYY-MM-DD"}}
+                schema = {"type": "object", "properties": fields, "required": ["title"]}
+                result = {"tools": [{"name": "save_draft", "description": "Save a draft of a new task", "inputSchema": schema}]}
+            case {"id": _, "method": "tools/call", "params": {"name": str(name), "arguments": arguments}}:
+                sys.stdout.write(f"tool {name}: {json.dumps(arguments, ensure_ascii=False)}\n")
+                result = {"content": [{"type": "text", "text": "saved"}]}
+            case {"id": request_id}:
+                self._reply(200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": "no such method"}})
+                return
+            case _:
+                self._reply(202, None)
+                return
+        self._reply(200, {"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+    def _reply(self, status: int, answer: dict[str, object] | None) -> None:
+        """Send *status* with *answer* as JSON, or with no body for None."""
+        body = b"" if answer is None else json.dumps(answer).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def taskwe(args: argparse.Namespace) -> None:
+    """Play taskwe: send a message of the user to their agent, give it one tool, and print its calls and the answer.
+
+    The tool is save_draft, with a title and a date. The user is the one of --as. The admin first sets their agent on
+    /admin/taskwe. The address and the token come from the table `taskwe` of data/config.toml: write there a free port
+    of 127.0.0.1, where the tool then is while the command runs, and any token. Exit code 1: the chat is closed to the
+    user, or the answer failed.
+    """
+    path = Path(__file__).resolve().parent.parent / "data" / "config.toml"
+    config = tomllib.loads(path.read_text()).get("taskwe") if path.is_file() else None
+    if config is None:
+        sys.exit(f"no table `taskwe` in {path}")
+    address = urlsplit(config["url"])
+    server = http.server.ThreadingHTTPServer((address.hostname or HOST, address.port or 80), ToolHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    headers = {"Authorization": f"Bearer {config['token']}", "Content-Type": "application/json"}
+
+    def call(method: str, path: str, body: dict[str, str] | None = None) -> Any:  # noqa: ANN401 -- the JSON of any answer
+        data = None if body is None else json.dumps(body).encode()
+        reply = send(method, f"/api/taskwe/users/{args.user}{path}", headers, data)
+        if reply.status >= 400:
+            sys.exit(f"{reply.status} {reply.body}")
+        return json.loads(reply.body)
+
+    if not call("GET", "")["chat_open"]:
+        sys.exit(f"the chat is closed to {args.user}: set their agent on /admin/taskwe")
+    instructions = "You help a user of a task manager. When they tell of something to do, save a draft of it as a task."
+    started = time.monotonic()
+    call("POST", "/answer", {"user_token": ToolHandler.user_token, "instructions": instructions, "prompt": args.text})
+    stopped = False
+    while (answer := call("GET", "/answer"))["status"] == "writing":
+        if args.stop is not None and not stopped and time.monotonic() - started > args.stop:
+            call("POST", "/answer/stop")
+            stopped = True
+        time.sleep(0.2)
+    sys.stdout.write(f"{answer['status']} in {time.monotonic() - started:.1f} s: {answer['text'] or answer['error']}\n")
+    if answer["status"] != "done":
+        sys.exit(1)
 
 
 class Chrome:
@@ -317,6 +411,9 @@ def main() -> None:
     p.add_argument("chat_number", type=int)
     p.add_argument("--timeout", type=float, default=60, help="seconds, default 60")
     p.add_argument("--last", type=int, default=1, metavar="N", help="print the last N answers to the user, default 1")
+    p = command(taskwe)
+    p.add_argument("text", help="the message of the user")
+    p.add_argument("--stop", type=float, metavar="SECONDS", help="stop the agent this long after the message")
     p = command(js)
     p.add_argument("step", nargs="+", metavar="PATH EXPRESSION")
     p.add_argument("--timeout", type=float, default=30, help="seconds for all the steps, default 30")

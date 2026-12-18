@@ -12,6 +12,9 @@ A private web app for a family: long-lived projects worked on with AI agents. It
 - **Your data.** The files and the chats stay on your server. Each family member has a login, and a
   project is open only to the users it names.
 
+aiwe is planned to work closely with [taskwe](https://github.com/pybass/taskwe), a task manager for families
+and small teams, and the two may later merge into one project. So the same person has the same username in both.
+
 **Early development.** Until version 0.1 an update may need a new database: the users, the agents and the
 chats of the app are then gone, and the project folders stay. The app is made for a desktop browser;
 phones are left for later.
@@ -105,6 +108,22 @@ token = "..."
 
 For a voxo on another machine use an `https` address: the token goes with every request. The Admin page
 tells why there is no dictation.
+
+### taskwe
+
+[taskwe](https://github.com/pybass/taskwe) is a task manager for families and small teams. Each of its users may
+chat there with an agent of aiwe. Run both apps on one server, and give a person the same username in both.
+Make up a long token, and give it to taskwe with the address of aiwe. Write the address of taskwe and the same
+token in `config.toml`, then stop and start the app:
+
+```toml
+[taskwe]
+url = "http://127.0.0.1:3000"
+token = "..."
+```
+
+Then set the agent of each user on the taskwe page of Admin. An agent there has only the tools of taskwe. More in
+[Agents](https://github.com/pybass/aiwe/blob/main/docs/agents-work.md#answering-in-taskwe).
 
 ## Docs
 

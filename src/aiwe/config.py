@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aiwe.core.features.dictation.voxo import Voxo
+from aiwe.core.features.taskwe.connection import TaskweConnection
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class Config:
     public_host: str | None  # the name a proxy serves the app by, with no scheme and no port; None = local names only
     cloudflare_access: CloudflareAccess | None  # None = a request under the public host needs no token of Access
     voxo: Voxo | None  # the table `voxo` of the file; None = the app has no dictation
+    taskwe: TaskweConnection | None  # the table `taskwe` of the file; None = no taskwe may ask an agent
 
     @classmethod
     def load(cls, data_dir: Path) -> Config:
@@ -34,13 +36,13 @@ class Config:
         """
         path = data_dir / "config.toml"
         if not path.exists():
-            return cls(public_host=None, cloudflare_access=None, voxo=None)
+            return cls(public_host=None, cloudflare_access=None, voxo=None, taskwe=None)
         try:
             with path.open("rb") as f:
                 values = tomllib.load(f)
         except tomllib.TOMLDecodeError as e:
             raise ValueError(f"{path}: {e}") from e
-        if unknown := values.keys() - {"public_host", "cloudflare_access", "voxo"}:
+        if unknown := values.keys() - {"public_host", "cloudflare_access", "voxo", "taskwe"}:
             raise ValueError(f"{path}: unknown key {', '.join(sorted(unknown))}")
         public_host = values.get("public_host")
         if public_host is not None and not _is_host_name(public_host):
@@ -65,7 +67,16 @@ class Config:
             if not isinstance(voxo["token"], str) or not voxo["token"]:
                 raise ValueError(f"{path}: token of voxo is what `voxo token` prints")
             voxo = Voxo(voxo["url"], voxo["token"])
-        return cls(public_host, access, voxo)
+        taskwe = values.get("taskwe")
+        if taskwe is not None:
+            if not isinstance(taskwe, dict) or taskwe.keys() != {"url", "token"}:
+                raise ValueError(f"{path}: taskwe is a table of url and token, and nothing else")
+            if not isinstance(taskwe["url"], str) or re.fullmatch(r"https?://[a-z0-9.-]+(:\d+)?", taskwe["url"]) is None:
+                raise ValueError(f"{path}: url of taskwe is an address such as http://127.0.0.1:3000, with no path")
+            if not isinstance(taskwe["token"], str) or not taskwe["token"]:
+                raise ValueError(f"{path}: token of taskwe is the one taskwe has for aiwe")
+            taskwe = TaskweConnection(taskwe["url"], taskwe["token"])
+        return cls(public_host, access, voxo, taskwe)
 
 
 def _is_host_name(value: object) -> bool:

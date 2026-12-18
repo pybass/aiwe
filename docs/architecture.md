@@ -98,6 +98,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
   token. The parameter is always named `current_user`.
 - A method for an agent that acts on the app takes the token of the agent's answer in place of a user,
   as `answer_token`. The token is the check.
+- A method for another app takes the token the two apps share, and the username it acts for. The token is the
+  check.
 - Work with no user behind it, such as startup, calls the services directly.
 - The `Api` module is a reference file: each method states who may call it, its effects, and its errors.
 

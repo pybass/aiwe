@@ -30,6 +30,7 @@ from aiwe.core.features.agent.contract import (
     AgentStep,
     CliUpdate,
     Kill,
+    McpServer,
     ModelSetting,
     Send,
 )
@@ -121,7 +122,9 @@ class AgentService(Service):
             old = self.get_agent(agent_name)
             if new_name != agent_name:
                 self._validate_name(new_name)
-                if conn.execute("SELECT 1 FROM messages WHERE agent_name = ? AND finished_at IS NULL", (agent_name,)).fetchone():
+                sql = "SELECT 1 FROM messages WHERE agent_name = ? AND finished_at IS NULL"
+                writes = conn.execute(sql, (agent_name,)).fetchone() is not None
+                if writes or self.core.services.taskwe.is_writing(agent_name):
                     raise InvalidOperationError(f"{agent_name} writes an answer now: rename it when it has finished")
             stored_options = self._stored_options(old.kind, options)
             # `ON UPDATE CASCADE` gives the new name to every row that holds the old one.
@@ -340,11 +343,7 @@ class AgentService(Service):
         if isinstance(scope, ChatKey):
             self.core.services.chat.get_chat(scope)
         if model is not None:
-            offered = next((m for m in self.list_models(agent_name) if m.name == model), None)
-            if offered is None:
-                raise InvalidOperationError(f"{agent_name} offers no model {model}")
-            if effort not in offered.effort_choices():
-                raise InvalidOperationError(f"{effort} is not an effort level of {model}")
+            self.ensure_offered(agent_name, model, effort)
         # `agent_name`, `project_dirname` and `chat_number` of the row: the row of a chat names its project too.
         row = (agent_name, *(astuple(scope) if isinstance(scope, ChatKey) else (scope, None)))
         with self.core.db.transaction() as conn:
@@ -354,6 +353,18 @@ class AgentService(Service):
                     "INSERT INTO model_settings (agent_name, project_dirname, chat_number, model, effort) VALUES (?, ?, ?, ?, ?)"
                 )
                 conn.execute(sql, (*row, model, effort))
+
+    def ensure_offered(self, agent_name: str, model: str, effort: str | None) -> None:
+        """Refuse a model and an effort that a setting of agent *agent_name* cannot name.
+
+        InvalidOperationError for a model that is not one of `list_models`, or an *effort* that is not one of its levels;
+        None is the effort of a model that has none.
+        """
+        offered = next((m for m in self.list_models(agent_name) if m.name == model), None)
+        if offered is None:
+            raise InvalidOperationError(f"{agent_name} offers no model {model}")
+        if effort not in offered.effort_choices():
+            raise InvalidOperationError(f"{effort} is not an effort level of {model}")
 
     def run_agent(
         self,
@@ -401,6 +412,43 @@ class AgentService(Service):
                     return claude_cli.run(agent, cwd, prompt, agent_session_id, model, effort, env, listener)
                 case AgentKind.CODEX_CLI:
                     return codex_cli.run(agent, cwd, prompt, agent_session_id, model, effort, env, listener)
+
+    def run_isolated_agent(
+        self,
+        agent_name: str,
+        instructions: str,
+        prompt: str,
+        model: str,
+        effort: str | None,
+        mcp_server: McpServer,
+        spawned: Callable[[Kill], None],
+    ) -> AgentRunResult:
+        """Have agent *agent_name* write one answer to *prompt* with the tools of *mcp_server* alone; a failed run is a result.
+
+        The agent reaches no file and no command of the server, and no web. It follows *instructions* in place of those
+        of its CLI, in a new session that is gone after the run. *model* and *effort* are as `ensure_offered` takes them. A
+        model the CLI no longer offers fails the run. In place of such an effort the CLI takes another, and nothing tells.
+        *spawned* gets the kill of the run once the agent has started. The run is not recorded: neither the prompt nor the
+        answer is stored anywhere. While the CLI of the agent is being updated, the run fails at once. NotFoundError for a
+        name no agent has.
+        """
+        agent = self.get_agent(agent_name)
+        listener = AgentRunListener(
+            started=lambda _argv, kill, _send: spawned(kill),
+            event=lambda _line: None,
+            step=lambda _step: None,
+            exited=lambda _exit_code, _stderr: None,
+        )
+        cli = self._cli(agent.kind)
+        with self._cli_use(cli) as allowed:
+            if not allowed:
+                error = f"{cli} is being updated: send the message again when it has finished"
+                return AgentRunResult(text=None, error=error, agent_session_id=None)
+            match agent.kind:
+                case AgentKind.CLAUDE_CLI:
+                    return claude_cli.run_isolated(agent, instructions, prompt, model, effort, mcp_server, listener)
+                case AgentKind.CODEX_CLI:
+                    return codex_cli.run_isolated(agent, instructions, prompt, model, effort, mcp_server, listener)
 
     @staticmethod
     def list_software() -> list[Software]:

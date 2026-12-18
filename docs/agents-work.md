@@ -7,7 +7,8 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 ## Principle
 
 - An agent must work here as well as when used directly, such as in its own CLI. The app may slow it
-  a little, never make it worse. Every decision must keep this.
+  a little, never make it worse. Every decision must keep this. The one exception is an agent that
+  [answers in taskwe](#answering-in-taskwe): it is isolated on purpose.
 
 ## Kinds and logins
 
@@ -92,8 +93,9 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   until their messages are stored.
 - `messages` alone holds the meaning of a chat. `agent_runs` and `agent_events` record how an
   agent worked: every run of a CLI and every line it printed, but the pieces of a text or a call
-  that it prints whole in a later line. They are kept to study later how well
-  the agents work and ask each other. A person or an agent reads them by hand; the app does not.
+  that it prints whole in a later line. Only the runs [for taskwe](#answering-in-taskwe) are left out.
+  They are kept to study later how well the agents work and ask each other. A person or an agent reads
+  them by hand; the app does not.
 
 ## Adding to a message
 
@@ -136,6 +138,27 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - The Claude CLI ends a command of an agent after 10 minutes at most. The app raises that limit to a
   day, and the agent asks for the long time itself.
 
+## Answering in taskwe
+
+- [taskwe](https://github.com/pybass/taskwe), a task manager on the same server, has a chat for each of its
+  users, and agents of aiwe answer there. taskwe keeps the chat. Its server sends aiwe each message of a user,
+  asks for the answer, and may stop it.
+- The admin sets on the taskwe page the agent that answers each user, with its model and effort. Who may have
+  one is in [users.md](users.md#access-to-an-agent). It has nothing to do with the model settings of projects.
+- Each message starts a new session. The agent knows only what taskwe sends with the message, and follows the
+  instructions of taskwe in place of those of its CLI.
+- The agent is isolated: it has the tools of taskwe, over MCP, and reaches no file, command or project of the
+  server. A Codex CLI keeps a few tools of its own, and none of them reaches the server.
+- taskwe sends a short token of the user with each message, and the agent calls the tools with it. The token
+  stands in the environment of the CLI, never on its command line, which every user of the server may read.
+- An agent whose CLI does not connect to the tools of taskwe fails: it could otherwise say that it did what it
+  did not.
+- An agent writes one answer to a user at a time. The answer is `writing`, then `done` or `failed`. It fails
+  after 5 minutes, and when the user stops it. What the agent did by then stays.
+- The latest answer to each user lives in memory. A restart of the app forgets it.
+- Nothing of the talk is stored, the record of the run included: other agents can read the database, and the
+  talk is private. So a bad answer cannot be studied later.
+
 ## Ending a CLI
 
 - A CLI runs in a process group of its own. Only that group gets a signal, never a process found by
@@ -168,3 +191,6 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - CLIs change between versions. Check the flags and the output against the real CLI when an
   adapter changes.
 - The Codex adapter talks to `codex app-server`, which Codex marks as experimental.
+- The flags of an [isolated agent](#answering-in-taskwe) name what is off, so a new version of a CLI may bring a
+  tool that is on. Ask such an agent for its tools, and for a file named in the message as `@/path`: the Claude
+  CLI puts such a file into the message itself, with no tool.

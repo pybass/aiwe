@@ -108,3 +108,9 @@ The cases use three agents:
 32. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
     the title "Trips" and changes its folder name to `trips`. The files and the chats stay, and the agents
     remember their work.
+
+## taskwe
+
+33. **A task by voice.** In taskwe, the task manager of the family, a user says: "Remind me to buy milk on
+    Friday." Their agent saves a draft of the task. "No, on Saturday." The agent corrects the draft. It sees
+    the tasks this user may see, and nothing of the projects in aiwe.

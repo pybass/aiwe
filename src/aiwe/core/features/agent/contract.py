@@ -73,6 +73,15 @@ type Send = Callable[[str], bool]
 
 
 @dataclass(frozen=True)
+class McpServer:
+    """The one source of tools of an agent that runs with no access to the server it runs on."""
+
+    name: str  # the CLI names the tools by it, such as `mcp__taskwe__save_draft`: lowercase letters
+    url: str  # where it speaks MCP over HTTP
+    token: str  # what it gets with every request, as `Authorization: Bearer`; a secret, so it goes on no command line
+
+
+@dataclass(frozen=True)
 class AgentStep:
     """One thing an agent did or does now in a run that still goes on; shown while the agent writes, never stored."""
 

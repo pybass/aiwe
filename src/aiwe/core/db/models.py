@@ -119,6 +119,21 @@ class Agent:
 
 
 @dataclass(frozen=True)
+class TaskweAgent:
+    """What answers a user in taskwe: a row in `taskwe_agents`. The admin sets it, and the agent is open to the user."""
+
+    username: str  # the key; the same name in both apps
+    agent_name: str
+    model: str  # a model name from the list of the agent's CLI, which may no longer offer it
+    effort: str | None  # an effort level of the model; None = it has none
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Self:
+        """The setting in a row of `taskwe_agents`."""
+        return cls(username=row["username"], agent_name=row["agent_name"], model=row["model"], effort=row["effort"])
+
+
+@dataclass(frozen=True)
 class ChatKey:
     """What names a chat: its project, and its number there."""
 
