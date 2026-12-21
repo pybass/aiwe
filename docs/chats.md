@@ -80,8 +80,8 @@ and the links to a chat and to a message. How agents write in a chat is in [agen
 
 - A user may say a message in place of typing it. voxo, a speech-to-text service, turns the sound into
   text, which shows in the message while the user speaks.
-- The app reaches voxo by the address and the token of the table `voxo` in `config.toml`. With no table
-  there is no dictation.
+- The app reaches voxo by the address and the token of the table `voxo` in `config.toml`, which the admin
+  writes on the voxo page of Admin or by hand. With no table there is no dictation.
 - The open form has a microphone while voxo answers and has a speech model. The folded form has none.
 - A dictation writes at the cursor of the message. While it listens the message takes no typing: the
   last phrase may still change.

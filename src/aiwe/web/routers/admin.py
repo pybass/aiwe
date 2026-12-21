@@ -1,4 +1,4 @@
-"""The admin pages: the users, the agents, the agents that answer in taskwe, and the software of the server."""
+"""The admin pages: the users, the agents, taskwe and the agents that answer there, voxo, and the software of the server."""
 
 from fastapi import APIRouter
 from fastapi.requests import Request
@@ -141,14 +141,14 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
 
     @router.get("/taskwe", response_class=HTMLResponse)
     def taskwe_page(request: Request) -> HTMLResponse:
-        """Every user, with the form that sets the agent, the model and the effort that answer them in taskwe."""
+        """The form that sets taskwe, whether it answers, and every user with the agent that answers them there."""
         user = request.state.user
         agents = api.list_agents(user)
         access = {agent.name: api.list_agent_access(user, agent.name) for agent in agents}
         models = {agent.name: api.get_app_model_setting(user, agent.name).models for agent in agents}
         taskwe_agents = api.list_taskwe_agents(user)
         context = {
-            "taskwe_url": api.get_taskwe_url(user),
+            "taskwe": api.get_taskwe_state(user),
             "taskwe_agents": taskwe_agents,
             # By username, then by the name of each agent open to the user: the models it offers.
             "open_models": {
@@ -158,6 +158,12 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
         }
         return templates.TemplateResponse(request, "admin/taskwe.html", context)
 
+    @router.post("/taskwe")
+    def taskwe_set(request: Request, form: Form) -> RedirectResponse:
+        """Set the address of taskwe and the token the two apps share; both empty turn taskwe off."""
+        api.set_taskwe_connection(request.state.user, form.get("url", ""), form.get("token", ""))
+        return RedirectResponse("/admin/taskwe", status_code=303)
+
     @router.post("/taskwe/{username}")
     def taskwe_set_agent(request: Request, username: str, form: Form) -> RedirectResponse:
         """Set what answers the user in taskwe; the empty `agent_model` closes the chat of taskwe to them."""
@@ -166,15 +172,22 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of the 
         api.set_taskwe_agent(request.state.user, username, agent_name or None, model, form.get("effort"))
         return RedirectResponse("/admin/taskwe", status_code=303)
 
+    @router.get("/voxo", response_class=HTMLResponse)
+    def voxo_page(request: Request) -> HTMLResponse:
+        """The form that sets voxo, and whether a dictation can start: the speech models, or why none can."""
+        return templates.TemplateResponse(request, "admin/voxo.html", {"dictation": api.get_dictation_state(request.state.user)})
+
+    @router.post("/voxo")
+    def voxo_set(request: Request, form: Form) -> RedirectResponse:
+        """Set the address and the token of voxo; both empty turn dictation off."""
+        api.set_voxo(request.state.user, form.get("url", ""), form.get("token", ""))
+        return RedirectResponse("/admin/voxo", status_code=303)
+
     @router.get("/software", response_class=HTMLResponse)
     def software_page(request: Request) -> HTMLResponse:
-        """The programs the app and its agents run on the server, which of them are missing, and whether dictation works."""
+        """The programs the app and its agents run on the server, and which of them are missing."""
         user = request.state.user
-        context = {
-            "software": api.list_software(user),
-            "search_path": api.get_search_path(user),
-            "dictation": api.get_dictation_state(user),
-        }
+        context = {"software": api.list_software(user), "search_path": api.get_search_path(user)}
         return templates.TemplateResponse(request, "admin/software.html", context)
 
     @router.post("/software/{cli}/update", response_class=HTMLResponse)

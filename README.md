@@ -65,7 +65,8 @@ Delete a copy you no longer need.
 ## Setup
 
 What the admin sets on the server, beyond the pages of the app. The app reads `config.toml` in the data
-dir when it starts. With a key it does not know in the file, it does not start.
+dir when it starts. With a key it does not know in the file, it does not start. The tables `voxo` and
+`taskwe` are read at every use, so a change of them works at once; their pages in Admin write them too.
 
 ### Agents
 
@@ -97,8 +98,8 @@ Access is such a proxy, with a second sign-in in front of the app. The setup, st
 ### Dictation
 
 The form of a chat has a microphone when the app is given a [voxo](https://github.com/pybass/voxo) that
-runs with a speech model: `uv tool install voxo`, `voxo download parakeet-v3`, `voxo start`. Write its
-address and the token that `voxo token` prints in `config.toml`, then stop and start the app:
+runs with a speech model: `uv tool install voxo`, `voxo download parakeet-v3`, `voxo start`. On the voxo
+page of Admin, set its address and the token that `voxo token` prints, or write them in `config.toml`:
 
 ```toml
 [voxo]
@@ -106,15 +107,16 @@ url = "http://127.0.0.1:7711"
 token = "..."
 ```
 
-For a voxo on another machine use an `https` address: the token goes with every request. The Admin page
-tells why there is no dictation.
+That page tells why there is no dictation.
+
+For a voxo on another machine use an `https` address: the token goes with every request.
 
 ### taskwe
 
 [taskwe](https://github.com/pybass/taskwe) is a task manager for families and small teams. Each of its users may
 chat there with an agent of aiwe. Run both apps on one server, and give a person the same username in both.
-Make up a long token, and give it to taskwe with the address of aiwe. Write the address of taskwe and the same
-token in `config.toml`, then stop and start the app:
+Make up a long token, and give it to taskwe with the address of aiwe. On the taskwe page of Admin, set the address
+of taskwe and the same token, or write them in `config.toml`:
 
 ```toml
 [taskwe]
@@ -122,7 +124,8 @@ url = "http://127.0.0.1:3000"
 token = "..."
 ```
 
-Then set the agent of each user on the taskwe page of Admin. An agent there has only the tools of taskwe. More in
+Then set the agent of each user on that page. An agent
+there has only the tools of taskwe. More in
 [Agents](https://github.com/pybass/aiwe/blob/main/docs/agents-work.md#answering-in-taskwe).
 
 ## Docs

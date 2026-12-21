@@ -3,11 +3,23 @@
 {% block admin %}
 <div class="head">
   <h1>taskwe</h1>
-  {% if taskwe_url %}<span class="muted">{{ taskwe_url }}</span>{% endif %}
 </div>
-{% if not taskwe_url %}
-<p class="muted">taskwe is not set: write the table <code>taskwe</code> in <code>config.toml</code>.</p>
+<p class="muted">The task manager whose users chat with agents of this app. It sends the token with every request.</p>
+<form class="line" method="post" action="/admin/taskwe">
+  <label>Address <input name="url" value="{{ taskwe.url or '' }}" placeholder="http://127.0.0.1:3000" autocomplete="off"></label>
+  {# Never filled: the saved token is not shown again. #}
+  <label>Token <input name="token" type="password" placeholder="the one taskwe has for aiwe" autocomplete="off"></label>
+  <button>Save</button>
+</form>
+<p class="hint">Saved in the table <code>taskwe</code> of <code>config.toml</code>, which you may also edit by hand. Each save takes both. Save both empty to turn taskwe off.</p>
+{% if taskwe.problem %}
+<p class="error">{{ taskwe.problem }}</p>
+{% elif not taskwe.url %}
+<p class="muted">taskwe is not set.</p>
+{% else %}
+<p>taskwe answers.</p>
 {% endif %}
+<h2>Agents</h2>
 <p class="muted">The agent that answers each user in the chat of taskwe. The list offers the agents open to the user.</p>
 <div class="sheet">
   <ul class="rows">

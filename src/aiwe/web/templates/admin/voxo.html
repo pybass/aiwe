@@ -1,0 +1,28 @@
+{% extends "admin/base.html" %}
+{% block title %}voxo — aiwe{% endblock %}
+{% block admin %}
+<div class="head">
+  <h1>voxo</h1>
+</div>
+<p class="muted">voxo turns speech into text: with it the form of a chat has a microphone.</p>
+<form class="line" method="post" action="/admin/voxo">
+  <label>Address <input name="url" value="{{ dictation.url or '' }}" placeholder="http://127.0.0.1:7711" autocomplete="off"></label>
+  {# Never filled: the saved token is not shown again. #}
+  <label>Token <input name="token" type="password" placeholder="what voxo token prints" autocomplete="off"></label>
+  <button>Save</button>
+</form>
+<p class="hint">Saved in the table <code>voxo</code> of <code>config.toml</code>, which you may also edit by hand. Each save takes both. Save both empty to turn dictation off.</p>
+{% if dictation.url %}
+{% if dictation.problem %}
+<p class="error">{{ dictation.problem }}</p>
+{% else %}
+<p>Speech models: {{ dictation.models|join(", ") }}</p>
+{% endif %}
+{% elif dictation.problem.startswith("voxo is not set") %}
+{# Not an error: dictation is optional. #}
+<p class="muted">{{ dictation.problem }}</p>
+{% else %}
+{# A wrong config.toml: it leaves no address. #}
+<p class="error">{{ dictation.problem }}</p>
+{% endif %}
+{% endblock %}

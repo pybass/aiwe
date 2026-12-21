@@ -4,7 +4,7 @@ from fastapi.responses import PlainTextResponse
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from aiwe.config import CloudflareAccess
+from aiwe.core.config import CloudflareAccess
 
 
 class RequireCloudflareAccess:

@@ -1,6 +1,5 @@
 """Reference file: the contract of every operation, for a web route or any other client that acts for a user."""
 
-import secrets
 from collections.abc import Collection
 from pathlib import Path
 from typing import BinaryIO
@@ -30,6 +29,7 @@ from aiwe.core.features.dictation.state import DictationState
 from aiwe.core.features.file.folder import File, FileEntry
 from aiwe.core.features.project.service import ProjectOverview
 from aiwe.core.features.taskwe.answer import TaskweAnswer
+from aiwe.core.features.taskwe.service import TaskweState
 
 
 class Api:
@@ -50,8 +50,8 @@ class Api:
       an agent for a user says so: it is a ForbiddenError when the agent is not open to that user. Reading is not
       checked: a user sees every answer in a project they have access to, whoever the agent is open to.
     - The app has one admin: the first user, made by `create_first_admin`. Nobody else becomes one, and the admin
-      cannot be deleted. Only the admin may call the methods marked "admin only": they manage the users and the
-      agents, and show the software of the server and the state of dictation.
+      cannot be deleted. Only the admin may call the methods marked "admin only": they manage the users, the
+      agents, voxo and taskwe, and show the software of the server and whether voxo and taskwe answer.
     - Errors: UnauthorizedError from `authenticate` alone; ForbiddenError when the user may not act; NotFoundError
       for a name that names nothing; InvalidOperationError when the operation would break a rule of the model,
       listed per method. The web app maps them to a redirect to the sign-in page (401 for a fetch by htmx), 403, 404 and 400.
@@ -787,20 +787,33 @@ class Api:
         self._core.services.message.send_proposal(proposal_key, current_user.username, agent_name, text, files)
 
     # --- Dictation ---
-    # A user may say a message in place of typing it. voxo, a speech-to-text service, turns the sound into text. A core
-    # built with a `Voxo` reaches voxo at that address, with that token. In any other core voxo is not set, and no
-    # dictation can start. The app stores nothing of a dictation, and a dictation belongs to no project and no chat.
-    # The methods any user may call take the user and check nothing of them: that the client holds a `User` is the
-    # check.
+    # A user may say a message in place of typing it. voxo, a speech-to-text service, turns the sound into text. The app
+    # reaches voxo by the table `voxo` of `config.toml`, read at every use. With no table, no dictation can start. The app
+    # stores nothing of a dictation, and a dictation belongs to no project and no chat. The methods any user may call
+    # take the user and check nothing of them: that the client holds a `User` is the check.
+
+    def set_voxo(self, current_user: User, url: str, token: str) -> None:
+        """Have the app reach voxo at *url* with *token*, what `voxo token` prints there. Admin only.
+
+        It writes the table `voxo` of `config.toml`, which the admin may also edit by hand, and keeps the rest of the
+        file as it is, but for the comments between a removed table and the next. It works from the next request on.
+        Both empty remove the table, which turns dictation off. The spaces around each are dropped.
+        InvalidOperationError, and the file is left as it was, for an address that is not `http` or `https` with a
+        host and maybe a port, such as http://127.0.0.1:7711, for a token with a space or a letter outside ASCII, for
+        only one of the two given, and for a file that is wrong already. The call does not check that voxo answers:
+        `get_dictation_state` does.
+        """
+        self._ensure_admin(current_user)
+        self._core.services.dictation.set_voxo(url, token)
 
     def get_dictation_state(self, current_user: User) -> DictationState:
         """Whether a dictation can start now, and why not when none can. Admin only.
 
-        The state has the address of voxo the app was given, None while voxo is not set; the speech models a
-        dictation can use now; and the `problem`: why no dictation can start, in words for the admin. The problem is
-        None when one can start, and then there is at least one model. It tells that voxo is not set, does not answer
-        at its address, refuses the app, or has no model downloaded. The token of voxo is not in the state. Each call
-        asks voxo, which may take seconds.
+        The state has the address of voxo in `config.toml`, None while voxo is not set or the file is wrong; the speech
+        models a dictation can use now; and the `problem`: why no dictation can start, in words for the admin. The
+        problem is None when one can start, and then there is at least one model. It tells that voxo is not set, the
+        file is wrong, voxo does not answer at its address, refuses the app, gives no list of models, or has no model
+        downloaded. The token of voxo is not in the state. Each call asks voxo, which may take seconds.
         """
         self._ensure_admin(current_user)
         return self._core.services.dictation.get_state()
@@ -808,8 +821,8 @@ class Api:
     def list_speech_models(self, current_user: User) -> list[str]:  # noqa: ARG002 -- holding a user is the check
         """The speech models a dictation can use now, by the name voxo gives each. Any user may call.
 
-        Empty while a dictation cannot start: voxo is not set, does not answer, has no model downloaded, or refuses
-        the app. Each call asks voxo, so a model downloaded meanwhile shows at once.
+        Empty while a dictation cannot start: voxo is not set, does not answer, refuses the app, gives no list of
+        models, or has no model downloaded. Each call asks voxo, so a model downloaded meanwhile shows at once.
         """
         return self._core.services.dictation.get_state().models
 
@@ -1150,15 +1163,32 @@ class Api:
 
     # --- The agents of taskwe ---
     # taskwe is a task manager on the same server, with a chat for each of its users. Agents of this app answer there. A
-    # username names the same person in both apps. `config.toml` names the taskwe; with none there, no message comes.
+    # username names the same person in both apps. The table `taskwe` of `config.toml`, read at every use, holds the
+    # address of taskwe and the token the two apps share; with no table, no message comes.
 
-    def get_taskwe_url(self, current_user: User) -> str | None:
-        """The address of the taskwe the app was given; None while taskwe is not set. Admin only.
+    def set_taskwe_connection(self, current_user: User, url: str, token: str) -> None:
+        """Have taskwe at *url* share *token* with the app: taskwe sends it with every request. Admin only.
 
-        The app does not check that taskwe answers there.
+        It writes the table `taskwe` of `config.toml`, which the admin may also edit by hand, and keeps the rest of the
+        file as it is, but for the comments between a removed table and the next. It works from the next request on;
+        an answer that is being written goes on with the address it started with. Both empty remove the table, which
+        turns taskwe off. The spaces around each are dropped. InvalidOperationError, and the file is left as it was,
+        for an address that is not `http` or `https` with a host and maybe a port, such as http://127.0.0.1:3000, for
+        a token with a space or a letter outside ASCII, for only one of the two given, and for a file that is wrong
+        already. The call does not check that taskwe answers: `get_taskwe_state` does.
         """
         self._ensure_admin(current_user)
-        return None if self._core.taskwe is None else self._core.taskwe.url
+        self._core.services.taskwe.set_connection(url, token)
+
+    def get_taskwe_state(self, current_user: User) -> TaskweState:
+        """The address of taskwe in `config.toml`, and why taskwe does not answer there. Admin only.
+
+        The address is None while taskwe is not set, and when the file is wrong: the `problem` then says why. The
+        `problem` is None when the MCP server of taskwe answers at the address, and while taskwe is not set. The
+        token is not checked: only taskwe sends it. Each call asks taskwe, which may take seconds.
+        """
+        self._ensure_admin(current_user)
+        return self._core.services.taskwe.get_state()
 
     def list_taskwe_agents(self, current_user: User) -> dict[str, TaskweAgent | None]:
         """Every user of the app, by username, with the agent that answers them in taskwe. Admin only.
@@ -1192,8 +1222,9 @@ class Api:
 
     # --- Answers in taskwe ---
     # The server of taskwe calls the methods here for its users. No user of this app acts in them: *taskwe_token* is the
-    # check, the token of `config.toml` that the two apps share. A ForbiddenError when it is another one, and while taskwe
-    # is not set. taskwe keeps the chat; this app keeps only the latest answer to each user, in memory.
+    # check, the token the two apps share, from `config.toml`. A ForbiddenError when it is another one, and while taskwe
+    # is not set or the file is wrong. taskwe keeps the chat; this app keeps only the latest
+    # answer to each user, in memory.
 
     def is_taskwe_chat_open(self, taskwe_token: str, username: str) -> bool:
         """Whether user *username* has an agent that answers them in taskwe. False also for a name no user has."""
@@ -1287,11 +1318,8 @@ class Api:
 
     def _ensure_taskwe(self, taskwe_token: str) -> None:
         """ForbiddenError unless *taskwe_token* is the one the app shares with its taskwe."""
-        taskwe = self._core.taskwe
-        if taskwe is None:
-            raise ForbiddenError("taskwe is not set in this aiwe: write the table `taskwe` in its `config.toml`")
-        if not secrets.compare_digest(taskwe.token.encode(), taskwe_token.encode()):
-            raise ForbiddenError("this is not the token aiwe shares with taskwe")
+        if not self._core.services.taskwe.is_shared_token(taskwe_token):
+            raise ForbiddenError("this is not the token aiwe shares with taskwe, or taskwe is not set in this aiwe")
 
     def _ensure_access(self, current_user: User, key: str | ChatKey | MessageKey | ProposalKey, need: ProjectRole) -> ProjectRole:
         """The role of *current_user* in the project *key* names or is in, when it covers *need*.

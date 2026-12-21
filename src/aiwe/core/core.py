@@ -9,12 +9,10 @@ from aiwe.core.errors import AiweError
 from aiwe.core.features.agent.service import AgentService
 from aiwe.core.features.chat.service import ChatService
 from aiwe.core.features.dictation.service import DictationService
-from aiwe.core.features.dictation.voxo import Voxo
 from aiwe.core.features.file.service import FileService
 from aiwe.core.features.git.service import GitService
 from aiwe.core.features.message.service import MessageService
 from aiwe.core.features.project.service import ProjectService
-from aiwe.core.features.taskwe.connection import TaskweConnection
 from aiwe.core.features.taskwe.service import TaskweService
 from aiwe.core.features.user.service import UserService
 
@@ -54,17 +52,9 @@ class Core:
     Core is also the lifecycle: building it starts no work, and only the server calls `start`.
     """
 
-    def __init__(
-        self, data_dir: Path, app_url: str | None = None, voxo: Voxo | None = None, taskwe: TaskweConnection | None = None
-    ) -> None:
-        """*app_url* is where a command an agent runs reaches the server of this core; None = the core has no server.
-
-        *voxo* is where the voxo of a dictation answers; None = no dictation can start. *taskwe* is the taskwe whose
-        users chat with agents of this app; None = there is none.
-        """
+    def __init__(self, data_dir: Path, app_url: str | None = None) -> None:
+        """*app_url* is where a command an agent runs reaches the server of this core; None = the core has no server."""
         self.app_url = app_url
-        self.voxo = voxo
-        self.taskwe = taskwe
         self.data_dir = data_dir.resolve()
         self.projects_dir = self.data_dir / "projects"
         self.projects_dir.mkdir(parents=True, exist_ok=True)

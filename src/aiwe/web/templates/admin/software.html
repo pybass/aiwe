@@ -28,18 +28,6 @@
     </tbody>
   </table>
 </div>
-<h2>Dictation</h2>
-{% if dictation.url %}
-<p>voxo at <code>{{ dictation.url }}</code></p>
-{% if dictation.problem %}
-<p class="error">{{ dictation.problem }}</p>
-{% else %}
-<p>Speech models: {{ dictation.models|join(", ") }}</p>
-{% endif %}
-{% else %}
-{# Not an error: dictation is optional. #}
-<p class="muted">{{ dictation.problem }}</p>
-{% endif %}
 <h2>Where the app looks</h2>
 <p class="muted">The folders of its PATH, set when it started.</p>
 {# A pre: it breaks a long folder anywhere, and a paragraph would push the page wider than the window. #}

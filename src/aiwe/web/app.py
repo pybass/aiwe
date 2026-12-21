@@ -11,8 +11,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from aiwe.config import Config
 from aiwe.core.api import Api
+from aiwe.core.config import Config
 from aiwe.core.errors import ForbiddenError, InvalidOperationError, NotFoundError, UnauthorizedError
 from aiwe.web.cloudflare_access import RequireCloudflareAccess
 from aiwe.web.routers import admin, agent_api, chat, chat_list, dictation, file, project, taskwe_api, user

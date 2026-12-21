@@ -1,12 +1,18 @@
 """The chat of taskwe: the agent that answers each user there, and the answers the agents write."""
 
+import http.client
+import secrets
 import threading
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
+from urllib.parse import urlsplit
 
+from aiwe.core.config import Config
 from aiwe.core.db.models import TaskweAgent
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.agent.contract import AgentRunResult, Kill, McpServer
 from aiwe.core.features.taskwe.answer import AnswerRun, TaskweAnswer
+from aiwe.core.features.taskwe.connection import TaskweConnection
 from aiwe.core.service import Service
 
 if TYPE_CHECKING:  # Core builds the services, so importing it for real here would close a cycle
@@ -16,8 +22,16 @@ if TYPE_CHECKING:  # Core builds the services, so importing it for real here wou
 ANSWER_TIME_LIMIT = 5 * 60
 
 
+@dataclass(frozen=True)
+class TaskweState:
+    """Whether taskwe answers at the address the admin set; asked of taskwe at every call, never stored."""
+
+    url: str | None  # the address of the table `taskwe` in `config.toml`; None = taskwe is not set, or the file is wrong
+    problem: str | None  # why taskwe does not answer there as itself, or why the file is wrong; None = it does, or it is not set
+
+
 class TaskweService(Service):
-    """Owner of `taskwe_agents`, and of the threads in which agents answer the users of taskwe.
+    """Owner of `taskwe_agents`, and of the threads in which agents answer the users of the taskwe of `config.toml`.
 
     taskwe keeps the chat. Here is only the latest answer to each user, in memory: a restart of the app forgets it. No
     run is recorded: every other agent can read the database, and the talk is private.
@@ -38,6 +52,57 @@ class TaskweService(Service):
         for run in runs:
             if run.thread is not None:
                 run.thread.join()
+
+    def set_connection(self, url: str, token: str) -> None:
+        """Write *url* and *token* in the table `taskwe` of `config.toml`, used from the next request on.
+
+        Both empty remove the table, which turns taskwe off. The spaces around each are dropped. An answer that is being
+        written goes on with the address it started with. InvalidOperationError when the file would not load: an
+        address that is not `http` or `https` with a host and maybe a port, a token with a space or a letter outside
+        ASCII, only one of the two given, or a file that is wrong already.
+        """
+        try:
+            Config.save_service(self.core.data_dir, "taskwe", url.strip(), token.strip())
+        except ValueError as e:
+            raise InvalidOperationError(str(e)) from e
+
+    def get_state(self) -> TaskweState:
+        """Whether taskwe answers at its address: its MCP server must refuse a call with no token, as it does.
+
+        The shared token is not checked: only taskwe sends it. The call may wait seconds: 5 for each step of the
+        connection.
+        """
+        try:
+            taskwe = self._find_taskwe()
+        except InvalidOperationError as e:
+            return TaskweState(None, str(e))
+        if taskwe is None:
+            return TaskweState(None, None)
+        address = urlsplit(taskwe.url)
+        connection_type = http.client.HTTPSConnection if address.scheme == "https" else http.client.HTTPConnection
+        connection = connection_type(address.netloc, timeout=5)
+        try:
+            connection.request("POST", "/mcp", b"{}", {"Content-Type": "application/json"})
+            status = connection.getresponse().status
+        except OSError, http.client.HTTPException:
+            return TaskweState(taskwe.url, f"taskwe does not answer at {taskwe.url}")
+        finally:
+            connection.close()
+        if status != 401:
+            return TaskweState(taskwe.url, f"{taskwe.url}/mcp answered {status}, not 401 as taskwe does: is taskwe there?")
+        return TaskweState(taskwe.url, None)
+
+    def is_shared_token(self, token: str) -> bool:
+        """Whether *token* is the one the app shares with taskwe; False while taskwe is not set or `config.toml` is wrong.
+
+        A wrong file is no error here: taskwe calls before any check, and the message of the file would show it the
+        path of the file and its keys.
+        """
+        try:
+            taskwe = self._find_taskwe()
+        except InvalidOperationError:
+            return False
+        return taskwe is not None and secrets.compare_digest(taskwe.token.encode(), token.encode())
 
     def list_agents(self) -> dict[str, TaskweAgent | None]:
         """Every user of the app, by username, with the agent that answers them in taskwe; None for a user with none."""
@@ -76,10 +141,10 @@ class TaskweService(Service):
         takes the place of the one before it. InvalidOperationError when taskwe is not set, for a user with no agent, and
         while the agent writes the answer before.
         """
-        connection = self.core.taskwe
-        if connection is None:
-            raise InvalidOperationError("taskwe is not set: write the table `taskwe` in `config.toml`")
-        mcp_server = McpServer("taskwe", f"{connection.url}/mcp", user_token)
+        taskwe = self._find_taskwe()
+        if taskwe is None:
+            raise InvalidOperationError("taskwe is not set: the admin sets it on the taskwe page of Admin")
+        mcp_server = McpServer("taskwe", f"{taskwe.url}/mcp", user_token)
         # A transaction though it only reads: no agent gets a new name between the read and the start of the run.
         with self.core.db.transaction(), self._lock:
             agent = self.find_agent(username)
@@ -116,6 +181,13 @@ class TaskweService(Service):
             run = self._runs.get(username)
             if run is not None and run.result is None:
                 run.stop("stopped by the user")
+
+    def _find_taskwe(self) -> TaskweConnection | None:
+        """The taskwe of `config.toml`, read now; None while it is not set. InvalidOperationError when the file is wrong."""
+        try:
+            return Config.load(self.core.data_dir).taskwe
+        except ValueError as e:
+            raise InvalidOperationError(str(e)) from e
 
     def _write(self, run: AnswerRun, agent: TaskweAgent, instructions: str, prompt: str, mcp_server: McpServer) -> None:
         """The body of the thread of *run*: have *agent* write the answer within the time limit, and keep what it gave."""

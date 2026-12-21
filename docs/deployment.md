@@ -107,7 +107,8 @@ server, and again when it crashes.
 
 From then on root runs the app, in place of `aiwe start` and `aiwe stop`:
 
-- `systemctl restart aiwe`: after an update of aiwe or a change of `config.toml`.
+- `systemctl restart aiwe`: after an update of aiwe or a change of `config.toml` other than its tables `voxo`
+  and `taskwe`, which work at once.
 - `systemctl status aiwe`: whether it runs.
 - `journalctl -u aiwe`: its output.
 
@@ -237,7 +238,7 @@ team_domain = "myteam.cloudflareaccess.com"
 audience = "the tag from step 3"
 ```
 
-Then restart aiwe: it reads the file only when it starts. With the table `cloudflare_access`, it refuses
+Then restart aiwe: it reads these keys only when it starts. With the table `cloudflare_access`, it refuses
 every request under the public name that did not pass Access, so a mistake in the setup of Cloudflare does
 not open the app.
 
@@ -263,5 +264,5 @@ own, so that other apps of the server can use the same one.
 
 1. As root, create the user `voxo`, the way `aiwe` was created.
 2. As `voxo`, install and start voxo, and print its token with `voxo token`.
-3. As `aiwe`, write the address and the token of voxo in `config.toml`, as the README says under
-   [Dictation](../README.md#dictation). Then restart aiwe.
+3. Set the address and the token of voxo on the voxo page of Admin, as the README says under
+   [Dictation](../README.md#dictation).

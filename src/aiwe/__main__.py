@@ -12,8 +12,8 @@ from pathlib import Path
 import uvicorn
 
 from aiwe.agent_commands import ask, title
-from aiwe.config import Config
 from aiwe.core.api import Api
+from aiwe.core.config import Config
 from aiwe.core.core import Core
 from aiwe.core.errors import AiweError
 from aiwe.daemon import start, stop
@@ -63,7 +63,7 @@ def serve(port: int, data_dir: Path) -> None:
         config = Config.load(data_dir)
     except ValueError as e:
         sys.exit(str(e))
-    core = Core(data_dir, f"http://127.0.0.1:{port}", config.voxo, config.taskwe)
+    core = Core(data_dir, f"http://127.0.0.1:{port}")
     # After its own clean stop, uvicorn sends itself the SIGTERM it got. The default action would end the process
     # before `finally`, with the agents still running; an exit raised from a handler goes through it.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
