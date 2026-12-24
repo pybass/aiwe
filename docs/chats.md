@@ -144,6 +144,8 @@ and the links to a chat and to a message. How agents write in a chat is in [agen
   its CLI gives it now, such as `Opus 5.5`; a model the CLI no longer lists shows by its exact name.
 - The chat shows the text of an agent as Markdown, with every line break kept and its raw HTML as
   text. A message of the user is shown as written.
+- A table wider than its place scrolls sideways by itself, and the page stays still. A table of five columns
+  or more takes the whole width of the page. On a phone a table scrolls from three columns on.
 
 ## Links
 

@@ -4,6 +4,8 @@ This is an aiwe project. The app refreshes this file before every answer. Do not
 
 - Before every answer, reread `README.md`: other chats may have changed it.
 - Use common words, short sentences, and only the detail the task needs, in answers and files.
+- Use a Markdown table only for short values to compare: at most 4 columns, a few words per cell.
+  Put longer notes in a list under it.
 {% if system_project %}
 - This is the system project. Read and change files anywhere on the server when needed for the task.
   Changes outside this folder have no app history and cannot be restored by it. Report each one.

@@ -1355,6 +1355,71 @@ body:has(.shell) main {
   margin-inline: auto;
 }
 
+/* A table of a Markdown text stands in a box: one wider than its box scrolls there, and the page stays still. A word
+   keeps whole, so a column is never squeezed to a few letters. Only a word over the limit of a cell is broken, such
+   as a long address. */
+.markdown .table {
+  margin-block: .75rem;
+  overflow-x: auto;
+}
+
+.markdown :is(th, td) {
+  max-width: 30rem;
+  overflow-wrap: break-word;
+}
+
+/* What the box of a table with many columns measures its width by. */
+.messages,
+.page:has(> .markdown) {
+  container-type: inline-size;
+}
+
+/* Room for the scrollbar is kept as in a chat: without it a table as wide as the page would reach under the
+   scrollbar, and the page would scroll sideways. */
+.page:has(> .markdown) {
+  scrollbar-gutter: stable both-edges;
+}
+
+/* From five columns on a table takes the whole width of the page, and each column is as wide as its text, up to a
+   limit. */
+.markdown .table:has(th:nth-child(5)) {
+  font-size: .9rem;
+}
+
+.markdown .table:has(th:nth-child(5)) table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.markdown .table:has(th:nth-child(5)) :is(th, td) {
+  max-width: 18rem;
+  padding-inline: .5rem;
+}
+
+/* Only a box in the middle of the page can grow to both sides: not one in a list or in the talk of the agents. */
+:not(.talk) > .markdown > .table:has(th:nth-child(5)) {
+  margin-inline: calc(50% - 50cqw);
+}
+
+/* On a phone the text is as wide as the page, so no table grows. A table scrolls from three columns on, and its
+   columns are narrower. */
+@media (max-width: 40rem) {
+  .markdown .table {
+    font-size: .9rem;
+  }
+
+  .markdown .table :is(th, td),
+  .markdown .table:has(th:nth-child(5)) :is(th, td) {
+    max-width: 12rem;
+    padding-inline: .5rem;
+  }
+
+  .markdown .table:has(th:nth-child(3)) table {
+    width: max-content;
+    min-width: 100%;
+  }
+}
+
 .page img {
   max-width: 100%;
 }

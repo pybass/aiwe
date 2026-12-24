@@ -19,6 +19,10 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 _markdown = MarkdownIt("js-default", {"html": False})
 # For the text of a chat: an agent writes it for a terminal, where every line break shows.
 _chat_markdown = MarkdownIt("js-default", {"html": False, "breaks": True})
+# A table cannot scroll by itself: the box around it does.
+for _parser in (_markdown, _chat_markdown):
+    _parser.add_render_rule("table_open", lambda *_: '<div class="table"><table>\n')
+    _parser.add_render_rule("table_close", lambda *_: "</table></div>\n")
 # How a text names a chat of its project, and one message of it: `chats/12`, `chats/12#345`. It is the end of the
 # address of the chat page, and of that page at the message.
 _CHAT_LINK = r"chats/\d+(?:#\d+)?"
@@ -33,6 +37,8 @@ def _render_markdown(text: str, project_dirname: str, path: str | None = None) -
     that message of it. Any other link or image with no scheme and no host leads to a file of the project: from the
     folder of *path*, or from the project folder when it starts with `/` or the text is from no file. Such a link has
     the class `chat-link` or `file-link`.
+
+    Each table stands in a `div` with the class `table`.
     """
     markdown = _chat_markdown if path is None else _markdown
     tokens = markdown.parse(text)

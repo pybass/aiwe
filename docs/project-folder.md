@@ -168,6 +168,7 @@ first chat file.
 - `Show all` gives the folder as it is on the disk, with `.aiwe` whole, as its last folder. The browser
   keeps the choice, one for every project.
 - A file the main view leaves out still opens by its link.
+- The tables of a Markdown file are shown as [in a chat](chats.md#showing-messages).
 - A file in the tree has a menu. It names the size of the file and how long ago it changed, copies its
   path, and downloads the file. The tree fetches a menu when the user opens it.
 - A writer or a manager deletes a file from its menu. Only a file the main view shows goes, and not
