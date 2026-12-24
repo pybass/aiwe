@@ -44,6 +44,16 @@ build:
     rm -rf dist
     uv build --wheel --no-sources
 
+# The server already runs aiwe as docs/deployment.md sets it up, with autostart. The restart stops the agents that write.
+# Put the code of the checkout, released or not, on a server over SSH, as root.
+[group('release')]
+deploy-dev host: build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    wheel=$(basename dist/*.whl)
+    scp "dist/$wheel" "{{host}}:/tmp/$wheel"
+    ssh "{{host}}" "su - aiwe -c 'uv tool install --reinstall /tmp/$wheel' && systemctl restart aiwe && sleep 1 && systemctl is-active aiwe"
+
 # Verify the repo is release-ready: clean tree, HEAD at origin/main tip, version not yet tagged.
 [private]
 release-preflight:

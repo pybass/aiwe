@@ -112,6 +112,29 @@ From then on root runs the app, in place of `aiwe start` and `aiwe stop`:
 - `systemctl status aiwe`: whether it runs.
 - `journalctl -u aiwe`: its output.
 
+## A version not released yet
+
+To try the code of a checkout on the server before a release, run this in the checkout, on your computer. The
+server needs the service from [Autostart](#autostart), and you need SSH access to it as root:
+
+```sh
+just deploy-dev root@server
+```
+
+It builds the checkout as it is, uncommitted changes too, installs it for the user `aiwe` and restarts the app.
+
+- The restart stops the agents that write.
+- The app shows the version in `pyproject.toml`, which may be the same as that of the last release.
+- A new migration changes the real database at the start, and an older version then does not work with it. To go
+  back, you also need the copy the app made, `aiwe.db.v<N>`: what was written after the update is lost.
+
+To go back to the last release, run this on the server as `aiwe`, and then `systemctl restart aiwe` as root.
+`uv tool upgrade aiwe` does not do it: it looks for the version where the last one came from.
+
+```sh
+uv tool install --reinstall aiwe@latest
+```
+
 ## Updates of Claude and Codex
 
 Claude Code updates itself in the background, and the new version runs from its next start.
