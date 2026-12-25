@@ -184,17 +184,17 @@ class Api:
     def list_projects(self, current_user: User) -> list[ProjectOverview]:
         """The projects *current_user* has access to, in any role, each as a list of projects shows it. Any user may call.
 
-        `last_chats` of a project are its chats outside the trash where something happened last, three at most, as
-        `list_chats` orders them, without the project chat: what happens there does not move the project up. The
-        project where something happened last comes first: `active_at` of a project is that of the first of its
-        `last_chats`. A project with no such chat has none, and stands by the time it was
-        created. `marks` holds the mark of each chat of the project that has one, by chat number, as `list_chat_marks`
-        gives them. `role` is the role of *current_user* there, so a client shows where they only read or only
-        propose. `shared_with` names the other users the project is open to, by username, sorted, whatever the role
-        of *current_user*; their roles are in `list_project_access`, for a manager only. `description` is what
-        `README.md` of the project says the project is: the first paragraph after its title, on one line, read from
-        the disk at every call. It is None when the file is missing, and when what follows the title starts with no
-        letter or digit, such as a list. It is whatever an agent wrote: a client shows it as plain text.
+        `last_chats` of a project are its open chats, neither finished nor in the trash, where something happened last,
+        three at most, as `list_chats` orders them, without the project chat. The project where something happened last
+        comes first: `active_at` of a project is that of its latest chat outside the trash, a finished one too, so
+        `finish_chat` does not move the project. What happens in the project chat does not move it either. A project with
+        no such chat stands by the time it was created. `marks` holds the mark of each chat of the project that has one,
+        by chat number, as `list_chat_marks` gives them. `role` is the role of *current_user* there, so a client shows
+        where they only read or only propose. `shared_with` names the other users the project is open to, by username,
+        sorted, whatever the role of *current_user*; their roles are in `list_project_access`, for a manager only.
+        `description` is what `README.md` of the project says the project is: the first paragraph after its title, on
+        one line, read from the disk at every call. It is None when the file is missing, and when what follows the title
+        starts with no letter or digit, such as a list. It is whatever an agent wrote: a client shows it as plain text.
         """
         return self._core.services.project.list_projects(current_user.username)
 
@@ -252,13 +252,13 @@ class Api:
         *role* is a value of `ProjectRole`. A reader sees the chats, the files and the proposals of the project. A
         proposer also creates chats, names a chat that has no title, writes proposals, and changes and deletes their
         own: the role for a user who writes to no agent and asks through another user. A writer writes to the agents
-        open to them, sends and declines proposals, stops agents, renames and pins chats, sets the model of a chat, and
-        deletes files; they create chats too, and write no proposal. A manager also changes this list, the title, the dirname,
-        the models and the default agent of the project, puts chats in the trash and takes them back, and writes in
-        the project chat. A proposal
-        a user wrote stays when their role changes. The change holds from the user's next request. Nobody changes
-        their own role, so a project always keeps a manager. NotFoundError for a dirname no project has, or an unknown
-        user; InvalidOperationError for the caller's own username, or any other role.
+        open to them, sends and declines proposals, stops agents, renames, pins and finishes chats, sets the model of a
+        chat, and deletes files; they create chats too, and write no proposal. A manager also changes this list, the
+        title, the dirname, the models and the default agent of the project, puts chats in the trash and takes them back,
+        and writes in the project chat. A proposal a user wrote stays when their role changes. The change
+        holds from the user's next request. Nobody changes their own role, so a project always keeps a manager.
+        NotFoundError for a dirname no project has, or an unknown user; InvalidOperationError for the caller's own
+        username, or any other role.
         """
         self._ensure_access(current_user, project_dirname, ProjectRole.MANAGER)
         if username == current_user.username:
@@ -351,8 +351,8 @@ class Api:
     # Chat 0 is the project chat: every project has it, for work on the project itself, such as its `README.md`, its
     # rules or the order of its files. It is stored with its first message, which `create_project_chat_with_message`
     # sends; until then a method that names it is a NotFoundError. Its `title` stays empty and its `shown_title` is
-    # `Project`: no agent and no user gives it a title, and it never goes to the trash. Only a manager writes there:
-    # every method that a writer may call for a chat needs a manager for this one. Nobody writes a proposal there.
+    # `Project`: no agent and no user gives it a title. It is never finished and never goes to the trash. Only a manager
+    # writes there: every method that a writer may call for a chat needs a manager for this one. Nobody writes a proposal there.
     # Every user of the project reads it, but only a manager finds it in `list_chats`.
 
     def create_chat_with_message(
@@ -457,8 +457,9 @@ class Api:
         find the chat when they search the others; one may still read the file by its path, and an agent that read
         the chat before still remembers it. The chat loses its mark and its pin, and gets no mark while it is in the
         trash, with a proposal that waits there too. Its folder in `.aiwe/scratch/` and the files sent with its messages stay. A
-        chat already in the trash stays there. NotFoundError for a key no chat has; InvalidOperationError for the
-        project chat, and while an agent writes in the chat: wait for it, or stop it with `stop_answer`.
+        chat already in the trash stays there, and a finished one keeps its `finished`. NotFoundError for a key no chat
+        has; InvalidOperationError for the project chat, and while an agent writes in the chat: wait for it, or stop it
+        with `stop_answer`.
         """
         self._ensure_access(current_user, chat_key, ProjectRole.MANAGER)
         self._core.services.chat.trash_chat(chat_key)
@@ -467,8 +468,9 @@ class Api:
         """Take chat *chat_key* out of the trash: it is a chat like any other again. Manager.
 
         Its `in_trash` is then false, `send_message` takes it, and the app moves its text file back to
-        `.aiwe/chats/`, where agents find it. Each agent still has the session it had there. A chat that is not in
-        the trash stays as it is. NotFoundError for a key no chat has.
+        `.aiwe/chats/`, where agents find it. Each agent still has the session it had there. A chat that was finished
+        when it went to the trash is finished again. A chat that is not in the trash stays as it is.
+        NotFoundError for a key no chat has.
         """
         self._ensure_access(current_user, chat_key, ProjectRole.MANAGER)
         self._core.services.chat.restore_chat(chat_key)
@@ -477,9 +479,10 @@ class Api:
         """Pin chat *chat_key*, so it stands over the other chats until `unpin_chat`. Writer.
 
         For the few chats the users of a project work with for days. The pin is the project's, not the user's: every
-        user sees the chat pinned. Its `pinned` is then true, and a client lists it over the others. `trash_chat` takes
-        the pin away. A pinned chat stays as it is. NotFoundError for a key no chat has; InvalidOperationError for the
-        project chat, which stands apart already, and for a chat in the trash: restore it first.
+        user sees the chat pinned. Its `pinned` is then true, and a client lists it over the others. `trash_chat` and
+        `finish_chat` take the pin away. A pinned chat stays as it is. NotFoundError for a key no chat has;
+        InvalidOperationError for the project chat, which stands apart already, for a chat in the trash: restore it
+        first, and for a finished chat: reopen it first.
         """
         self._ensure_access(current_user, chat_key, ProjectRole.WRITER)
         self._core.services.chat.pin_chat(chat_key)
@@ -492,6 +495,30 @@ class Api:
         """
         self._ensure_access(current_user, chat_key, ProjectRole.WRITER)
         self._core.services.chat.unpin_chat(chat_key)
+
+    def finish_chat(self, current_user: User, chat_key: ChatKey) -> None:
+        """Finish chat *chat_key*: its matter is settled, so it leaves the open chats until it is open again. Writer.
+
+        For a chat that did its work: the user learned what they wanted, or the result is in files. It is finished for
+        every user of the project. Its `finished` is then true, and a client lists it apart from the open chats. Nothing
+        of it is deleted, no agent starts, and nothing is saved to files. Agents still find it when they search the
+        chats, and it takes a message or a proposal as before: either makes it open again, and so does `reopen_chat`.
+        The chat loses its pin, and its `new` or `failed` mark. A finished chat stays as it is. NotFoundError for a key
+        no chat has; InvalidOperationError for the project chat, for a chat in the trash, while an agent writes in the
+        chat, and while a proposal waits there.
+        """
+        self._ensure_access(current_user, chat_key, ProjectRole.WRITER)
+        self._core.services.chat.finish_chat(chat_key)
+
+    def reopen_chat(self, current_user: User, chat_key: ChatKey) -> None:
+        """Make chat *chat_key* open again after `finish_chat`: it goes back to its place among the open chats. Writer.
+
+        Its `finished` is then false. The pin it had before does not come back. A chat that is open stays as it is.
+        NotFoundError for a key no chat has; InvalidOperationError for the project chat, which is never finished, and for
+        a chat in the trash: restore it first.
+        """
+        self._ensure_access(current_user, chat_key, ProjectRole.WRITER)
+        self._core.services.chat.reopen_chat(chat_key)
 
     def title_chat(self, answer_token: str, title: str) -> None:
         """Give the chat of the agent that holds *answer_token* its first title, *title*. No user acts: the token is the check.
@@ -513,7 +540,8 @@ class Api:
         a proposal is written. A proposal counts only while it waits: a chat goes back down when its last one is
         declined. A chat with none of these stands by the time it was created. `active_at` of a chat is that time. The chats in
         the trash are among them, each with `in_trash` true: a client lists them apart. The order holds the pinned
-        chats among the others: a client sets those with `pinned` true over the rest. The project chat is among them
+        chats among the others: a client sets those with `pinned` true over the rest. The finished chats are among them
+        too, each with `finished` true: a client lists them apart from the open ones. The project chat is among them
         for a manager once it is stored, and never for another user. NotFoundError for a dirname no project has.
         """
         role = self._ensure_access(current_user, project_dirname, ProjectRole.READER)
@@ -527,12 +555,13 @@ class Api:
 
         `working`: an agent writes an answer in the chat now. `proposal`: a proposal waits there, and the chat is not
         in the trash. `new`: an answer to the user ended there, and `mark_chat_read` has not cleared the chat since.
-        `failed`: the same, and the answer that ended last there failed or was stopped. A chat has the first of the
-        four that holds, in this order: one where an agent writes is `working`, whatever else is there. A chat with
-        none of these is not in the result. The mark is the chat's, the same for every user. `mark_chat_read` does
-        not clear `proposal`: it goes when the last proposal of the chat is sent or deleted. The app keeps the chats
-        to mark `new` or `failed` in memory: after a restart no chat has such a mark, the chats whose answers the
-        restart cut included. NotFoundError for a dirname no project has.
+        `finish_chat` and `trash_chat` clear it too, though nobody opened the chat. `failed`: the same, and the answer
+        that ended last there failed or was stopped. A chat has the first of the four that holds, in this order: one
+        where an agent writes is `working`, whatever else is there. A chat with none of these is not in the result. The
+        mark is the chat's, the same for every user. `mark_chat_read` does not clear `proposal`: it goes when the last
+        proposal of the chat is sent or deleted. The app keeps the chats to mark `new` or `failed` in memory: after a
+        restart no chat has such a mark, the chats whose answers the restart cut included. NotFoundError for a dirname
+        no project has.
         """
         self._ensure_access(current_user, project_dirname, ProjectRole.READER)
         return self._core.services.chat.list_marks(project_dirname)
@@ -591,6 +620,8 @@ class Api:
         the chat. For a moment such a message is refused: while
         the agent is being stopped, and once it gave its answer; send it again then. The rest is about a message to
         an agent that does not write in the chat.
+
+        A finished chat is open again once the message is stored.
 
         *text* is stored as given. The message keeps *current_user* as the user who wrote it: the agent may ask only
         the agents open to that user, as `ask` says. No method gives that user back. The answer comes right after
@@ -732,9 +763,10 @@ class Api:
         A writer and a manager write no proposal: they write to an agent themselves. *text* is stored as given.
         *files* are saved in `.aiwe/uploads/` of the project at once, as `send_message` saves the files of a message,
         and the proposal keeps their paths in `attachments`. The chat then has the mark `proposal`, and stands in
-        `list_chats` as one where something has just happened. NotFoundError for a key no chat has; ForbiddenError
-        for any other role; InvalidOperationError for an empty text or one of whitespace only, a chat in the trash,
-        the project chat, or a file whose name has no file name in it or has a control character.
+        `list_chats` as one where something has just happened. A finished chat is open again. NotFoundError for
+        a key no chat has; ForbiddenError for any other role; InvalidOperationError for an empty text or one of
+        whitespace only, a chat in the trash, the project chat, or a file whose name has no file name in it or has a
+        control character.
         """
         if self._ensure_access(current_user, chat_key, ProjectRole.PROPOSER) != ProjectRole.PROPOSER:
             raise ForbiddenError("only a proposer writes a proposal: you write to an agent yourself")

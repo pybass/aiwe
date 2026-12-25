@@ -150,7 +150,9 @@
     if (ctx.response.status === 401) lost("login");
     else if (event.target.hasAttribute("hx-get")) lost("offline");  // an answer that fetches itself, not an action of the user
     else {
-      refused.textContent = `${event.target.closest(".models") ? "Not saved" : "Not sent"}: ${ctx.text}`;
+      // The menu of a chat in the list posts too, such as to finish the chat.
+      const what = event.target.closest(".models") ? "Not saved" : event.target.closest(".menu") ? "Not done" : "Not sent";
+      refused.textContent = `${what}: ${ctx.text}`;
       refused.hidden = false;
     }
   });
@@ -299,7 +301,7 @@
   document.addEventListener("htmx:after:request", (event) => {
     if (event.detail.ctx.response.status >= 400) return;
     lost("");
-    if (event.target.closest(".models")) refused.hidden = true;  // a pick is saved: the line of an earlier refusal goes
+    if (event.target.closest(".models, .menu")) refused.hidden = true;  // it is saved or done: the line of an earlier refusal goes
     if (event.target !== form) return;
     // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent and as
     // tall as its text. It gives up the focus, so it folds and the answer gets its height. After a proposal the

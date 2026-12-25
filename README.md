@@ -130,6 +130,7 @@ there has only the tools of taskwe. More in
 
 ## Docs
 
+- [Purpose](https://github.com/pybass/aiwe/blob/main/docs/purpose.md): what aiwe is for.
 - [Deployment](https://github.com/pybass/aiwe/blob/main/docs/deployment.md): aiwe on a server, step by
   step.
 - [Scenarios](https://github.com/pybass/aiwe/blob/main/docs/scenarios.md): what people do in aiwe.

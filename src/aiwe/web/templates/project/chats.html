@@ -2,23 +2,24 @@
     `current_chat_number`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
     number: the mark before the title, for a chat that has one. A chat with no title yet is muted. After the title stands
     how long ago something last happened in the chat. For all but a reader each chat has a menu, which copies the link
-    to the chat. A writer and a manager also rename the chat there and pin it, and a proposer names only a chat with no
-    title. A manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the
+    to the chat. A writer and a manager also rename the chat there, pin it and finish it, and a proposer names only a chat
+    with no title. A manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the
     row of the chat, which gives them an anchor name of its own.
 
-    The pinned chats stand over the rest, each with a pin icon, and a line divides them from the rest. The trash takes a
-    pin away.
+    The pinned chats stand over the rest, each with a pin icon, and a line divides them from the rest. The trash and
+    the finish take a pin away.
 
     For a manager the project chat, chat 0, stands over the rest, apart, with an icon and the name `Project`, its mark,
     and the time once it is stored. It has no menu: it has no title to change and never goes to the trash. `chats`
     holds it only for a manager.
 
-    The chats in the trash stand under the rest, folded away with their count; the fold is there only while the
-    trash holds a chat. It starts open on a page that shows a chat of the trash. After that the morph leaves it as the
-    user left it: `open` is on the `morphIgnore` list of htmx.
+    The finished chats stand under the open ones, and the chats in the trash under them, each group folded away with
+    its count; a fold is there only while it holds a chat. It starts open on a page that shows a chat of it. After that
+    the morph leaves it as the user left it: `open` is on the `morphIgnore` list of htmx. The id of a fold keeps the
+    morph from taking one for the other.
 
-    The list fetches itself again when `chats` fires on it: the answer to a request that changed a title, a mark or
-    the trash fires it. It also fetches itself every second while an agent works in the project, and stops when the
+    The list fetches itself again when `chats` fires on it: the answer to a request that changed a title, a mark, a
+    finish or the trash fires it. It also fetches itself every second while an agent works in the project, and stops when the
     server gives it without `every`. An agent started from another window while none worked shows only when the page
     is loaded again. The morph changes only what differs, so an open menu or field stays. Of the fetches asked for
     while one is on its way only the last is sent: an older answer never lands over a newer one. -#}
@@ -54,7 +55,11 @@
       {% endif %}
       {% if role.covers("writer") and not chat.in_trash %}
       {# By htmx for the chat the page shows too: the page stays, with what its form holds. #}
+      {% if not chat.finished %}
       <form hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ 'unpin' if chat.pinned else 'pin' }}" hx-target="closest .menu" hx-swap="delete"><button class="link">{{ "Unpin" if chat.pinned else "Pin" }}</button></form>
+      {% endif %}
+      {# The app refuses to finish a chat where an agent writes or a proposal waits. #}
+      <form hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ 'reopen' if chat.finished else 'finish' }}" hx-target="closest .menu" hx-swap="delete"><button class="link"{% if mark in ("working", "proposal") %} disabled title="{{ "An agent works here" if mark == "working" else "A proposal waits here" }}"{% endif %}>{{ "Reopen" if chat.finished else "Finish" }}</button></form>
       {% endif %}
       {% if role == "manager" and chat.in_trash %}
       <form {{ posts(chat, "restore") }}><button class="link">Restore</button></form>
@@ -79,7 +84,8 @@
 {% endmacro %}
 
 {% set trash = chats | selectattr("in_trash") | list %}
-{% set listed = chats | rejectattr("in_trash") | rejectattr("chat_number", "equalto", 0) | list %}
+{% set finished = chats | rejectattr("in_trash") | selectattr("finished") | list %}
+{% set listed = chats | rejectattr("in_trash") | rejectattr("finished") | rejectattr("chat_number", "equalto", 0) | list %}
 <div id="chats" hx-get="/projects/{{ project.dirname }}/chats{% if current_chat_number is not none %}?current={{ current_chat_number }}{% endif %}" hx-trigger="chats{% if "working" in marks.values() %}, every 1s{% endif %}" hx-swap="outerMorph" hx-sync="queue last">
   {% if role == "manager" %}
   {% set stored = chats | selectattr("chat_number", "equalto", 0) | first %}
@@ -112,12 +118,22 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% elif not trash and role != "manager" %}
+  {% elif not finished and not trash and role != "manager" %}
   {# A manager has the row of the project chat: the line would read as if that chat were missing. #}
   <p class="muted">No chats yet.</p>
   {% endif %}
+  {% if finished %}
+  <details class="folded" id="finished-chats"{% if finished | selectattr("chat_number", "equalto", current_chat_number) | list %} open{% endif %}>
+    <summary class="muted">Finished {{ finished | length }}</summary>
+    <ul class="chats">
+      {% for chat in finished %}
+      {{ row(chat) }}
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
   {% if trash %}
-  <details class="trash"{% if trash | selectattr("chat_number", "equalto", current_chat_number) | list %} open{% endif %}>
+  <details class="folded" id="trashed-chats"{% if trash | selectattr("chat_number", "equalto", current_chat_number) | list %} open{% endif %}>
     <summary class="muted">Trash {{ trash | length }}</summary>
     <ul class="chats">
       {% for chat in trash %}

@@ -1113,12 +1113,12 @@ body:has(.shell) main {
   }
 }
 
-/* The chats in the trash, folded away under the list. */
-.trash {
+/* The finished chats and the chats in the trash, each group folded away under the list. */
+.folded {
   margin-top: 1rem;
 }
 
-.trash summary {
+.folded summary {
   margin-bottom: .25rem;
   cursor: pointer;
   font-size: .9rem;

@@ -57,8 +57,8 @@ class ProjectRole(StrEnum):
 
     READER = "reader"  # sees the chats, the files and the proposals
     PROPOSER = "proposer"  # also creates chats, names a chat that has no title, writes proposals, changes and deletes their own
-    WRITER = "writer"  # writes to the agents open to them, sends and declines proposals, stops agents, renames and pins
-    # chats, sets the model of a chat, deletes files, clears the marks of new answers; writes no proposal
+    WRITER = "writer"  # writes to the agents open to them, sends and declines proposals, stops agents, renames, pins and
+    # finishes chats, sets the model of a chat, deletes files, clears the marks of new answers; writes no proposal
     MANAGER = "manager"  # also changes who has access, the title, the dirname, the models and the default agent of
     # the project, puts chats in the trash and takes them back, and alone writes in the project chat
 
@@ -144,8 +144,8 @@ class ChatKey:
     def is_project_chat(self) -> bool:
         """Whether this is chat 0, the project chat: every project has it, for work on the project itself.
 
-        It is stored with its first message, as any chat. It has no title, never goes to the trash, and only a manager
-        writes there.
+        It is stored with its first message, as any chat. It has no title, is never finished, never goes to the trash,
+        and only a manager writes there.
         """
         return self.chat_number == 0
 
@@ -186,7 +186,8 @@ class Chat:
     chat_number: int
     title: str  # any text on one line, not unique; empty until an agent or the user names the chat, always in chat 0
     in_trash: bool  # the user put it in the trash: nobody writes there, and the search of an agent skips its text file
-    pinned: bool  # a list of chats sets it over the others; never in the trash
+    pinned: bool  # a list of chats sets it over the others; never in the trash or finished
+    finished: bool  # its matter is settled: a list sets it apart from the open chats; a chat in the trash keeps it
     created_at: datetime
     # Not in the row: when something last happened in the chat. A message was sent there, an answer ended, or a
     # proposal that still waits was written; for a chat with none of these, it was created.
@@ -201,6 +202,7 @@ class Chat:
             title=row["title"],
             in_trash=bool(row["in_trash"]),
             pinned=bool(row["pinned"]),
+            finished=bool(row["finished"]),
             created_at=datetime.fromisoformat(row["created_at"]),
             active_at=datetime.fromisoformat(row["active_at"]),
         )

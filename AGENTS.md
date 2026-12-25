@@ -25,6 +25,7 @@ Read these files fully and follow them.
 ## Project Reading (context)
 Read these before the first task; do not answer until you have.
 - `README.md`
+- `docs/purpose.md`
 - `docs/simplicity.md`
 - `docs/scenarios.md`
 - `docs/architecture.md`
@@ -41,6 +42,7 @@ Each doc has one job, and a fact lives in one doc only.
   app behaves, in detail. Follow these rules when you write or change code. When a change alters the
   behaviour, update the doc with it.
 - `docs/scenarios.md`: the cases the app must serve. Its rules are below.
+- `docs/purpose.md`: what aiwe is for, and the values every feature serves. Check every new feature against it.
 - `docs/simplicity.md`: what simple means in aiwe, and what we give up for it. Weigh every design against it.
 
 ## docs/scenarios.md

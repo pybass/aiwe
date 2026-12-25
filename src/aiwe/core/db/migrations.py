@@ -175,4 +175,8 @@ CREATE TABLE taskwe_agents (
     FOREIGN KEY (agent_name, username) REFERENCES agent_access(agent_name, username) ON UPDATE CASCADE ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
 """,
+    # v5: a chat may be finished, so a list of chats sets it apart from the open ones. Every chat starts open.
+    5: """
+ALTER TABLE chats ADD COLUMN finished INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1));
+""",
 }

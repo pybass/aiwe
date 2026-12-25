@@ -81,7 +81,8 @@ class MessageService(Service):
         set for it in the chat. An agent that still writes an answer to the user in this chat starts no second one: the
         message goes into the run that goes on. *files* come each as its name and its open file. They are saved in the
         uploads of the project once the first checks pass, so a message refused later leaves them there. The text file
-        of the chat is written again at once, with the message in it and without the answer.
+        of the chat is written again at once, with the message in it and without the answer. A finished chat is open
+        again.
 
         InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a bad file name, or an
         agent that cannot take the message now. NotFoundError for a key no chat has, or a name no agent has.
@@ -309,8 +310,9 @@ class MessageService(Service):
     def create_proposal(self, chat_key: ChatKey, username: str, text: str, files: list[tuple[str, BinaryIO]]) -> None:
         """Add a proposal of user *username* to the chat, with *text* as given: a message for another user to send.
 
-        No agent gets it, and the text file of the chat does not hold it. *files* come each as its name and its open
-        file, and are saved in the uploads of the project at once, as `send_message` saves the files of a message.
+        No agent gets it, and the text file of the chat does not hold it. A finished chat is open again. *files* come each
+        as its name and its open file, and are saved in the uploads of the project at once, as `send_message` saves the
+        files of a message.
 
         InvalidOperationError for an empty text, a chat in the trash, the project chat, or a bad file name. NotFoundError
         for a key no chat has.
@@ -399,7 +401,7 @@ class MessageService(Service):
             raise InvalidOperationError("the chat is in the trash: restore it first")
         return chat
 
-    def _send(
+    def _send(  # noqa: PLR0915  # one transaction under one lock: a split would hide what is stored together
         self,
         project_dirname: str,
         chat_number: int | None,
@@ -440,6 +442,7 @@ class MessageService(Service):
                     chat_key = self.core.services.chat.create_project_chat(project_dirname)
                 else:
                     chat_key = ChatKey(project_dirname, chat_number)
+                    self.core.services.chat.reopen_chat(chat_key)
                 for setting_agent_name, setting in model_settings.items():
                     self.core.services.agent.set_model_setting(setting_agent_name, chat_key, *setting)
                 if proposal is not None:

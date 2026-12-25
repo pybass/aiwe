@@ -1,4 +1,4 @@
-"""The chats of a project: creating one, its title, its pin, its way to the trash and back, and their list with its marks."""
+"""The chats of a project: creating one, its title, pin and finish, its way to the trash, and their list with its marks."""
 
 from dataclasses import astuple
 from datetime import UTC, datetime
@@ -39,8 +39,9 @@ class ChatService(Service):
 
     def __init__(self, core: Core) -> None:
         super().__init__(core)
-        # The chats where an answer to the user ended and no user has opened the chat since. A restart of the app
-        # forgets them. No lock: the threads of the agents and of the requests each make one call of the set.
+        # The chats where an answer to the user ended and no user has opened the chat since. A finish and the trash take a
+        # chat out too. A restart of the app forgets them. No lock: the threads of the agents and of the requests each make
+        # one call of the set.
         self._unread: set[ChatKey] = set()
 
     def create_chat(self, project_dirname: str) -> ChatKey:
@@ -127,7 +128,10 @@ class ChatService(Service):
         self.core.services.message.write_chat_file(chat_key)
 
     def restore_chat(self, chat_key: ChatKey) -> None:
-        """Take the chat out of the trash, and its text file with it. NotFoundError for a key no chat has."""
+        """Take the chat out of the trash, and its text file with it: finished when it was finished before.
+
+        NotFoundError for a key no chat has.
+        """
         with self.core.db.transaction() as conn:
             sql = "UPDATE chats SET in_trash = 0 WHERE project_dirname = ? AND chat_number = ?"
             if conn.execute(sql, astuple(chat_key)).rowcount == 0:
@@ -137,16 +141,18 @@ class ChatService(Service):
     def pin_chat(self, chat_key: ChatKey) -> None:
         """Pin the chat, so a list of chats sets it over the others. A pinned chat stays pinned.
 
-        NotFoundError for a key no chat has; InvalidOperationError for the project chat, and for a chat in the trash.
+        NotFoundError for a key no chat has; InvalidOperationError for the project chat, and for a chat in the trash or
+        a finished one.
         """
         if chat_key.is_project_chat:
             raise InvalidOperationError("the project chat stands over the list already")
         with self.core.db.transaction() as conn:
-            # One statement checks and sets, so the chat does not go to the trash between the two.
-            sql = "UPDATE chats SET pinned = 1 WHERE project_dirname = ? AND chat_number = ? AND NOT in_trash"
-            if conn.execute(sql, astuple(chat_key)).rowcount == 0:
-                self.get_chat(chat_key)  # NotFoundError for a key no chat has
+            chat = self.get_chat(chat_key)
+            if chat.in_trash:
                 raise InvalidOperationError("the chat is in the trash: restore it first")
+            if chat.finished:
+                raise InvalidOperationError("the chat is finished: reopen it first")
+            conn.execute("UPDATE chats SET pinned = 1 WHERE project_dirname = ? AND chat_number = ?", astuple(chat_key))
 
     def unpin_chat(self, chat_key: ChatKey) -> None:
         """Unpin the chat: it goes back to its place in a list of chats. A chat not pinned stays as it is.
@@ -160,17 +166,52 @@ class ChatService(Service):
             if conn.execute(sql, astuple(chat_key)).rowcount == 0:
                 raise NotFoundError(f"chat {chat_key.chat_number} not found")
 
+    def finish_chat(self, chat_key: ChatKey) -> None:
+        """Finish the chat: its matter is settled, so a list of chats sets it apart from the open ones.
+
+        The chat is unread no more, and loses its pin. A finished chat stays finished. NotFoundError for a key no chat
+        has; InvalidOperationError for the project chat, for a chat in the trash, and while an agent writes or a proposal
+        waits there: nobody would see the answer or the proposal.
+        """
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("the project chat is never finished")
+        with self.core.db.transaction() as conn:
+            if self.get_chat(chat_key).in_trash:
+                raise InvalidOperationError("the chat is in the trash: restore it first")
+            mark = self.list_marks(chat_key.project_dirname).get(chat_key.chat_number)
+            if mark == ChatMark.WORKING:
+                raise InvalidOperationError("an agent writes in the chat: wait until it has finished, or stop it")
+            if mark == ChatMark.PROPOSAL:
+                raise InvalidOperationError("a proposal waits in the chat: send or decline it first")
+            sql = "UPDATE chats SET finished = 1, pinned = 0 WHERE project_dirname = ? AND chat_number = ?"
+            conn.execute(sql, astuple(chat_key))
+            # Inside the transaction: an answer that ends after it must leave the chat unread.
+            self._unread.discard(chat_key)
+
+    def reopen_chat(self, chat_key: ChatKey) -> None:
+        """Make a finished chat open again. A chat that is open stays as it is.
+
+        NotFoundError for a key no chat has; InvalidOperationError for the project chat, which is never finished, and for
+        a chat in the trash.
+        """
+        if chat_key.is_project_chat:
+            raise InvalidOperationError("the project chat is never finished")
+        with self.core.db.transaction() as conn:
+            if self.get_chat(chat_key).in_trash:
+                raise InvalidOperationError("the chat is in the trash: restore it first")
+            conn.execute("UPDATE chats SET finished = 0 WHERE project_dirname = ? AND chat_number = ?", astuple(chat_key))
+
     def take_proposal_number(self, chat_key: ChatKey) -> int:
         """The number for a new proposal of the chat: the last one given there plus one, which the chat then keeps.
 
-        Only for the transaction that stores the proposal. A number is never given twice, a deleted proposal's
-        neither. NotFoundError for a key no chat has; InvalidOperationError for a chat in the trash, where nobody
-        writes.
+        A finished chat is open again. Only for the transaction that stores the proposal. A number is never given twice, a
+        deleted proposal's neither. NotFoundError for a key no chat has; InvalidOperationError for a chat in the trash,
+        where nobody writes.
         """
         with self.core.db.transaction() as conn:
             # One statement checks and takes, so the chat does not go to the trash between the two.
             sql = (
-                "UPDATE chats SET last_proposal_number = last_proposal_number + 1"
+                "UPDATE chats SET last_proposal_number = last_proposal_number + 1, finished = 0"
                 " WHERE project_dirname = ? AND chat_number = ? AND NOT in_trash RETURNING last_proposal_number"
             )
             row = conn.execute(sql, astuple(chat_key)).fetchone()
@@ -180,7 +221,7 @@ class ChatService(Service):
         return int(row["last_proposal_number"])
 
     def list_chats(self, project_dirname: str) -> list[Chat]:
-        """The chats of project *project_dirname*, those in the trash too, the one where something happened last first."""
+        """Every chat of project *project_dirname*, finished or in the trash too, the one where something happened last first."""
         sql = f"{_SELECT} WHERE chats.project_dirname = ? ORDER BY active_at DESC, chats.chat_number DESC"
         return [Chat.from_row(row) for row in self.core.db.conn.execute(sql, (project_dirname,))]
 
@@ -215,7 +256,7 @@ class ChatService(Service):
         return marks
 
     def mark_unread(self, chat_key: ChatKey) -> None:
-        """Record that an answer to the user ended in the chat: the chat is unread until `mark_read`."""
+        """Record that an answer to the user ended in the chat: the chat is unread until `mark_read`, a finish or the trash."""
         self._unread.add(chat_key)
 
     def mark_read(self, chat_key: ChatKey) -> None:

@@ -1,4 +1,4 @@
-"""The chats of a project around its pages: their list in the chats pane, a title, the pin, the trash."""
+"""The chats of a project around its pages: their list in the chats pane, a title, the pin, the finish, the trash."""
 
 from fastapi import APIRouter
 from fastapi.requests import Request
@@ -78,6 +78,18 @@ def create_router(api: Api) -> APIRouter:
     def chat_unpin(request: Request, project_dirname: str, chat_number: int) -> Response:
         """Unpin a chat from its menu in the chats pane, by htmx: the page stays and fetches the list of chats again."""
         api.unpin_chat(request.state.user, ChatKey(project_dirname, chat_number))
+        return Response(headers=refresh_panes("chats"))
+
+    @router.post("/projects/{project_dirname}/chats/{chat_number:int}/finish")
+    def chat_finish(request: Request, project_dirname: str, chat_number: int) -> Response:
+        """Finish a chat from its menu in the chats pane, by htmx: the page stays and fetches the list of chats again."""
+        api.finish_chat(request.state.user, ChatKey(project_dirname, chat_number))
+        return Response(headers=refresh_panes("chats"))
+
+    @router.post("/projects/{project_dirname}/chats/{chat_number:int}/reopen")
+    def chat_reopen(request: Request, project_dirname: str, chat_number: int) -> Response:
+        """Reopen a chat from its menu in the chats pane, by htmx: the page stays and fetches the list of chats again."""
+        api.reopen_chat(request.state.user, ChatKey(project_dirname, chat_number))
         return Response(headers=refresh_panes("chats"))
 
     return router

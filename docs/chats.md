@@ -1,8 +1,9 @@
 # Chats
 
 How chats behave in aiwe, in detail: how a chat is made, their titles, the project chat, the agent a chat
-starts on, the form that sends a message, dictation, their list, the trash, how a chat shows its messages,
-and the links to a chat and to a message. How agents write in a chat is in [agents-work.md](agents-work.md).
+starts on, the form that sends a message, dictation, their list, how a chat is finished, the trash, how a chat
+shows its messages, and the links to a chat and to a message. How agents write in a chat is in
+[agents-work.md](agents-work.md).
 
 ## Creating a chat
 
@@ -36,7 +37,7 @@ and the links to a chat and to a message. How agents write in a chat is in [agen
   the chat is for.
 - It has no title, and no agent gives it one. It shows as `Project` wherever a title stands: on a page,
   in its text file and in a commit. A page shows an icon beside the name.
-- It cannot be renamed or put in the trash.
+- It cannot be renamed, finished or put in the trash.
 - Only a manager writes there: to agents, a stop, the models of the chat, the marks it clears. Nobody
   writes a proposal there. Who is a manager is in [users.md](users.md#access-to-a-project).
 - Only a manager sees it in the list of chats. Any user of the project reads it by its link.
@@ -102,8 +103,8 @@ and the links to a chat and to a message. How agents write in a chat is in [agen
   pinned chats stand over the rest, under the project chat, each with a pin icon. Among themselves they
   are listed as the rest.
 - A pin is the project's, not the user's: every user of the project sees the chat pinned. It stays until
-  a writer or a manager unpins the chat, or the chat goes to the trash. A chat in the trash cannot be
-  pinned.
+  a writer or a manager unpins the chat, or the chat is finished or goes to the trash. A finished chat and
+  a chat in the trash cannot be pinned.
 - Each chat in the list shows how long ago that was. From a week on it shows the date, in UTC: the
   app does not know the time zone of the user.
 - A chat has at most one mark in the list, the first of these that holds. `working`: an agent writes
@@ -112,8 +113,8 @@ and the links to a chat and to a message. How agents write in a chat is in [agen
 - The mark `proposal` stays when the chat is opened. It goes when the last proposal of the chat is
   sent, declined or deleted. More on proposals in [users.md](users.md#proposals).
 - The mark of an ended answer goes when a chat page shows the answer: when the chat is opened, or at
-  once when its page was open as the answer ended, in a hidden tab too. So a failure is marked only
-  until a user has seen it.
+  once when its page was open as the answer ended, in a hidden tab too. It also goes when the
+  chat is finished or put in the trash.
 - The mark is the chat's, not the user's: one user clears it for all. Only a writer or a manager
   clears it.
 - The app keeps the unread chats in memory. A restart of the app forgets them, the answers it cut
@@ -121,10 +122,26 @@ and the links to a chat and to a message. How agents write in a chat is in [agen
 - The list on a page follows the agents every second while one works in the project. An agent
   started from another window while none worked shows when the page is loaded again.
 
+## Finishing a chat
+
+- A chat is finished when its matter is settled: the user learned what they wanted, or the result is in
+  files. So the list shows what is still open.
+- A writer or a manager finishes a chat and reopens it from its menu. It is finished for every user of the
+  project.
+- To finish a chat starts no agent, saves nothing to files and deletes nothing. Agents still search the
+  chat, and links to it work.
+- The finished chats stand under the open ones, over the trash, folded away with their count. They are listed
+  by what happened last, as the open ones. A page that shows a finished chat opens with them unfolded.
+- A new message of a user or a new proposal in a finished chat makes it open again.
+- A chat where an agent writes or a proposal waits cannot be finished: nobody would see the answer or the
+  proposal.
+- A chat that is finished loses its pin and the mark of an ended answer.
+- A finished chat that goes to the trash and is taken back is still finished.
+
 ## The trash
 
-- The trash is for a chat nobody needs: a test, or one that went wrong. A finished chat that is still
-  true stays in the list, where it sinks by itself.
+- The trash is for a chat nobody needs: a test, or one that went wrong. A chat whose matter is settled is
+  [finished](#finishing-a-chat) instead.
 - A manager puts a chat in the trash and takes it back. Nothing of the chat is deleted.
 - A chat in the trash is closed: its messages are read as before, and nobody writes there until it is
   taken back.

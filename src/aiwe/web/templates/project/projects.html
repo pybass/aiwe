@@ -28,7 +28,7 @@
             <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
           </li>
           {% else %}
-          <li class="muted">No chats yet</li>
+          <li class="muted">No open chats</li>
           {% endfor %}
           {# A user who only reads creates no chat. #}
           {% if overview.role != "reader" %}

@@ -23,11 +23,14 @@ class ProjectOverview:
     project: Project
     role: ProjectRole  # of the user the list is for
     description: str | None  # the first paragraph of its `README.md` after the title, on one line; None = it has none
-    # The chats outside the trash where something happened last, the latest first: three at most, the project chat never
+    # The open chats, neither finished nor in the trash, where something happened last, the latest first: three at most,
+    # the project chat never
     last_chats: list[Chat]
     marks: dict[int, ChatMark]  # by chat number: the mark of each chat of the project that has one
     shared_with: list[str]  # the usernames of the other users the project is open to, sorted
-    active_at: datetime  # `active_at` of the first of `last_chats`; with no such chat, when the project was created
+    # When something last happened in a chat outside the trash, a finished one too, but not the project chat; with no such
+    # chat, when the project was created
+    active_at: datetime
 
 
 class ProjectService(Service):
@@ -156,17 +159,21 @@ class ProjectService(Service):
             project = Project.from_row(row)
             # `list_chats` gives the chat where something happened last first. The project chat is no content of the
             # project, so it neither shows here nor moves the project up.
-            chats = self.core.services.chat.list_chats(project.dirname)
-            last_chats = [chat for chat in chats if not chat.in_trash and not chat.key.is_project_chat][:3]
+            chats = [
+                chat
+                for chat in self.core.services.chat.list_chats(project.dirname)
+                if not chat.in_trash and not chat.key.is_project_chat
+            ]
             overviews.append(
                 ProjectOverview(
                     project=project,
                     role=ProjectRole(row["role"]),
                     description=self._read_description(self.core.projects_dir / project.dirname),
-                    last_chats=last_chats,
+                    last_chats=[chat for chat in chats if not chat.finished][:3],
                     marks=self.core.services.chat.list_marks(project.dirname),
                     shared_with=[other["username"] for other in conn.execute(others_sql, (project.dirname, username))],
-                    active_at=last_chats[0].active_at if last_chats else datetime.fromisoformat(row["created_at"]),
+                    # A finished chat counts: to finish a chat does not move the project down.
+                    active_at=chats[0].active_at if chats else datetime.fromisoformat(row["created_at"]),
                 )
             )
         # The sort keeps the order of the rows for two projects of the same second: the one whose dirname comes first.
