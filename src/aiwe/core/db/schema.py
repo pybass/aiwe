@@ -148,10 +148,11 @@ CREATE TABLE messages (
     message_number INTEGER NOT NULL,
     -- 'user': the user wrote it to an agent. 'answer': an agent wrote back, to the user or to the agent that asked it.
     kind TEXT NOT NULL,
-    -- NULL while an agent writes an answer. A failed answer keeps the part the agent finished: NULL when it
-    -- finished none.
+    -- NULL while an agent writes an answer, or the answer waits for its agent. A failed answer keeps the part the agent
+    -- finished: NULL when it finished none.
     text TEXT,
-    -- A message of the user: when it was sent. An answer: when its agent was picked or asked.
+    -- A message of the user: when it was sent. An answer: when its agent started; until then, when the agent
+    -- was picked or asked.
     created_at TEXT NOT NULL,
 
     -- Kind 'user' only.
@@ -159,8 +160,8 @@ CREATE TABLE messages (
     -- The user who wrote the message: an agent that answers it asks only the agents open to that user. NULL = the
     -- user was deleted since.
     username TEXT REFERENCES users(username) ON UPDATE CASCADE ON DELETE SET NULL,
-    -- The answer an agent was writing when the user sent this message to that agent. The agent got it in the same
-    -- run, and that answer answers it too. NULL = the message started an answer of its own.
+    -- The answer an agent was writing, or was to write next, when the user sent this message to that agent. The agent
+    -- got it in the same run, and that answer answers it too. NULL = the message started an answer of its own.
     added_to_message_number INTEGER,
     -- JSON list of the files the user sent with the message: their paths from the project folder, in
     -- `.aiwe/uploads/`, as they were then. An agent may have moved a file since.
@@ -182,13 +183,13 @@ CREATE TABLE messages (
     -- levels, as `model_settings` gave them for the chat when the agent was picked or asked. NULL = the CLI chose.
     model TEXT,
     effort TEXT,
-    -- Why the answer failed: the agent broke, it was stopped, or the app stopped. NULL = the agent still writes, or
-    -- the answer is done.
+    -- Why the answer failed: the agent broke, it was stopped, or the app stopped. NULL = the agent has not
+    -- ended yet, or the answer is done.
     error TEXT,
     -- The id of the agent's own session the answer was written in, such as the session of a CLI. The agent's next
     -- answer in the chat resumes it. NULL = the agent named none.
     agent_session_id TEXT,
-    -- When the agent ended, with the answer done or failed. NULL while the agent writes: a message of the user has
+    -- When the agent ended, with the answer done or failed. NULL until then: a message of the user has
     -- NULL too, so a query for the answers being written names the kind or the agent.
     finished_at TEXT,
     -- JSON list of the files that changed in the project folder while the agent wrote the answer: the files of the

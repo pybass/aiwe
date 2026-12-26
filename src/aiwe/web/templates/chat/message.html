@@ -1,7 +1,8 @@
 {#- One message of a chat, a message of the user or an answer to one, from `message`, `chat`, `talks`,
-    `steps`, `model_titles` and `role`. `talks` is by the number of an answer: the answers to what the agent of the
+    `steps`, `wait_reasons`, `model_titles` and `role`. `talks` is by the number of an answer: the answers to what the agent of the
     answer asked other agents, each with its question. `steps` is by the number of an answer: what the agent of each
-    answer still being written has done so far. `model_titles` is by agent name: the title of each model the agent's
+    answer still being written has done so far. `wait_reasons` is by the same number: what the agent does now while the
+    answer waits for it; none for an answer the agent writes. `model_titles` is by agent name: the title of each model the agent's
     CLI offers now, by its name; an answer written with a model that is not among them shows the name.
     `role` is the user's role in the project: only a writer or a manager gets the button that stops an agent, and in
     the project chat only a manager. A
@@ -45,7 +46,7 @@
   {# It stands outside the box, at its left. #}
   {{ link_button(message.message_number) }}
   {% if message.added_to_message_number %}
-  <div class="meta muted">added while {{ writers[message.added_to_message_number] }} worked</div>
+  <div class="meta muted">added to the answer of {{ writers[message.added_to_message_number] }}</div>
   {% endif %}
   <div class="text">{{ message.text | chat_links(chat.project_dirname) | safe }}</div>
   {# A link leads nowhere once an agent has moved the file into the project. #}
@@ -71,7 +72,8 @@
   </details>
   {% endif %}
   {% if writing %}
-  <div class="muted">Writing… {{ message.created_at | elapsed }}{% if role.covers("manager" if chat.chat_number == 0 else "writer") %} <button hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/messages/{{ message.message_number }}/stop" hx-target="closest li" hx-swap="outerHTML">Stop</button>{% endif %}</div>
+  {% set wait_reason = wait_reasons[message.message_number] %}
+  <div class="muted">{% if wait_reason %}Waits: {{ wait_reason }}{% else %}Writing… {{ message.created_at | elapsed }}{% endif %}{% if role.covers("manager" if chat.chat_number == 0 else "writer") %} <button hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/messages/{{ message.message_number }}/stop" hx-target="closest li" hx-swap="outerHTML">Stop</button>{% endif %}</div>
   {% elif message.error %}
   <div class="error">{{ message.error }}</div>
   {% endif %}

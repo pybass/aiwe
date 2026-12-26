@@ -124,7 +124,7 @@ first chat file.
 - The second commit holds all that changed while the agent wrote. Its subject is the first line of
   the user's message; its body names the chat, the agent and the message. So an agent finds a
   version by what the user asked.
-- With no change there is no commit.
+- With no change there is no commit, and none for an answer stopped before its agent started.
 - A commit, the first one too, may hold what another agent wrote at the same time. The history cannot
   tell who wrote a change.
 - A git error before the agent starts fails the message, and the agent does not start: it must not

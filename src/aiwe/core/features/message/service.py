@@ -31,7 +31,7 @@ from aiwe.core.service import Service
 if TYPE_CHECKING:  # Core builds the services, so importing it for real here would close a cycle
     from aiwe.core.core import Core
 
-_STOPPED = "the app stopped while the agent wrote"
+_STOPPED = "the app stopped before the answer was done"
 
 
 class MessageService(Service):
@@ -43,8 +43,10 @@ class MessageService(Service):
 
     def __init__(self, core: Core) -> None:
         super().__init__(core)
-        self._lock = threading.Lock()  # guards the field below
-        self._writings: dict[MessageKey, AnswerWriting] = {}  # every answer an agent writes now, by the key of the answer
+        self._lock = threading.Lock()  # guards the fields below
+        # Every answer that is `writing`, by its key: one an agent writes now, and one that waits for its agent.
+        self._writings: dict[MessageKey, AnswerWriting] = {}
+        self._changed = threading.Condition(self._lock)  # told when a writing is gone or gets a stop reason
 
     @override
     def on_start(self) -> None:
@@ -79,13 +81,14 @@ class MessageService(Service):
         The message keeps its user: `list_author_usernames` gives the users an answer was written for. The call returns at
         once: the answer is `writing` from now on, and the agent writes it in a thread, with the model and the effort
         set for it in the chat. An agent that still writes an answer to the user in this chat starts no second one: the
-        message goes into the run that goes on. *files* come each as its name and its open file. They are saved in the
-        uploads of the project once the first checks pass, so a message refused later leaves them there. The text file
-        of the chat is written again at once, with the message in it and without the answer. A finished chat is open
-        again.
+        message goes into the run that goes on. When the agent takes no more into it, is being stopped, or answers
+        another agent, the new answer waits until the agent is free, and later messages to the agent are added to it.
+        *files* come each as its name and its open file. They are saved in the uploads of the project once the first
+        checks pass, so a message refused later leaves them there. The text file of the chat is written again at once,
+        with the message in it and without the answer. A finished chat is open again.
 
-        InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a bad file name, or an
-        agent that cannot take the message now. NotFoundError for a key no chat has, or a name no agent has.
+        InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, or a bad file name.
+        NotFoundError for a key no chat has, or a name no agent has.
         """
         self._get_chat_outside_trash(chat_key)
         self._send(chat_key.project_dirname, chat_key.chat_number, username, agent_name, text, files, None, {})
@@ -151,7 +154,7 @@ class MessageService(Service):
         agent got to write an answer to the user; the new answer belongs to that answer.
 
         InvalidOperationError for a token no agent that may still ask holds, an empty text, the asking agent itself,
-        or an agent that writes in the chat now. NotFoundError for a name no agent has.
+        or an agent that writes in the chat now or has an answer that waits there. NotFoundError for a name no agent has.
         """
         if not text.strip():
             raise InvalidOperationError("the question is empty")
@@ -281,11 +284,28 @@ class MessageService(Service):
             writing = self._writings.get(message_key)
             return [] if writing is None else list(writing.steps)
 
+    def get_wait_reason(self, message_key: MessageKey) -> str | None:
+        """What the agent of answer *message_key* does now, while the answer waits for it; None when it does not wait.
+
+        NotFoundError for a key no message has.
+        """
+        self.get_message(message_key)
+        with self._lock:
+            earlier = self._earlier_writing(message_key) if message_key in self._writings else None
+            if earlier is None:
+                return None
+            if earlier.stop_reason is not None:
+                return f"{earlier.agent_name} is being stopped"
+            if earlier.asking_answer_key is not None:
+                return f"{earlier.agent_name} answers {self._writings[earlier.asking_answer_key].agent_name} now"
+            return f"{earlier.agent_name} ends its last answer"
+
     def stop_answer(self, message_key: MessageKey) -> None:
         """Stop the agent that writes answer *message_key* and the agents it asked, and return at once.
 
-        Each answer is `writing` until its agent is gone. It then fails with the user's stop as the reason. Nothing
-        happens to a message no agent writes now. NotFoundError for a key no message has.
+        Each answer is `writing` until its agent is gone. It then fails with the user's stop as the reason. An answer
+        that waits for its agent fails at once, and what the agent does now goes on. Nothing happens to a message that
+        is not `writing`. NotFoundError for a key no message has.
         """
         self.get_message(message_key)
         with self._lock:
@@ -401,7 +421,7 @@ class MessageService(Service):
             raise InvalidOperationError("the chat is in the trash: restore it first")
         return chat
 
-    def _send(  # noqa: PLR0915  # one transaction under one lock: a split would hide what is stored together
+    def _send(
         self,
         project_dirname: str,
         chat_number: int | None,
@@ -431,7 +451,6 @@ class MessageService(Service):
             attachments = [path for path in proposal.attachments if (root / path).is_file()] + attachments
         stored_attachments = json.dumps(attachments, ensure_ascii=False)
         agent_text = with_attachments(text, attachments)
-        now = datetime.now(UTC).isoformat(timespec="seconds")
         # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
         with self._lock:
             with self.core.db.transaction() as conn:
@@ -448,59 +467,59 @@ class MessageService(Service):
                 if proposal is not None:
                     # First: a refusal below undoes it, so the proposal goes only when its message is stored.
                     self._delete_proposal(conn, proposal.key)
-                # Two runs of one agent in one chat would resume the same session of its CLI. So a message to an agent
-                # that writes there goes into the run that writes.
+                # The latest: when the agent has more than one, that is the one that waits for the others.
                 sql = (
-                    "SELECT message_number, asked_by_message_number FROM messages"
+                    "SELECT message_number FROM messages"
                     " WHERE project_dirname = ? AND chat_number = ? AND agent_name = ? AND finished_at IS NULL"
+                    " ORDER BY message_number DESC LIMIT 1"
                 )
-                written = conn.execute(sql, (*astuple(chat_key), agent_name)).fetchone()
-                if written is not None:
-                    # That answer goes to the agent that asked, so it cannot answer the user too.
-                    if written["asked_by_message_number"] is not None:
-                        raise InvalidOperationError(
-                            f"{agent_name} answers another agent now: send the message again when it has finished"
-                        )
-                    written_key = MessageKey(chat_key.project_dirname, chat_key.chat_number, written["message_number"])
-                    writing = self._writings[written_key]
-                    if writing.stop_reason is not None:
-                        raise InvalidOperationError(f"{agent_name} is being stopped: send the message again in a moment")
+                row = conn.execute(sql, (*astuple(chat_key), agent_name)).fetchone()
+                writing = None
+                if row is not None:
+                    writing = self._writings[MessageKey(project_dirname, chat_key.chat_number, row["message_number"])]
+                joins = writing is not None and writing.takes_messages()
+                user_message_key = self._next_message_key(conn, chat_key)
+                sql = (
+                    "INSERT INTO messages (project_dirname, chat_number, message_number, kind,"
+                    " username, added_to_message_number, text, attachments, created_at)"
+                    " VALUES (?, ?, ?, 'user', ?, ?, ?, ?, ?)"
+                )
+                added_to = row["message_number"] if joins else None
+                # Inside the transaction: `_prompt` counts a message with an earlier time than a run as one that run could read.
+                now = datetime.now(UTC).isoformat(timespec="seconds")
+                conn.execute(sql, (*astuple(user_message_key), username, added_to, text, stored_attachments, now))
+                answer_key = None if joins else self._insert_answer(conn, user_message_key, agent_name)
+            # After the commit: an agent never gets a message the chat does not hold.
+            if writing is not None and joins and not writing.add(agent_text):
+                with self.core.db.transaction() as conn:
                     sql = (
-                        "INSERT INTO messages (project_dirname, chat_number, message_number, kind,"
-                        " username, added_to_message_number, text, attachments, created_at)"
-                        " VALUES (?, ?, ?, 'user', ?, ?, ?, ?, ?)"
+                        "UPDATE messages SET added_to_message_number = NULL"
+                        " WHERE project_dirname = ? AND chat_number = ? AND message_number = ?"
                     )
-                    added_key = self._next_message_key(conn, chat_key)
-                    values = (*astuple(added_key), username, written["message_number"], text, stored_attachments, now)
-                    conn.execute(sql, values)
-                    # After the insert, which this error undoes: a message the agent got is always stored.
-                    if writing.send is not None and not writing.send(agent_text):
-                        raise InvalidOperationError(
-                            f"{agent_name} takes no more into the answer it writes: send the message again in a moment"
-                        )
-                    writing.added.append(agent_text)
-                else:
-                    user_message_key = self._next_message_key(conn, chat_key)
-                    sql = (
-                        "INSERT INTO messages"
-                        " (project_dirname, chat_number, message_number, kind, username, text, attachments, created_at)"
-                        " VALUES (?, ?, ?, 'user', ?, ?, ?, ?)"
-                    )
-                    conn.execute(sql, (*astuple(user_message_key), username, text, stored_attachments, now))
-                    model, effort = self.core.services.agent.get_model_setting(agent_name, chat_key).used()
-                    message_key = self._next_message_key(conn, chat_key)
-                    sql = (
-                        "INSERT INTO messages (project_dirname, chat_number, message_number, kind,"
-                        " reply_to_message_number, agent_name, model, effort, created_at)"
-                        " VALUES (?, ?, ?, 'answer', ?, ?, ?, ?, ?)"
-                    )
-                    values = (*astuple(message_key), user_message_key.message_number, agent_name, model, effort, now)
-                    conn.execute(sql, values)
-            if written is None:
-                self._start_writing(message_key, agent_name, None)  # type: ignore[possibly-undefined]  # set above when `written` is None
+                    conn.execute(sql, astuple(user_message_key))
+                    answer_key = self._insert_answer(conn, user_message_key, agent_name)
+            if answer_key is not None:
+                self._start_writing(answer_key, agent_name, None)
         # With the message in it, before any answer: a link to the message leads an agent of another chat to this file.
         self.write_chat_file(chat_key)
         return chat_key
+
+    def _insert_answer(self, conn: sqlite3.Connection, user_message_key: MessageKey, agent_name: str) -> MessageKey:
+        """Store the answer of agent *agent_name* to message *user_message_key*, still `writing`, and return its key.
+
+        In the transaction of *conn*. The answer gets the model and the effort set for the agent in the chat now.
+        """
+        chat_key = user_message_key.chat_key
+        model, effort = self.core.services.agent.get_model_setting(agent_name, chat_key).used()
+        answer_key = self._next_message_key(conn, chat_key)
+        sql = (
+            "INSERT INTO messages (project_dirname, chat_number, message_number, kind,"
+            " reply_to_message_number, agent_name, model, effort, created_at)"
+            " VALUES (?, ?, ?, 'answer', ?, ?, ?, ?, ?)"
+        )
+        now = datetime.now(UTC).isoformat(timespec="seconds")
+        conn.execute(sql, (*astuple(answer_key), user_message_key.message_number, agent_name, model, effort, now))
+        return answer_key
 
     def _delete_proposal(self, conn: sqlite3.Connection, proposal_key: ProposalKey) -> None:
         """Delete the proposal in the transaction of *conn*, unless its chat is in the trash.
@@ -526,11 +545,11 @@ class MessageService(Service):
         sql = "SELECT coalesce(max(message_number), 0) + 1 FROM messages WHERE project_dirname = ? AND chat_number = ?"
         return MessageKey(chat_key.project_dirname, chat_key.chat_number, int(conn.execute(sql, astuple(chat_key)).fetchone()[0]))
 
-    @staticmethod
-    def _stop(writing: AnswerWriting, reason: str) -> None:
-        """Stop the agent of *writing* for *reason*; a reason it already has stays. The lock is held."""
+    def _stop(self, writing: AnswerWriting, reason: str) -> None:
+        """Stop the agent of *writing* for *reason*, or its wait; a reason it already has stays. The lock is held."""
         if writing.stop_reason is None:
             writing.stop_reason = reason
+            self._changed.notify_all()
         if writing.kill is not None:
             writing.kill()
 
@@ -570,20 +589,34 @@ class MessageService(Service):
         name = f"message-{message_key.project_dirname}-{message_key.chat_number}-{message_key.message_number}"
         thread = threading.Thread(target=self._write, args=(message_key, agent_name), name=name)
         answer_token = secrets.token_urlsafe() if asking_answer_key is None else None
-        self._writings[message_key] = AnswerWriting(thread, asking_answer_key, answer_token)
+        self._writings[message_key] = AnswerWriting(thread, agent_name, asking_answer_key, answer_token)
         thread.start()
 
     def _write(self, message_key: MessageKey, agent_name: str) -> None:
         """The body of an agent's thread: have agent *agent_name* write answer *message_key*, and store what it gave.
+
+        An agent that still writes an earlier answer in the chat ends it first. An answer stopped by then fails with
+        nothing run or committed. When the agent starts, the answer gets that time as its `created_at`: `_prompt` tells
+        by it what the agent has seen.
 
         Around an answer to the user the project folder is committed: before the agent starts and when it has ended. A
         git error before the agent fails the answer like any other failure here, so the agent does not start. An
         answer to a question is inside the two commits of the answer it was asked for.
         """
         with self._lock:
-            to_user = self._writings[message_key].asking_answer_key is None
+            writing = self._writings[message_key]
+        to_user = writing.asking_answer_key is None
         try:
+            if not self._wait_for_earlier(message_key):
+                never_ran = AgentRunResult(text=None, error=writing.stop_reason, agent_session_id=None)
+                self._store_result(message_key, never_ran, [], to_user)
+                return
             try:
+                with self.core.db.transaction() as conn:
+                    sql = (
+                        "UPDATE messages SET created_at = ? WHERE project_dirname = ? AND chat_number = ? AND message_number = ?"
+                    )
+                    conn.execute(sql, (datetime.now(UTC).isoformat(timespec="seconds"), *astuple(message_key)))
                 if to_user:
                     # What changed outside any answer, such as a file the user edited by hand.
                     self.core.services.git.commit(message_key.project_dirname, "Changes outside a chat")
@@ -593,13 +626,38 @@ class MessageService(Service):
                 self._finish(message_key, agent_name, failed, to_user)
                 raise
             with self._lock:
-                reason = self._writings[message_key].stop_reason
+                reason = writing.stop_reason
             if result.error is not None and reason is not None:  # killed: its own error would only name the exit code
                 result = replace(result, error=reason)
             self._finish(message_key, agent_name, result, to_user)
         finally:
             with self._lock:
                 del self._writings[message_key]
+                self._changed.notify_all()
+
+    def _wait_for_earlier(self, message_key: MessageKey) -> bool:
+        """Wait until every earlier answer of the agent in the chat is stored; False when this one was stopped by then.
+
+        An agent has one session of its CLI in a chat, and two runs would resume it at once. The next run reads the
+        session from the stored answer, so the end of the CLI is too early.
+        """
+        with self._lock:
+            writing = self._writings[message_key]
+            self._changed.wait_for(lambda: writing.stop_reason is not None or self._earlier_writing(message_key) is None)
+            return writing.stop_reason is None
+
+    def _earlier_writing(self, message_key: MessageKey) -> AnswerWriting | None:
+        """The first of the earlier answers that the agent of answer *message_key* still writes in the chat. The lock is held.
+
+        None when the agent is free to write *message_key*.
+        """
+        agent_name = self._writings[message_key].agent_name
+        # The answers of a chat stand in `_writings` in the order of their numbers: both are given under the lock.
+        for key, writing in self._writings.items():
+            earlier = key.chat_key == message_key.chat_key and key.message_number < message_key.message_number
+            if earlier and writing.agent_name == agent_name:
+                return writing
+        return None
 
     def _run_agent(self, message_key: MessageKey, agent_name: str) -> AgentRunResult:
         """Run the agent in the project folder on what it has not seen of the chat, in the session it has there.
@@ -672,7 +730,8 @@ class MessageService(Service):
         # The answer answers a message of the user, `request`, or a question, which it holds itself. `asking` is the
         # agent that asked the question: the agent of the answer the question was asked for.
         sql = (
-            "SELECT request.message_number, coalesce(request.text, messages.question) AS text,"
+            "SELECT messages.created_at AS started_at, messages.agent_name,"
+            " request.message_number, coalesce(request.text, messages.question) AS text,"
             " coalesce(request.attachments, '[]') AS attachments, asked_by.agent_name AS asking FROM messages"
             " LEFT JOIN messages AS request ON (request.project_dirname, request.chat_number, request.message_number)"
             " = (messages.project_dirname, messages.chat_number, messages.reply_to_message_number)"
@@ -681,23 +740,36 @@ class MessageService(Service):
             " WHERE messages.project_dirname = ? AND messages.chat_number = ? AND messages.message_number = ?"
         )
         request = conn.execute(sql, astuple(message_key)).fetchone()
-        # Not seen: all that came after `seen_number`, and an answer another agent was still writing when that run
-        # began. `>=` because times are to the second: an answer done in that very second may come twice, never get
-        # lost. Only the messages of the user and the answers to them: no agent is given the questions of another
-        # agent. `IS NOT` the request: an answer to a question has none, and `!=` with a NULL would drop every row.
+        # Not seen: all but what was in the chat when the run of `seen_number` began, at `seen_at`. An answer was there
+        # once it had ended. A number does not tell it alone: what came while an answer waited has a larger number, and
+        # its run got it too. Times are to the second, and what came in the very second a run began counts as not seen:
+        # an answer may come twice, never get lost. The agent's own answers are in its session. Only the messages of the
+        # user and the answers to them: no agent is given the questions of another agent. `IS NOT` in place of `!=`: a
+        # NULL there would drop every row.
+        # What the user added to this answer is left out: the agent gets it once its CLI runs. What the user added to
+        # the answer `seen_number` is seen when that run got to the end. A run that failed may not have read it, so it
+        # comes again: twice at worst, never lost.
         sql = (
             "SELECT text, attachments, agent_name FROM messages"
-            " WHERE project_dirname = ? AND chat_number = ?"
-            " AND message_number < ? AND message_number IS NOT ? AND text IS NOT NULL"
-            " AND asked_by_message_number IS NULL"
-            " AND (? IS NULL OR message_number > ? OR (message_number < ? AND finished_at >= ?))"
-            " AND (added_to_message_number IS NULL OR added_to_message_number IS NOT ?)"
+            " WHERE project_dirname = :project_dirname AND chat_number = :chat_number"
+            " AND (message_number < :message_number OR created_at < :started_at)"
+            " AND message_number IS NOT :request_number AND message_number IS NOT :seen_number"
+            " AND added_to_message_number IS NOT :message_number AND text IS NOT NULL AND asked_by_message_number IS NULL"
+            " AND CASE WHEN :seen_number IS NULL THEN 1"
+            " WHEN added_to_message_number = :seen_number THEN :seen_error IS NOT NULL"
+            " ELSE NOT ((message_number < :seen_number OR created_at < :seen_at)"
+            " AND (finished_at IS NULL OR finished_at < :seen_at OR agent_name = :agent_name)) END"
             " ORDER BY message_number"
         )
-        # Seen too: what the user added to that answer, when its run got to the end. A run that failed may not have
-        # read it, so it comes again: twice at worst, never lost.
-        added_seen = seen_number if seen_error is None else None
-        values = (*astuple(message_key), request["message_number"], seen_number, seen_number, seen_number, seen_at, added_seen)
+        values = {
+            **asdict(message_key),
+            "started_at": request["started_at"],
+            "agent_name": request["agent_name"],
+            "request_number": request["message_number"],
+            "seen_number": seen_number,
+            "seen_at": seen_at,
+            "seen_error": seen_error,
+        }
         rows = conn.execute(sql, values).fetchall()
         missed = [(row["agent_name"], with_attachments(row["text"], json.loads(row["attachments"]))) for row in rows]
         new_text = with_attachments(request["text"], json.loads(request["attachments"]))
@@ -714,8 +786,7 @@ class MessageService(Service):
 
         An answer to the user first ends the agents it asked, then commits what changed in the project folder while it
         was written, and keeps the files of that commit. A git error does not change the answer: it is raised after the
-        answer is stored with no files, and the next commit takes the changes. The chat of an answer to the user is
-        unread from then on. The text file of the chat is written last, with the answer in it.
+        answer is stored with no files, and the next commit takes the changes.
         """
         chat_key = message_key.chat_key
         changed_files: list[FileChange] = []
@@ -748,19 +819,30 @@ class MessageService(Service):
                 changed_files = self.core.services.git.commit(chat_key.project_dirname, f"{subject}\n\n{body}")
         finally:
             # In `finally`: a git error must not leave the answer `writing`.
+            self._store_result(message_key, result, changed_files, to_user)
+
+    def _store_result(
+        self, message_key: MessageKey, result: AgentRunResult, changed_files: list[FileChange], to_user: bool
+    ) -> None:
+        """Store *result* as the end of answer *message_key*, with the files that changed while it was written.
+
+        The chat of an answer to the user is unread from then on. The text file of the chat is written last, with the
+        answer in it.
+        """
+        stored_files = json.dumps([asdict(change) for change in changed_files], ensure_ascii=False)
+        if to_user:
+            # Before the answer is stored: a page that then shows it as ended marks the chat read again.
+            self.core.services.chat.mark_unread(message_key.chat_key)
+        with self.core.db.transaction() as conn:
+            sql = (
+                "UPDATE messages SET text = ?, error = ?, agent_session_id = ?, finished_at = ?, changed_files = ?"
+                " WHERE project_dirname = ? AND chat_number = ? AND message_number = ?"
+            )
+            # Inside the transaction: `_prompt` counts an answer that ended before a run began as one that run could read.
             now = datetime.now(UTC).isoformat(timespec="seconds")
-            stored_files = json.dumps([asdict(change) for change in changed_files], ensure_ascii=False)
-            if to_user:
-                # Before the answer is stored: a page that then shows it as ended marks the chat read again.
-                self.core.services.chat.mark_unread(chat_key)
-            with self.core.db.transaction() as conn:
-                sql = (
-                    "UPDATE messages SET text = ?, error = ?, agent_session_id = ?, finished_at = ?, changed_files = ?"
-                    " WHERE project_dirname = ? AND chat_number = ? AND message_number = ?"
-                )
-                values = (result.text, result.error, result.agent_session_id, now, stored_files, *astuple(message_key))
-                conn.execute(sql, values)
-            self.write_chat_file(chat_key)
+            values = (result.text, result.error, result.agent_session_id, now, stored_files, *astuple(message_key))
+            conn.execute(sql, values)
+        self.write_chat_file(message_key.chat_key)
 
     def write_chat_file(self, chat_key: ChatKey) -> None:
         """Write the chat as text to `.aiwe/chats/<chat_number>.txt` of its project, over the file that is there.

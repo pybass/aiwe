@@ -108,10 +108,24 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - A model or effort set meanwhile does not reach it: the run goes on as it started.
 - An agent whose run got to the end has seen what was added. After a failed run the app cannot
   tell, so the agent gets it again with its next message, as a message it has not seen.
-- The app refuses such a message for a moment: while the agent is being stopped, and once it gave
-  its answer.
 - The message fails when any turn fails or is stopped. It keeps the answers of the turns that
   ended well, so no finished answer is lost.
+
+## Waiting for an agent
+
+- What an agent does never makes the app refuse a message of the user. An agent that cannot take it into what it
+  writes now answers it later: while it answers a question of another agent in the chat, while it is being stopped,
+  and once it gave its answer and only ends.
+- The answer to such a message stands in the chat at once and waits. It says what the agent does now, and the agent
+  starts on it by itself once it is free.
+- More messages to the agent are added to the answer that waits, as to one that is being written.
+- When the agent starts, it also gets what came into the chat during the wait, such as an answer another agent gave
+  meanwhile. An answer that is still written then, such as that of the agent that asked, is not in it.
+- It writes with the model and effort set when the message was sent. A change during the wait does not reach it.
+- A stop ends the wait and nothing else: the agent goes on with what it writes now, and nothing is committed. The message
+  stays in the chat, and the agent gets it with its next one.
+- An answer that waits when the app stops fails, as one that is being written. The agent gets the message with its
+  next one.
 
 ## Asking another agent
 
@@ -129,9 +143,10 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - An asked CLI agent answers as a picked one does: in the one session it has in the chat, after what it
   has not seen of the chat. It does not see the answer the asking agent still writes.
 - It writes with the model and effort set for it in the chat, as a picked agent does.
-- Different agents may be asked at once. A question to an agent that writes in the chat is refused.
-- A message of the user to an agent that answers a question is refused until it has: that answer goes
-  to the asking agent.
+- Different agents may be asked at once. A question to an agent that writes in the chat, or has an answer that waits there,
+  is refused: if questions waited, two agents could wait for each other forever.
+- A message of the user to an agent that answers a question [waits](#waiting-for-an-agent): that answer goes to the
+  asking agent.
 - An asked agent ends with the answer it was asked for, at the latest. A stop of that answer stops it,
   and so does the end of the asking agent. It is also stopped when its `aiwe ask` is cut off: nobody
   would read the answer.
@@ -172,7 +187,8 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - A stop undoes nothing. The changed files stay, and the agent remembers the work it did.
 - The agent learns of the stop with its next message in the chat, unless the stop came before its
   CLI started.
-- A stop of a message no agent writes now does nothing: the button on a page may be a second old.
+- A stop of an answer that [waits](#waiting-for-an-agent) ends the wait.
+- A stop of a message that is done or failed does nothing: the button on a page may be a second old.
 
 ## Updating a CLI
 

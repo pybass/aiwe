@@ -608,8 +608,8 @@ class Api:
         message keeps the paths of its files from the project folder, such as `.aiwe/uploads/scan.pdf`, in
         `attachments`, and the agent gets them as a list after the text, so it can read the files. An agent that
         missed the message gets the list too, with the message. The agent may move a file into the project: the
-        message still names the old path. A message refused once a file is saved leaves it in the uploads: for a
-        later file with a bad name, or an agent that takes no message now. Sending it again saves the files once more.
+        message still names the old path. A message refused for a file with a bad name leaves the files before it in the
+        uploads. Sending it again saves them once more.
 
         An agent that still writes an answer to the user in this chat starts no second one. It gets the message while
         it works, at its next step, and the answer it writes covers this message too. The message then names that
@@ -617,9 +617,16 @@ class Api:
         `added_to_message_number`. A message that comes when the agent has no step left
         is answered right after, in the same answer: the answer then fails if the agent fails on either. If that
         answer fails, the agent may not have read the message: it gets it again with the next message sent to it in
-        the chat. For a moment such a message is refused: while
-        the agent is being stopped, and once it gave its answer; send it again then. The rest is about a message to
-        an agent that does not write in the chat.
+        the chat.
+
+        An agent that cannot take the message into what it writes now answers it later: while it answers a question of
+        another agent in this chat, while it is being stopped, and once it gave its answer and only ends. The message
+        then gets an answer of its own, `writing` from the start, and `get_wait_reason` tells what it waits for. The
+        agent starts on it by itself once it is free, and gets what came into the chat during the wait too. The
+        `created_at` of an answer is the time its agent started. More messages to the agent are added to the answer
+        that waits. An answer still waiting when the app stops fails, and the agent gets the message with the next one.
+        An agent closed to the user during the wait still starts: only the sending is checked.
+        The rest is about a message to an agent that does not write in the chat.
 
         A finished chat is open again once the message is stored.
 
@@ -650,10 +657,11 @@ class Api:
         the agent does not start, and the answer is `failed` with git's reason. When the answer is final, a failed or
         stopped one too, the app commits all that changed meanwhile, by the agents it asked too: the subject is the
         first line of *text*, cut to 72 characters, and the body names the chat, the agent and the answer. No change
-        makes no commit. Either commit may hold what another agent wrote at the same time. The answer keeps the files
-        of the second commit as `changed_files`: new, changed and deleted, a moved file as a deleted one and a new
-        one. A file that a commit for another answer took first is not among them. If git fails then, the answer
-        stays as it is with no such files, and the next commit takes the changes.
+        makes no commit, and neither does an answer stopped before its agent started. Either commit may hold what
+        another agent wrote at the same time. The answer keeps the files of the second commit as `changed_files`: new,
+        changed and deleted, a moved file as a deleted one and a new one. A file that a commit for another answer took
+        first is not among them. If git fails then, the answer stays as it is with no such files, and the next commit
+        takes the changes.
 
         Before the agent starts, the app writes `AGENTS.md` of the project again when its text is not current: the
         rules of the server in it are `SERVER-RULES.md` of the system project as it is then, and the rules of the project
@@ -667,10 +675,8 @@ class Api:
         NotFoundError for a key no chat has, or a name no agent has; ForbiddenError also for an agent that is not open
         to the user;
         InvalidOperationError for an empty text or one of whitespace only, a chat in the trash, which `restore_chat`
-        takes back first, a file whose name has no file name in it
-        or has a control character, an agent that writes in this chat and takes no more into
-        its answer, or an
-        agent that answers a question of another agent in this chat: send the message again when it has finished.
+        takes back first, or a file whose name has no file name in it
+        or has a control character. What the agent does now never refuses a message.
         """
         self._ensure_access(current_user, chat_key, self._writing_role(chat_key))
         self._ensure_open(current_user, agent_name)
@@ -680,7 +686,7 @@ class Api:
         """The messages of the user in chat *chat_key* and the answers to them, in the order of the chat. Reader.
 
         An answer comes right after the user's message it answers, and names it in `reply_to_message_number`. A
-        message the user added to an answer while its agent wrote comes later, and names the answer in
+        message the user added to an answer that was `writing` comes later, and names the answer in
         `added_to_message_number`. What the agents asked each other is not here: `list_talk` gives it for each answer.
         NotFoundError for a key no chat has.
         """
@@ -725,6 +731,17 @@ class Api:
         self._ensure_access(current_user, message_key, ProjectRole.READER)
         return self._core.services.message.list_steps(message_key)
 
+    def get_wait_reason(self, current_user: User, message_key: MessageKey) -> str | None:
+        """What answer *message_key* waits for: what its agent does now in the chat, such as `codex answers claude now`. Reader.
+
+        An answer waits while its agent still writes an earlier one in the chat, as `send_message` says. It is `writing`
+        meanwhile, with no steps, and `stop_answer` ends the wait. None for an answer that does not wait: its agent
+        writes it, or it is `done` or `failed`. None also for a message that is not an answer. NotFoundError for a key
+        no message has.
+        """
+        self._ensure_access(current_user, message_key, ProjectRole.READER)
+        return self._core.services.message.get_wait_reason(message_key)
+
     def stop_answer(self, current_user: User, message_key: MessageKey) -> None:
         """Stop the agent that writes answer *message_key*, and the agents it asked that still write. Writer.
 
@@ -732,8 +749,9 @@ class Api:
         within seconds. Its answer is `writing` until the agent is gone, then `failed` with the reason `stopped by the
         user`: read it again to follow. Nothing is undone: the files the agents changed stay, and each agent remembers
         the work it did. With its next message in the chat an agent learns that it was stopped, unless the stop came
-        before its CLI started. Nothing happens to a message no agent writes now: an answer that is `done` or `failed`, or a
-        message that is not an answer. NotFoundError for a key no message has.
+        before its CLI started. An answer that waits for its agent fails at once: the agent does not start on it, and goes
+        on with what it writes now. The user's message stays, and the agent gets it with its next one. Nothing happens to
+        an answer that is `done` or `failed`, or to a message that is not an answer. NotFoundError for a key no message has.
         """
         self._ensure_access(current_user, message_key, self._writing_role(message_key.chat_key))
         self._core.services.message.stop_answer(message_key)
@@ -994,9 +1012,9 @@ class Api:
         its text file, as `send_message` says.
 
         InvalidOperationError for a token no agent that may still ask holds, an empty text or one of whitespace only,
-        a name no agent has, the asking agent itself, or an agent that writes in the chat now. ForbiddenError for an
-        agent that is not open to every such user. The error for a wrong name and for such an agent names the agents
-        the asking agent may ask, and no other.
+        a name no agent has, the asking agent itself, or an agent that writes in the chat now or has an answer that
+        waits there, as `get_wait_reason` tells. ForbiddenError for an agent that is not open to every such user. The
+        error for a wrong name and for such an agent names the agents the asking agent may ask, and no other.
         """
         asking = self._core.services.message.get_asking_answer(answer_token)
         authors = self._core.services.message.list_author_usernames(asking.key)

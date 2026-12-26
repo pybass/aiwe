@@ -232,8 +232,8 @@ class UserMessage:
     project_dirname: str
     chat_number: int
     message_number: int
-    # The answer, in the same chat, an agent was writing when the user sent this message to that agent. The agent got
-    # it in the same run, and that answer answers it too. None = the message started an answer of its own.
+    # The answer, in the same chat, an agent was writing, or was to write next, when the user sent this message to that
+    # agent. The agent got it in the same run, and that answer answers it too. None = the message started an answer of its own.
     added_to_message_number: int | None
     text: str
     # The files the user sent with it: their paths from the project folder, in `.aiwe/uploads/`, as they were then. An
@@ -307,14 +307,15 @@ class Answer:
     # for the chat when the agent was picked or asked. None = the CLI chose.
     model: str | None
     effort: str | None
-    error: str | None  # why it failed; None = the agent still writes, or the answer is done
+    error: str | None  # why it failed; None = the answer is still `writing`, or it is done
     # The id of the agent's own session the answer was written in, such as the session of a CLI. The agent's next
     # answer in the chat resumes it, so the agent remembers the chat. None = the agent named none.
     agent_session_id: str | None
-    finished_at: datetime | None  # when the agent ended, with the answer done or failed; None while it writes
-    # None while the agent writes it. A failed answer keeps the part the agent finished: None when it finished none.
+    finished_at: datetime | None  # when the agent ended, with the answer done or failed; None while `writing`
+    # None while `writing`: the agent writes it, or it waits for its agent. A failed answer keeps the part the agent
+    # finished: None when it finished none.
     text: str | None
-    created_at: datetime  # when the agent was picked or asked
+    created_at: datetime  # when the agent started; until then, when it was picked or asked
     # What changed in the project folder while the agent wrote: the files of the commit made when the answer ended.
     # Empty while the agent writes, for an answer to a question, and when nothing changed.
     changed_files: list[FileChange]

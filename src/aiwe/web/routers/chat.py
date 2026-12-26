@@ -24,8 +24,8 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
     def answer_parts(current_user: User, chat: Chat, answers: list[Answer]) -> dict[str, object]:
         """What `message.html` shows of *answers* of *chat* besides their text.
 
-        The talk of each, the steps of the agents that write, the titles of the models, and the user's role in the
-        project: it decides whether the user may stop them.
+        The talk of each, the steps of the agents that write, what an answer waits for, the titles of the models, and the
+        user's role in the project: it decides whether the user may stop them.
         """
         # Both by the number of the answer: the answers are all of one chat.
         talks = {answer.message_number: api.list_talk(current_user, answer.key) for answer in answers}
@@ -34,6 +34,8 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         return {
             "talks": talks,
             "steps": {answer.message_number: api.list_steps(current_user, answer.key) for answer in writing},
+            # What each waits for; None for one its agent writes now.
+            "wait_reasons": {answer.message_number: api.get_wait_reason(current_user, answer.key) for answer in writing},
             # By agent name: the title of each model the agent's CLI offers now, by the name an answer keeps.
             "model_titles": {
                 agent_name: {
