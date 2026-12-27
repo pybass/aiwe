@@ -1,0 +1,43 @@
+{#- The page of a side chat, `side_chat`: its messages, each with the answer to it, and the form that writes the next one to
+    its agent. `main_chat` is the chat it is about: the path in the header leads back to it. `can_write` says whether the
+    role of the user lets them write here, `agent_open` whether the agent is open to them: without one of the two, and
+    while the main chat is in the trash, a line stands in place of the form. The rest is as `side_chat/answer.html`
+    needs it. -#}
+{% extends "project/base.html" %}
+{% block title %}{{ side_chat.shown_title }} — aiwe{% endblock %}
+{% block breadcrumb %}
+{{ super() }}
+<span class="muted">/</span>
+<a href="/projects/{{ project.dirname }}/chats/{{ main_chat.chat_number }}">{% if main_chat.chat_number %}{{ main_chat.chat_number }} {% endif %}{{ main_chat.shown_title }}</a>
+<span class="muted">/</span>
+<span aria-current="page">Side chat {{ side_chat.side_chat_number }}</span>
+{% endblock %}
+{% block project %}
+<div class="messages">
+  <ul>
+    {% for message in messages %}
+    {# The text after the command alone would not tell what the user asked: the first message shows the command too. #}
+    <li class="message mine"><div class="text">{{ (side_chat.shown_title if loop.first else message.text) | chat_links(project.dirname) | safe }}</div></li>
+    {% include "side_chat/answer.html" %}
+    {% endfor %}
+  </ul>
+</div>
+{% if main_chat.in_trash %}
+<p class="muted">The chat is in the trash: nobody writes here.</p>
+{% elif not can_write %}
+<p class="muted">You may only read this side chat.</p>
+{% elif not agent_open %}
+<p class="muted">{{ side_chat.agent_name }} is not open to you, so you may only read this side chat.</p>
+{% else %}
+{# Why the last message was not sent. #}
+<p class="notice refused" role="alert" hidden></p>
+<form class="compose" hx-post="/projects/{{ project.dirname }}/chats/{{ main_chat.chat_number }}/side-chats/{{ side_chat.side_chat_number }}/messages" hx-swap="none" hx-sync="drop">
+  <textarea name="text" required placeholder="Write to {{ side_chat.agent_name }} about this chat." aria-label="Message"></textarea>
+  <div class="line">
+    <span class="muted">Nothing said here gets into the chat.</span>
+    <button class="primary">Send</button>
+  </div>
+</form>
+<script src="{{ static_with_hash('side_chat.js') }}"></script>
+{% endif %}
+{% endblock %}

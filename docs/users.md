@@ -51,7 +51,8 @@ agents work is in [agents-work.md](agents-work.md).
   write only to the agents open to them.
 - A new agent is open to nobody, and a new user gets no agent.
 - To send a message, a user needs to be a writer or a manager of the project, and an agent that is
-  open to them. A message added to an answer that is being written is checked the same way.
+  open to them. A message added to an answer that is being written is checked the same way, and so are a command and a
+  message in a [side chat](chats.md#commands-and-side-chats).
 - A writer or a manager with no open agent writes nothing in a chat.
 - Reading is not using the subscription, so it is not checked. Every user of a project sees the
   answers, the steps and the talk of the agents there. An agent gets the messages of every user of a

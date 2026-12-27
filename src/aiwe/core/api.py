@@ -16,6 +16,11 @@ from aiwe.core.db.models import (
     ProjectRole,
     Proposal,
     ProposalKey,
+    SideChat,
+    SideChatCommand,
+    SideChatKey,
+    SideMessage,
+    SideMessageKey,
     TaskweAgent,
     User,
     UserMessage,
@@ -491,8 +496,8 @@ class Api:
         the chat before still remembers it. The chat loses its mark and its pin, and gets no mark while it is in the
         trash, with a proposal that waits there too. Its folder in `.aiwe/scratch/` and the files sent with its messages stay. A
         chat already in the trash stays there, and a finished one keeps its `finished`. NotFoundError for a key no chat
-        has; InvalidOperationError for the project chat, and while an agent writes in the chat: wait for it, or stop it
-        with `stop_answer`.
+        has; InvalidOperationError for the project chat, and while an agent writes in the chat or in a side chat of it: wait
+        for it, or stop it with `stop_answer` or `stop_side_answer`.
         """
         self._ensure_access(current_user, chat_key, ProjectRole.MANAGER)
         self._core.services.chat.trash_chat(chat_key)
@@ -867,6 +872,103 @@ class Api:
         self._ensure_open(current_user, agent_name)
         self._core.services.message.send_proposal(proposal_key, current_user.username, agent_name, text, upload)
 
+    # --- Side chats ---
+    # A side chat is a talk with one agent about a chat, its main chat. A user opens it by a command, one of
+    # `SideChatCommand`, such as `summary`. It is apart from the main chat: nothing said there is a message of the main
+    # chat, no agent gets it with a message there, and the text file of the main chat does not hold it. A command does not
+    # make a finished chat open again, and a side chat gives the main chat no mark.
+    #
+    # It has a number in its main chat: 1 for the first, then the largest plus one. A method names a side chat that exists
+    # by *side_chat_key*: the key of the main chat and that number. A `SideMessage` is one message of a user there with the
+    # answer of the agent to it, so a user and the agent write in turn. Its number in the side chat goes up from 1, and
+    # *side_message_key* names it: the key of the side chat and that number.
+    #
+    # The access is that of the main chat: who reads it reads its side chats, and who may write to agents there writes in
+    # them too, when the agent of the side chat is open to that user. In the side chats of the project chat a manager writes.
+    #
+    # The agent works in the project folder, as `send_message` says of its login, its rights and its temp folder. It reads
+    # the main chat from its text file, has a session of its own in each side chat, asks no other agent, and is told to
+    # change the files of the project only when the user asks for it in the side chat. The app commits the project folder
+    # before the agent starts and when it has ended, as around an answer in a chat: the subject of the second commit is the
+    # first line of the user's message, so agents may find that line in the history. The agent may write in the main chat at the
+    # same time. When the app stops, an answer still being written fails.
+
+    def open_side_chat(
+        self, current_user: User, chat_key: ChatKey, command: SideChatCommand, agent_name: str, text: str
+    ) -> SideChatKey:
+        """Run *command* on chat *chat_key*: open a side chat, where agent *agent_name* carries it out. Return its key.
+
+        Writer, in the project chat a manager, and the agent open to the user. `summary`: the agent sums up the chat, without
+        an answer that is still being written. *text* is what the user wrote after the command, stored as given: what the
+        summary must tell about; empty = the whole chat. It is the first message of the side chat. The call does not wait for
+        the answer: follow it with `get_side_message`. The agent writes it with the model and the effort set for it in the
+        main chat. NotFoundError for a key no chat has, or a name no agent has; ForbiddenError also for an agent that is not
+        open to the user; InvalidOperationError for a chat with no messages, or one in the trash.
+        """
+        self._ensure_access(current_user, chat_key, self._writing_role(chat_key))
+        self._ensure_open(current_user, agent_name)
+        return self._core.services.side_chat.open_side_chat(chat_key, current_user.username, command, agent_name, text)
+
+    def list_side_chats(self, current_user: User, chat_key: ChatKey) -> list[SideChat]:
+        """The side chats of chat *chat_key*, the one opened last first. Reader. NotFoundError for a key no chat has."""
+        self._ensure_access(current_user, chat_key, ProjectRole.READER)
+        return self._core.services.side_chat.list_side_chats(chat_key)
+
+    def get_side_chat(self, current_user: User, side_chat_key: SideChatKey) -> SideChat:
+        """Side chat *side_chat_key*. Reader. NotFoundError for a key no side chat has."""
+        self._ensure_access(current_user, side_chat_key.chat_key, ProjectRole.READER)
+        return self._core.services.side_chat.get_side_chat(side_chat_key)
+
+    def send_side_message(self, current_user: User, side_chat_key: SideChatKey, text: str) -> None:
+        """Add the user's message to side chat *side_chat_key*; its agent answers it, and remembers what was said there.
+
+        Writer, in a side chat of the project chat a manager, and the agent of the side chat open to the user. *text* is
+        stored as given. The call does not wait for the answer. The agent writes with the model and the effort set for it in
+        the main chat now. If its last answer did not finish, it is told why, and gets that message again. NotFoundError for a
+        key no side chat has; ForbiddenError also for an agent that is not open to the user; InvalidOperationError for an
+        empty text or one of whitespace only, a main chat in the trash, and while the agent writes the answer before.
+        """
+        self._ensure_access(current_user, side_chat_key.chat_key, self._writing_role(side_chat_key.chat_key))
+        self._ensure_open(current_user, self._core.services.side_chat.get_side_chat(side_chat_key).agent_name)
+        self._core.services.side_chat.send_message(side_chat_key, current_user.username, text)
+
+    def list_side_messages(self, current_user: User, side_chat_key: SideChatKey) -> list[SideMessage]:
+        """The messages of side chat *side_chat_key*, each with the answer to it, in order. Reader.
+
+        The `text` of the first one is what the user wrote after the command; `shown_title` of the side chat gives it with the
+        command. NotFoundError for a key no side chat has.
+        """
+        self._ensure_access(current_user, side_chat_key.chat_key, ProjectRole.READER)
+        return self._core.services.side_chat.list_messages(side_chat_key)
+
+    def get_side_message(self, current_user: User, side_message_key: SideMessageKey) -> SideMessage:
+        """Message *side_message_key* of a side chat, with the answer to it. Reader.
+
+        Read it again to follow the answer: `writing` turns `done` with the text, or `failed` with the reason and the part the
+        agent finished, if any. NotFoundError for a key no message has.
+        """
+        self._ensure_access(current_user, side_message_key.side_chat_key.chat_key, ProjectRole.READER)
+        return self._core.services.side_chat.get_message(side_message_key)
+
+    def list_side_steps(self, current_user: User, side_message_key: SideMessageKey) -> list[AgentStep]:
+        """What the agent has done so far to answer message *side_message_key* of a side chat, as `list_steps` gives it. Reader.
+
+        Empty for an answer that is `done` or `failed`. NotFoundError for a key no message has.
+        """
+        self._ensure_access(current_user, side_message_key.side_chat_key.chat_key, ProjectRole.READER)
+        return self._core.services.side_chat.list_steps(side_message_key)
+
+    def stop_side_answer(self, current_user: User, side_message_key: SideMessageKey) -> None:
+        """Stop the agent that answers message *side_message_key* of a side chat. Writer; manager for the project chat.
+
+        The call does not wait: the answer is `writing` until the agent is gone, then `failed` with the reason `stopped by the
+        user`. Nothing is undone: the files the agent changed stay. Nothing happens to an answer that is `done` or `failed`.
+        NotFoundError for a key no message has.
+        """
+        chat_key = side_message_key.side_chat_key.chat_key
+        self._ensure_access(current_user, chat_key, self._writing_role(chat_key))
+        self._core.services.side_chat.stop_answer(side_message_key)
+
     # --- Dictation ---
     # A user may say a message in place of typing it. voxo, a speech-to-text service, turns the sound into text. The app
     # reaches voxo by the table `voxo` of `config.toml`, read at every use. With no table, no dictation can start. The app
@@ -1208,8 +1310,8 @@ class Api:
         Only the app's record goes, and with it the model settings of the agent in every scope and the list of the
         users it is open to: the folder and the login of a CLI agent stay on the server. A project that named it as
         its default agent names none.
-        NotFoundError for a name no agent has; InvalidOperationError for an agent with a message in a chat, and for
-        the default agent of the app while it has another agent: `set_app_default_agent` first names another.
+        NotFoundError for a name no agent has; InvalidOperationError for an agent with a message in a chat or with a side
+        chat, and for the default agent of the app while it has another agent: `set_app_default_agent` first names another.
         """
         self._ensure_admin(current_user)
         self._core.services.agent.delete_agent(agent_name)

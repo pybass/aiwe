@@ -179,6 +179,35 @@ class ProposalKey:
 
 
 @dataclass(frozen=True)
+class SideChatKey:
+    """What names a side chat: its main chat, and its number there."""
+
+    project_dirname: str
+    chat_number: int  # the main chat
+    side_chat_number: int  # 1 for the first side chat of the main chat; never changes
+
+    @property
+    def chat_key(self) -> ChatKey:
+        """The key of the main chat."""
+        return ChatKey(self.project_dirname, self.chat_number)
+
+
+@dataclass(frozen=True)
+class SideMessageKey:
+    """What names a message of a side chat, with the answer to it: the side chat, and its number there."""
+
+    project_dirname: str
+    chat_number: int
+    side_chat_number: int
+    side_message_number: int  # 1 for the first message of the side chat; never changes
+
+    @property
+    def side_chat_key(self) -> SideChatKey:
+        """The key of the side chat the message is in."""
+        return SideChatKey(self.project_dirname, self.chat_number, self.side_chat_number)
+
+
+@dataclass(frozen=True)
 class Chat:
     """A named line of work in a project: a row in `chats`."""
 
@@ -410,3 +439,98 @@ class Proposal:
     def chat_key(self) -> ChatKey:
         """The key of the chat the proposal waits in."""
         return ChatKey(self.project_dirname, self.chat_number)
+
+
+class SideChatCommand(StrEnum):
+    """What a user may run on a chat, as `/<command>` in its form: each opens a side chat."""
+
+    SUMMARY = "summary"  # the agent tells in short what the chat is about
+
+
+@dataclass(frozen=True)
+class SideChat:
+    """A talk with one agent about a chat, its main chat, and apart from it: a row in `side_chats`."""
+
+    project_dirname: str
+    chat_number: int  # the main chat
+    side_chat_number: int
+    command: SideChatCommand  # what opened it
+    agent_name: str  # the one agent that writes there
+    agent_session_id: str | None  # the agent's own session there, which its next answer resumes; None until a run named one
+    created_at: datetime
+    # Not in the row: the text of its first message, what the user wrote after the command. Empty for the command alone.
+    first_text: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Self:
+        """The side chat in a row of `side_chats` that also holds `first_text`, which the table does not."""
+        return cls(
+            project_dirname=row["project_dirname"],
+            chat_number=row["chat_number"],
+            side_chat_number=row["side_chat_number"],
+            command=SideChatCommand(row["command"]),
+            agent_name=row["agent_name"],
+            agent_session_id=row["agent_session_id"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+            first_text=row["first_text"],
+        )
+
+    @property
+    def key(self) -> SideChatKey:
+        """The key of the side chat."""
+        return SideChatKey(self.project_dirname, self.chat_number, self.side_chat_number)
+
+    @property
+    def shown_title(self) -> str:
+        """What the user wrote to open it, as people read it: `/summary only the prices`. It may have several lines."""
+        return f"/{self.command} {self.first_text}".strip()
+
+
+@dataclass(frozen=True)
+class SideMessage:
+    """A message of a user in a side chat, with the answer of its agent: a row in `side_messages`.
+
+    `username` of the row is not loaded into this record: no reader of a message needs its author.
+    """
+
+    project_dirname: str
+    chat_number: int
+    side_chat_number: int
+    side_message_number: int
+    text: str  # in the first message what the user wrote after the command, which may be empty
+    # What the agent writes the answer with, as set for the main chat when the message was sent. None = the CLI chose.
+    model: str | None
+    effort: str | None
+    answer: str | None  # None while `writing`; a failed one keeps the part the agent finished, None when it finished none
+    error: str | None  # why the answer failed; None = it is still `writing`, or it is done
+    created_at: datetime  # when the message was sent
+    finished_at: datetime | None  # when the agent ended; None while `writing`
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Self:
+        """The message in a row of `side_messages`."""
+        return cls(
+            project_dirname=row["project_dirname"],
+            chat_number=row["chat_number"],
+            side_chat_number=row["side_chat_number"],
+            side_message_number=row["side_message_number"],
+            text=row["text"],
+            model=row["model"],
+            effort=row["effort"],
+            answer=row["answer"],
+            error=row["error"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+            finished_at=None if row["finished_at"] is None else datetime.fromisoformat(row["finished_at"]),
+        )
+
+    @property
+    def key(self) -> SideMessageKey:
+        """The key of the message."""
+        return SideMessageKey(self.project_dirname, self.chat_number, self.side_chat_number, self.side_message_number)
+
+    @property
+    def status(self) -> AnswerStatus:
+        """Where the agent is with the answer: `writing` until it ended, then `failed` with an error, else `done`."""
+        if self.finished_at is None:
+            return AnswerStatus.WRITING
+        return AnswerStatus.DONE if self.error is None else AnswerStatus.FAILED

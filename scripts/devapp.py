@@ -147,7 +147,7 @@ def post(args: argparse.Namespace) -> None:
 
 
 def wait(args: argparse.Namespace) -> None:
-    """Wait until no agent writes in a chat, then print the last answer to the user.
+    """Wait until no agent writes in a chat, or in the side chat of --side-chat, then print the last answer to the user.
 
     The answers to what its agent asked other agents come under it. Exit code 1: an agent still writes after the
     timeout.
@@ -158,12 +158,34 @@ def wait(args: argparse.Namespace) -> None:
     db = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     deadline = time.monotonic() + args.timeout
-    chat_key = (args.project_dirname, args.chat_number)
+    chat_key: tuple[object, ...] = (args.project_dirname, args.chat_number)
     writing = "SELECT 1 FROM messages WHERE project_dirname = ? AND chat_number = ? AND kind = 'answer' AND finished_at IS NULL"
+    if args.side_chat is not None:
+        chat_key = (*chat_key, args.side_chat)
+        writing = (
+            "SELECT 1 FROM side_messages"
+            " WHERE project_dirname = ? AND chat_number = ? AND side_chat_number = ? AND finished_at IS NULL"
+        )
     while db.execute(writing, chat_key).fetchall():
         if time.monotonic() > deadline:
             sys.exit(f"an agent still writes after {args.timeout:g} s: run wait again")
         time.sleep(1)
+    if args.side_chat is not None:
+        side_last = """
+            SELECT side_message_number, model, effort, answer, error FROM side_messages
+            WHERE project_dirname = ? AND chat_number = ? AND side_chat_number = ?
+            ORDER BY side_message_number DESC LIMIT ?
+        """
+        side_messages = db.execute(side_last, (*chat_key, args.last)).fetchall()
+        if not side_messages:
+            sys.exit(f"no side chat {args.side_chat} in chat {args.chat_number} of {args.project_dirname}")
+        for row in reversed(side_messages):
+            status = "done" if row["error"] is None else f"failed: {row['error']}"
+            sys.stdout.write(
+                f"== answer to side message {row['side_message_number']} ({row['model']}, {row['effort']}): {status}\n"
+            )
+            sys.stdout.write(f"{row['answer'] or ''}\n")
+        return
     last = """
         SELECT message_number FROM messages
         WHERE project_dirname = ? AND chat_number = ? AND reply_to_message_number IS NOT NULL
@@ -429,6 +451,7 @@ def main() -> None:
     p.add_argument("project_dirname")
     p.add_argument("chat_number", type=int)
     p.add_argument("--timeout", type=float, default=60, help="seconds, default 60")
+    p.add_argument("--side-chat", type=int, metavar="N", help="the side chat of the chat with this number")
     p.add_argument("--last", type=int, default=1, metavar="N", help="print the last N answers to the user, default 1")
     p = command(taskwe)
     p.add_argument("text", help="the message of the user")

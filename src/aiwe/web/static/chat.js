@@ -1,14 +1,38 @@
 // The script of the chat page, for the form that writes to an agent, or writes a proposal: that form has no agents.
 // It runs where its tag stands, after the form. htmx posts the form and fetches the answers an agent still writes;
 // this script does the rest: the focus of the folded form, a height of the message set by hand, the model on its
-// button, the files, which go before the form is posted, the lines that tell of a request that failed, the dictation,
-// the unsent text, and a proposal the form holds.
+// button, the commands, the files, which go before the form is posted, the lines that tell of a request that failed, the
+// dictation, the unsent text, and a proposal the form holds.
 {
   const form = document.querySelector(".compose");
   const pick = form.querySelector(".pick");  // the agents; null in the form that writes a proposal
 
+  // A text that starts with a command, such as `/summary`, runs it: the button of the form then says so, and a second one
+  // sends the text as a message. Any other text is a message, one with an unknown `/word` too.
+  const asMessageButton = form.querySelector(".as-message");
+  const commandPattern = new RegExp(`^/(${form.dataset.commands.replaceAll(" ", "|")})(?=\\s|$)`);
+  let asMessage = false;  // the user pressed the second button; a submit by this script keeps what the user chose
+  // The command the text starts with; undefined for none. The text of a proposal the form holds is always a message.
+  const command = () => form.elements.proposal_number.value ? undefined : form.text.value.match(commandPattern)?.[1];
+  const runsCommand = () => Boolean(command()) && !asMessage;
+  form.querySelector(".primary").addEventListener("click", () => { asMessage = false; });
+  asMessageButton.addEventListener("click", () => { asMessage = true; });
+
+  // Enter alone runs a command. In a message it starts a new line, as Shift+Enter does in both.
   form.text.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !event.repeat) form.requestSubmit();
+    if (event.key !== "Enter" || event.repeat || event.isComposing || locked) return;
+    if (!event.metaKey && !event.ctrlKey && (event.shiftKey || !command())) return;
+    event.preventDefault();
+    asMessage = false;
+    form.requestSubmit();
+  });
+
+  // The command goes to an address of its own, with the text after it.
+  form.addEventListener("htmx:config:request", (event) => {
+    if (!runsCommand()) return;
+    const { request } = event.detail.ctx;
+    request.action = `${form.dataset.commandUrl}/${command()}`;
+    request.body.set("text", form.text.value.slice(command().length + 1).trim());
   });
 
   // A click on any part of the folded form starts a message.
@@ -79,7 +103,7 @@
   const lock = (on) => {
     locked = on;
     form.text.readOnly = on;
-    form.querySelector(".primary").disabled = on;
+    for (const button of form.querySelectorAll(".primary, .as-message")) button.disabled = on;
     for (const part of form.querySelectorAll(".from, .files, .pick, .held, .speech, .attach")) part.inert = on;
   };
   form.addEventListener("htmx:before:request", () => lock(true));
@@ -161,7 +185,8 @@
     else if (event.target.hasAttribute("hx-get")) lost("offline");  // an answer that fetches itself, not an action of the user
     else {
       // The menu of a chat in the list posts too, such as to finish the chat.
-      const what = event.target.closest(".models") ? "Not saved" : event.target.closest(".menu") ? "Not done" : "Not sent";
+      const what = event.target.closest(".models") ? "Not saved" : event.target.closest(".menu") ? "Not done"
+        : event.target === form && runsCommand() ? "Not run" : "Not sent";
       refused.textContent = `${what}: ${ctx.text}`;
       refused.hidden = false;
     }
@@ -272,6 +297,18 @@
       if (!mic.disabled) finish().then((whole) => whole && form.requestSubmit());
     }, true);
   }
+
+  // A command the form cannot run is refused here, before its files go. Caught on the way down, before htmx posts the form,
+  // and after a dictation that the submit ends first.
+  document.addEventListener("submit", (event) => {
+    if (event.target !== form || event.defaultPrevented || !runsCommand()) return;
+    const why = form.dataset.noCommand ?? (files.length ? "a command takes no files" : "");
+    if (!why) return;
+    event.preventDefault();
+    event.stopPropagation();
+    refused.textContent = `Not run: ${why}`;
+    refused.hidden = false;
+  }, true);
 
   // The upload. Send first sends the files, in small parts, each in a request of its own: a proxy in front of the app
   // limits the size and the time of a request. Then it posts the form, which names the files in `upload`.
@@ -415,12 +452,21 @@
   form.text.value = localStorage.getItem(draftKey) ?? "";
   form.text.addEventListener("input", () => {
     if (!form.elements.proposal_number.value) localStorage.setItem(draftKey, form.text.value);
+    showButtons();
   });
 
   // A proposal in the form. `Send…` on a proposal puts it there for a user who may send it, and `Edit` for its
   // author: the form then posts the number of the proposal with its text. Cancel gives the form back.
   const send = form.querySelector(".primary");
   const sendText = send.textContent;
+  // Name what the button of the form does with the text, and show the second button beside a command. Called after every
+  // change of the text.
+  const showButtons = () => {
+    const holding = form.elements.proposal_number.value;
+    send.textContent = command() ? `Run /${command()}` : holding ? send.dataset.holding : sendText;
+    asMessageButton.hidden = !command();
+  };
+  showButtons();
   // Put *proposal*, an item of the list of proposals, into the form. With null the form lets go of the one it holds
   // and shows the unsent text again.
   const hold = (proposal) => {
@@ -429,7 +475,7 @@
     form.classList.toggle("holding", Boolean(proposal));
     form.elements.proposal_number.value = proposal?.dataset.proposal ?? "";
     form.text.value = proposal ? proposal.querySelector(".text").textContent : localStorage.getItem(draftKey) ?? "";
-    send.textContent = proposal ? send.dataset.holding : sendText;
+    showButtons();
     // Whose proposal it is; the form of its author does not name them.
     form.querySelector(".from b")?.replaceChildren(proposal?.querySelector("b").textContent ?? "");
     // A sent proposal takes its files along, and the user may add more. An edit changes the text alone. A link to a
@@ -459,6 +505,7 @@
     else {
       form.text.value = "";
       localStorage.removeItem(draftKey);
+      showButtons();
     }
     setFiles([]);
     document.querySelector(".messages").scrollTop = 0;  // the end of the chat: the box is reversed

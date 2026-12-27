@@ -230,18 +230,73 @@ CREATE TABLE proposals (
     FOREIGN KEY (project_dirname, chat_number) REFERENCES chats(project_dirname, chat_number) ON UPDATE CASCADE
 ) STRICT;
 
+-- A side chat is a talk with one agent about a chat, which a command such as `/summary` opens. It is apart from that
+-- chat, its main chat: no agent gets its messages there, and the text file of the main chat does not hold them.
+CREATE TABLE side_chats (
+    -- The main chat.
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    -- The number of the side chat in its main chat: 1 for the first, then the largest plus one. It never changes.
+    side_chat_number INTEGER NOT NULL,
+    -- The command that opened it, without the slash: 'summary'. The text after the command is the first message.
+    command TEXT NOT NULL,
+    -- The one agent that writes there.
+    agent_name TEXT NOT NULL REFERENCES agents(name) ON UPDATE CASCADE,
+    -- The id of the agent's own session in the side chat: its next answer resumes it. NULL until a run named one.
+    agent_session_id TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_dirname, chat_number, side_chat_number),
+    FOREIGN KEY (project_dirname, chat_number) REFERENCES chats(project_dirname, chat_number) ON UPDATE CASCADE
+) STRICT;
+
+-- A side message is one message of a user in a side chat, with the answer of the agent to it. The next one comes only
+-- after the answer has ended.
+CREATE TABLE side_messages (
+    -- The side chat the message is in.
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    side_chat_number INTEGER NOT NULL,
+    -- 1 for the first message of the side chat, then the largest plus one. It never changes.
+    side_message_number INTEGER NOT NULL,
+    -- The user who wrote it. NULL = the user was deleted since.
+    username TEXT REFERENCES users(username) ON UPDATE CASCADE ON DELETE SET NULL,
+    -- What the user wrote. In the first message, the text after the command: empty when the user wrote the command alone.
+    text TEXT NOT NULL,
+    -- What the agent writes the answer with, as `model_settings` gave them for the main chat when the message was sent.
+    -- NULL = the CLI chose.
+    model TEXT,
+    effort TEXT,
+    -- NULL while the agent writes. A failed answer keeps the part the agent finished: NULL when it finished none.
+    answer TEXT,
+    -- Why the answer failed. NULL = the agent has not ended yet, or the answer is done.
+    error TEXT,
+    -- When the message was sent.
+    created_at TEXT NOT NULL,
+    -- When the agent ended, with the answer done or failed. NULL until then.
+    finished_at TEXT,
+    PRIMARY KEY (project_dirname, chat_number, side_chat_number, side_message_number),
+    FOREIGN KEY (project_dirname, chat_number, side_chat_number)
+        REFERENCES side_chats(project_dirname, chat_number, side_chat_number) ON UPDATE CASCADE
+) STRICT;
+
 -- The two tables below record how an agent worked. The meaning of a chat never depends on them: `messages` alone
 -- must be enough for a person or a new agent. They are kept to study later how well the agents work: a person or an
 -- agent reads them by hand, and the app itself does not.
 
--- An agent run is one start of an agent's CLI, from its launch to its exit.
+-- An agent run is one start of an agent's CLI, from its launch to its exit. It wrote either an answer in a chat, which
+-- `message_number` names, or the answer of a side message, which the two `side_` columns name.
 CREATE TABLE agent_runs (
-    -- The answer the run wrote.
+    -- The chat of the answer, or the main chat of the side chat.
     project_dirname TEXT NOT NULL,
     chat_number INTEGER NOT NULL,
-    message_number INTEGER NOT NULL,
-    -- 1 for the first run of the answer. 2 only when the CLI lost its session and the app started it again.
+    -- The number of the run in its chat, the runs of its side chats included: 1 for the first, then the largest plus
+    -- one. An answer has a second run only when the CLI lost its session and the app started it again.
     run_number INTEGER NOT NULL,
+    -- NULL = the run wrote in a side chat.
+    message_number INTEGER,
+    -- NULL for both = the run wrote an answer in the chat itself.
+    side_chat_number INTEGER,
+    side_message_number INTEGER,
     -- JSON list: the exact command, the system prompt the CLI got included.
     argv TEXT NOT NULL,
     -- The exact text the run started with. What the user added while it ran is in `messages`.
@@ -254,9 +309,13 @@ CREATE TABLE agent_runs (
     started_at TEXT NOT NULL,
     -- To the millisecond. NULL until the app saw the CLI exit.
     finished_at TEXT,
-    PRIMARY KEY (project_dirname, chat_number, message_number, run_number),
+    PRIMARY KEY (project_dirname, chat_number, run_number),
+    CHECK ((message_number IS NULL) = (side_chat_number IS NOT NULL)),
+    CHECK ((side_chat_number IS NULL) = (side_message_number IS NULL)),
     FOREIGN KEY (project_dirname, chat_number, message_number)
-        REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE
+        REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE,
+    FOREIGN KEY (project_dirname, chat_number, side_chat_number, side_message_number)
+        REFERENCES side_messages(project_dirname, chat_number, side_chat_number, side_message_number) ON UPDATE CASCADE
 ) STRICT;
 
 -- An agent event is one line of a CLI's output stream, stored as it came. The lines of a run in `event_number` order
@@ -265,7 +324,6 @@ CREATE TABLE agent_events (
     -- The run that printed the line.
     project_dirname TEXT NOT NULL,
     chat_number INTEGER NOT NULL,
-    message_number INTEGER NOT NULL,
     run_number INTEGER NOT NULL,
     -- From 1 within the run.
     event_number INTEGER NOT NULL,
@@ -273,8 +331,8 @@ CREATE TABLE agent_events (
     line TEXT NOT NULL,
     -- When the app read the line, to the millisecond: the gap between two lines shows how long a step took.
     received_at TEXT NOT NULL,
-    PRIMARY KEY (project_dirname, chat_number, message_number, run_number, event_number),
-    FOREIGN KEY (project_dirname, chat_number, message_number, run_number)
-        REFERENCES agent_runs(project_dirname, chat_number, message_number, run_number) ON UPDATE CASCADE
+    PRIMARY KEY (project_dirname, chat_number, run_number, event_number),
+    FOREIGN KEY (project_dirname, chat_number, run_number)
+        REFERENCES agent_runs(project_dirname, chat_number, run_number) ON UPDATE CASCADE
 ) STRICT;
 """

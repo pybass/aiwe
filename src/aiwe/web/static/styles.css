@@ -1554,6 +1554,42 @@ body:has(.shell) main {
   flex-direction: column;
 }
 
+/* The side chats of a chat, folded over its messages, one line each. Many of them scroll inside. */
+.side-chats {
+  width: 100%;
+  max-width: var(--text);
+  margin: 0 auto;
+  font-size: .9rem;
+}
+
+.side-chats summary {
+  cursor: pointer;
+}
+
+.side-chats ul {
+  max-height: 10rem;
+  margin: .25rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.side-chats li {
+  display: flex;
+  gap: .75rem;
+  justify-content: space-between;
+}
+
+.side-chats a {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.side-chats li > span {
+  flex: none;
+}
+
 /* Reversed, so the box opens at its last message and stays there while an agent writes. The gutter on both sides
    keeps the messages in line with the form when the scrollbar takes room. */
 .messages {
@@ -2044,9 +2080,14 @@ li.proposal {
   margin-left: auto;
 }
 
+/* The form of a side chat has one button, after a line of text. */
+.compose .muted + .primary {
+  margin-left: auto;
+}
+
 /* While the files go, their progress and Cancel stand in place of the buttons. */
 .compose:not(.uploading) :is(progress, .size, .cancel),
-.compose.uploading :is(.speech, .attach, .primary) {
+.compose.uploading :is(.speech, .attach, .primary, .as-message) {
   display: none;
 }
 

@@ -179,4 +179,96 @@ CREATE TABLE taskwe_agents (
     5: """
 ALTER TABLE chats ADD COLUMN finished INTEGER NOT NULL DEFAULT 0 CHECK (finished IN (0, 1));
 """,
+    # v6: side chats, the talks that a command such as `/summary` opens apart from a chat. A run of an agent may write in
+    # one, so a run is numbered in its chat, no more in its answer, and names either an answer or a side message. SQLite
+    # changes no key in place, so both tables of the record are made again. Every old run stays, numbered by its start,
+    # and its events get the new number of that run.
+    6: """
+CREATE TABLE side_chats (
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    side_chat_number INTEGER NOT NULL,
+    command TEXT NOT NULL,
+    agent_name TEXT NOT NULL REFERENCES agents(name) ON UPDATE CASCADE,
+    agent_session_id TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (project_dirname, chat_number, side_chat_number),
+    FOREIGN KEY (project_dirname, chat_number) REFERENCES chats(project_dirname, chat_number) ON UPDATE CASCADE
+) STRICT;
+
+CREATE TABLE side_messages (
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    side_chat_number INTEGER NOT NULL,
+    side_message_number INTEGER NOT NULL,
+    username TEXT REFERENCES users(username) ON UPDATE CASCADE ON DELETE SET NULL,
+    text TEXT NOT NULL,
+    model TEXT,
+    effort TEXT,
+    answer TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT,
+    PRIMARY KEY (project_dirname, chat_number, side_chat_number, side_message_number),
+    FOREIGN KEY (project_dirname, chat_number, side_chat_number)
+        REFERENCES side_chats(project_dirname, chat_number, side_chat_number) ON UPDATE CASCADE
+) STRICT;
+
+CREATE TABLE agent_runs_new (
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    run_number INTEGER NOT NULL,
+    message_number INTEGER,
+    side_chat_number INTEGER,
+    side_message_number INTEGER,
+    argv TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    stderr TEXT,
+    exit_code INTEGER,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    PRIMARY KEY (project_dirname, chat_number, run_number),
+    CHECK ((message_number IS NULL) = (side_chat_number IS NOT NULL)),
+    CHECK ((side_chat_number IS NULL) = (side_message_number IS NULL)),
+    FOREIGN KEY (project_dirname, chat_number, message_number)
+        REFERENCES messages(project_dirname, chat_number, message_number) ON UPDATE CASCADE,
+    FOREIGN KEY (project_dirname, chat_number, side_chat_number, side_message_number)
+        REFERENCES side_messages(project_dirname, chat_number, side_chat_number, side_message_number) ON UPDATE CASCADE
+) STRICT;
+
+CREATE TABLE agent_events_new (
+    project_dirname TEXT NOT NULL,
+    chat_number INTEGER NOT NULL,
+    run_number INTEGER NOT NULL,
+    event_number INTEGER NOT NULL,
+    line TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    PRIMARY KEY (project_dirname, chat_number, run_number, event_number),
+    FOREIGN KEY (project_dirname, chat_number, run_number)
+        REFERENCES agent_runs(project_dirname, chat_number, run_number) ON UPDATE CASCADE
+) STRICT;
+
+CREATE TEMP TABLE run_numbers AS
+SELECT project_dirname, chat_number, message_number, run_number AS old_number, row_number() OVER (
+    PARTITION BY project_dirname, chat_number ORDER BY started_at, message_number, run_number
+) AS new_number
+FROM agent_runs;
+
+INSERT INTO agent_runs_new
+    (project_dirname, chat_number, run_number, message_number, argv, prompt, stderr, exit_code, started_at, finished_at)
+SELECT project_dirname, chat_number, new_number, message_number, argv, prompt, stderr, exit_code, started_at, finished_at
+FROM agent_runs JOIN run_numbers USING (project_dirname, chat_number, message_number)
+WHERE run_number = old_number;
+
+INSERT INTO agent_events_new (project_dirname, chat_number, run_number, event_number, line, received_at)
+SELECT project_dirname, chat_number, new_number, event_number, line, received_at
+FROM agent_events JOIN run_numbers USING (project_dirname, chat_number, message_number)
+WHERE run_number = old_number;
+
+DROP TABLE run_numbers;
+DROP TABLE agent_events;
+DROP TABLE agent_runs;
+ALTER TABLE agent_runs_new RENAME TO agent_runs;
+ALTER TABLE agent_events_new RENAME TO agent_events;
+""",
 }

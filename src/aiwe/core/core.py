@@ -13,6 +13,7 @@ from aiwe.core.features.file.service import FileService
 from aiwe.core.features.git.service import GitService
 from aiwe.core.features.message.service import MessageService
 from aiwe.core.features.project.service import ProjectService
+from aiwe.core.features.side_chat.service import SideChatService
 from aiwe.core.features.taskwe.service import TaskweService
 from aiwe.core.features.user.service import UserService
 
@@ -29,6 +30,7 @@ class Services:
         self.git = GitService(core)
         self.message = MessageService(core)
         self.project = ProjectService(core)
+        self.side_chat = SideChatService(core)
         self.taskwe = TaskweService(core)
         self.user = UserService(core)
 

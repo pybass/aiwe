@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from aiwe.core.db.models import Agent, AgentKind, ChatKey, MessageKey
+from aiwe.core.db.models import Agent, AgentKind, ChatKey, MessageKey, SideMessageKey
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.agent.adapters import claude_cli, codex_cli
 from aiwe.core.features.agent.cli_process import validate_cli_options
@@ -122,8 +122,12 @@ class AgentService(Service):
             old = self.get_agent(agent_name)
             if new_name != agent_name:
                 self._validate_name(new_name)
-                sql = "SELECT 1 FROM messages WHERE agent_name = ? AND finished_at IS NULL"
-                writes = conn.execute(sql, (agent_name,)).fetchone() is not None
+                sql = (
+                    "SELECT 1 FROM messages WHERE agent_name = :agent_name AND finished_at IS NULL UNION ALL"
+                    " SELECT 1 FROM side_messages JOIN side_chats USING (project_dirname, chat_number, side_chat_number)"
+                    " WHERE agent_name = :agent_name AND finished_at IS NULL"
+                )
+                writes = conn.execute(sql, {"agent_name": agent_name}).fetchone() is not None
                 if writes or self.core.services.taskwe.is_writing(agent_name):
                     raise InvalidOperationError(f"{agent_name} writes an answer now: rename it when it has finished")
             stored_options = self._stored_options(old.kind, options)
@@ -158,16 +162,20 @@ class AgentService(Service):
     def delete_agent(self, agent_name: str) -> None:
         """Delete the app's record of agent *agent_name*; the folder and the login of its CLI stay on the server.
 
-        NotFoundError for a name no agent has; InvalidOperationError for an agent with a message in a chat, and for
-        the default agent of the app while it has another agent.
+        NotFoundError for a name no agent has; InvalidOperationError for an agent with a message in a chat or with a side
+        chat, and for the default agent of the app while it has another agent.
         """
         with self.core.db.transaction() as conn:
             # While the app has agents, one of them is the default.
             sql = "SELECT 1 FROM agents WHERE name = ? AND is_default AND (SELECT count(*) FROM agents) > 1"
             if conn.execute(sql, (agent_name,)).fetchone() is not None:
                 raise InvalidOperationError("the default agent cannot be deleted: make another agent the default first")
-            # Its messages name it, and the chat shows who wrote each one.
-            if conn.execute("SELECT 1 FROM messages WHERE agent_name = ?", (agent_name,)).fetchone() is not None:
+            # Its messages and its side chats name it, and a page shows who wrote each answer.
+            sql = (
+                "SELECT 1 FROM messages WHERE agent_name = :agent_name"
+                " UNION ALL SELECT 1 FROM side_chats WHERE agent_name = :agent_name"
+            )
+            if conn.execute(sql, {"agent_name": agent_name}).fetchone() is not None:
                 raise InvalidOperationError("an agent that wrote in a chat cannot be deleted")
             if conn.execute("DELETE FROM agents WHERE name = ?", (agent_name,)).rowcount == 0:
                 raise NotFoundError(f"agent {agent_name} not found")
@@ -369,7 +377,7 @@ class AgentService(Service):
     def run_agent(
         self,
         agent_name: str,
-        message_key: MessageKey,
+        message_key: MessageKey | SideMessageKey,
         cwd: Path,
         tmp_dir: Path,
         prompt: str,
@@ -391,10 +399,10 @@ class AgentService(Service):
         once the agent has started, and the way to send it the user's later messages: the answer then answers them
         too. *on_step* gets each finished piece of the agent's text and each call of a tool, as it happens, on the
         thread of the caller; and, with `done` false, what the agent is on meanwhile, which the next step replaces.
-        The run of its CLI is recorded as a run of *message_key*, the answer it writes: the command, the prompt, every
-        line the CLI prints but the pieces of a block it prints whole later, and how it exited; not the later
-        messages. While the CLI of the agent is being updated, the run fails at once and its CLI does not start.
-        NotFoundError for a name no agent has.
+        The run of its CLI is recorded as a run of *message_key*, the answer it writes or the side message it answers:
+        the command, the prompt, every line the CLI prints but the pieces of a block it prints whole later, and how it
+        exited; not the later messages. While the CLI of the agent is being updated, the run fails at once and
+        its CLI does not start. NotFoundError for a name no agent has.
         """
         agent = self.get_agent(agent_name)
         listener = self._record_run(message_key, prompt, spawned, on_step)
@@ -465,12 +473,18 @@ class AgentService(Service):
         return self.core.data_dir / "bin"
 
     def _record_run(
-        self, message_key: MessageKey, prompt: str, spawned: Callable[[Kill, Send], None], on_step: Callable[[AgentStep], None]
+        self,
+        message_key: MessageKey | SideMessageKey,
+        prompt: str,
+        spawned: Callable[[Kill, Send], None],
+        on_step: Callable[[AgentStep], None],
     ) -> AgentRunListener:
-        """A listener that writes one run of answer *message_key* to `agent_runs` and `agent_events` as it goes.
+        """A listener that writes one run of *message_key* to `agent_runs` and `agent_events` as it goes.
 
-        The kill and the steps pass on. The run gets the next number of the answer when the CLI has started.
+        *message_key* is the answer the run writes, or the side message it answers. The kill and the steps pass on. The run
+        gets the next number of the chat when the CLI has started.
         """
+        chat_key = ChatKey(message_key.project_dirname, message_key.chat_number)
         run_number: int | None = None  # None until the CLI has started
         event_number = 0
 
@@ -483,32 +497,34 @@ class AgentService(Service):
             spawned(kill, send)
             with self.core.db.transaction() as conn:
                 sql = (
-                    "INSERT INTO agent_runs (project_dirname, chat_number, message_number, run_number, argv, prompt, started_at)"
-                    " SELECT :project_dirname, :chat_number, :message_number, coalesce(max(run_number), 0) + 1,"
-                    " :argv, :prompt, :started_at FROM agent_runs WHERE project_dirname = :project_dirname"
-                    " AND chat_number = :chat_number AND message_number = :message_number RETURNING run_number"
+                    "INSERT INTO agent_runs (project_dirname, chat_number, run_number,"
+                    " message_number, side_chat_number, side_message_number, argv, prompt, started_at)"
+                    " SELECT :project_dirname, :chat_number, coalesce(max(run_number), 0) + 1,"
+                    " :message_number, :side_chat_number, :side_message_number, :argv, :prompt, :started_at FROM agent_runs"
+                    " WHERE project_dirname = :project_dirname AND chat_number = :chat_number RETURNING run_number"
                 )
-                values = {"argv": json.dumps(argv, ensure_ascii=False), "prompt": prompt, "started_at": now()}
-                run_number = int(conn.execute(sql, asdict(message_key) | values).fetchone()[0])
+                # A key fills its own columns; those of the other kind of key stay NULL.
+                values = {"message_number": None, "side_chat_number": None, "side_message_number": None} | asdict(message_key)
+                values |= {"argv": json.dumps(argv, ensure_ascii=False), "prompt": prompt, "started_at": now()}
+                run_number = int(conn.execute(sql, values).fetchone()[0])
 
         def event(line: str) -> None:
             nonlocal event_number
             event_number += 1
             with self.core.db.transaction() as conn:
                 sql = (
-                    "INSERT INTO agent_events"
-                    " (project_dirname, chat_number, message_number, run_number, event_number, line, received_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    "INSERT INTO agent_events (project_dirname, chat_number, run_number, event_number, line, received_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?)"
                 )
-                conn.execute(sql, (*astuple(message_key), run_number, event_number, line, now()))
+                conn.execute(sql, (*astuple(chat_key), run_number, event_number, line, now()))
 
         def exited(exit_code: int, stderr: str) -> None:
             with self.core.db.transaction() as conn:
                 sql = (
                     "UPDATE agent_runs SET stderr = ?, exit_code = ?, finished_at = ?"
-                    " WHERE project_dirname = ? AND chat_number = ? AND message_number = ? AND run_number = ?"
+                    " WHERE project_dirname = ? AND chat_number = ? AND run_number = ?"
                 )
-                conn.execute(sql, (stderr, exit_code, now(), *astuple(message_key), run_number))
+                conn.execute(sql, (stderr, exit_code, now(), *astuple(chat_key), run_number))
 
         return AgentRunListener(started=started, event=event, step=on_step, exited=exited)
 

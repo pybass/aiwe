@@ -1,8 +1,8 @@
 # Chats
 
 How chats behave in aiwe, in detail: how a chat is made, their titles, the project chat, the agent a chat
-starts on, the form that sends a message, dictation, their list, how a chat is finished, the trash, how a chat
-shows its messages, and the links to a chat and to a message. How agents write in a chat is in
+starts on, the form that sends a message, commands and side chats, dictation, their list, how a chat is finished,
+the trash, how a chat shows its messages, and the links to a chat and to a message. How agents write in a chat is in
 [agents-work.md](agents-work.md).
 
 ## Creating a chat
@@ -84,6 +84,29 @@ shows its messages, and the links to a chat and to a message. How agents write i
   its author. Cancel gives the form back, with the text the user had not sent. Who may send or change
   a proposal is in [users.md](users.md#proposals).
 - A proposal another user wrote, changed or sent shows when the page is loaded again.
+
+## Commands and side chats
+
+- A command is a text that starts with `/<command>` in the form of a chat. It gives the user help with the chat
+  itself, and puts no message in it.
+- There is one command, `/summary`: an agent tells in short what the chat is about. The text after it says what the
+  summary must tell about, such as `/summary only the prices`.
+- While the text starts with a command, the button of the form says `Run /summary`, and Enter runs it. Shift+Enter
+  starts a new line. A second button, `Send as message`, sends the text to the chat as it is.
+- Any other text is a message, one with an unknown command such as `/sumary` too. The button then says `Send`, so the <!-- codespell:ignore sumary: the typo is the example -->
+  user sees a typo before sending. The text of a proposal that the form holds is always a message.
+- A command is refused in a chat with no messages, with files added to it, and from a user who may not write to agents.
+  The form says why, and keeps the text and the files.
+- A command opens a side chat of the chat, its main chat. The agent picked in the form answers there, and the user goes
+  on with it, such as "add the prices too". How it works there is in
+  [agents-work.md](agents-work.md#side-chats).
+- The user and the agent write in turn: a message is refused while the agent writes. A side chat takes no files and no
+  proposals.
+- What is said in a side chat is no message of the main chat: it is not in its text file, and no agent gets it there. It
+  gives the main chat no mark, does not move it in the list, and does not reopen a finished one.
+- The page of the main chat lists its side chats over the messages, folded away with their count.
+- The access is that of the main chat: [users.md](users.md#access-to-an-agent). While the main chat is in the trash its
+  side chats are only read. It cannot go there while an agent writes in one of them.
 
 ## Dictation
 

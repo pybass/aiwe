@@ -7,7 +7,11 @@
     chat gives `project_chat` true, stored or not: only a manager writes there.
 
     `posts_to` is where the form posts, from the project: a chat, a new chat, or the project chat before its first
-    message. -#}
+    message.
+
+    A text that starts with one of `commands`, such as `/summary`, runs that command in place of sending a message: the
+    script then posts the text after it to another address, `data-command-url`. A form that runs none has
+    `data-no-command` in its place, which says why. -#}
 {% from "model_setting.html" import used_title %}
 {% set proposing = role == "proposer" %}
 {% if chat is defined %}
@@ -33,7 +37,11 @@
    its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
    on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
    to write. id: on the page of a new chat the lists of models, which stand after the form, are its fields. #}
-<form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/{{ posts_to }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" data-uploads="/projects/{{ project.dirname }}/uploads">
+<form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/{{ posts_to }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" data-uploads="/projects/{{ project.dirname }}/uploads" data-commands="{{ commands | join(" ") }}"
+  {%- if proposing %} data-no-command="only a writer or a manager runs a command"
+  {%- elif chat is not defined %} data-no-command="the chat has no messages yet"
+  {%- else %} data-command-url="/projects/{{ project.dirname }}/chats/{{ chat.chat_number }}/commands"
+  {%- endif %}>
   {# The form may hold a proposal of the list over it: the script puts its text into the message and its number here.
      The form then sends that proposal as the user's message, or, for its author, gives it the new text. The line
      under this says so, and its button gives the form back. #}
@@ -84,6 +92,9 @@
     <button type="button" class="cancel">Cancel</button>
     {# `data-holding` is what the button says while the form holds a proposal. #}
     <button class="primary" data-holding="{{ "Save" if proposing else "Send as my message" }}">{{ "Propose" if proposing else "Send" }}</button>
+    {# Shown while the text starts with a command, which the button before it then runs. It stands second, so Enter presses
+       the other one. #}
+    <button class="as-message" hidden>{{ "Propose as message" if proposing else "Send as message" }}</button>
   </div>
 </form>
 {% if not proposing %}

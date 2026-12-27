@@ -10,9 +10,10 @@ from typing import override
 
 from jinja2 import Environment
 
-from aiwe.core.db.models import SYSTEM_PROJECT_DIRNAME, Chat, Project, ProjectRole
+from aiwe.core.db.models import SYSTEM_PROJECT_DIRNAME, Chat, ChatKey, Project, ProjectRole
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.chat.service import ChatMark
+from aiwe.core.features.file.folder import make_aiwe_dir
 from aiwe.core.service import Service
 
 
@@ -73,6 +74,20 @@ class ProjectService(Service):
         # the other writes it.
         if not file.is_file() or file.read_text() != text:
             file.write_text(text)
+
+    def prepare_run(self, chat_key: ChatKey) -> Path:
+        """Make the folder of the project ready for a run of an agent, and return the temp folder of the run.
+
+        The folder gets the current `AGENTS.md`, whose rules may have changed since the last run, and the folders of `.aiwe`
+        an agent writes to. The temp folder is one for all the agents of chat *chat_key*, those of its side chats too, so
+        an agent finds what another one left there.
+        """
+        self.write_agents_md(chat_key.project_dirname)
+        aiwe_dir = make_aiwe_dir(self.core.projects_dir / chat_key.project_dirname)
+        tmp_dir = aiwe_dir / "scratch" / str(chat_key.chat_number)
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        (aiwe_dir / "drafts").mkdir(exist_ok=True)  # the rules for agents name it as a folder that is there
+        return tmp_dir
 
     def _read_rules(self, project_dirname: str, name: str) -> str:
         """The text of the rules file *name* of project *project_dirname*, without the space around it; empty when it has none."""
@@ -241,6 +256,7 @@ class ProjectService(Service):
             sql = (
                 "UPDATE projects SET dirname = ? WHERE dirname = ? AND NOT EXISTS (SELECT 1 FROM messages"
                 " WHERE project_dirname = projects.dirname AND kind = 'answer' AND finished_at IS NULL)"
+                " AND NOT EXISTS (SELECT 1 FROM side_messages WHERE project_dirname = projects.dirname AND finished_at IS NULL)"
             )
             if conn.execute(sql, (new_dirname, project_dirname)).rowcount == 0:
                 raise InvalidOperationError("an agent writes in the project: wait until it has finished, or stop it")

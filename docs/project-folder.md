@@ -79,7 +79,7 @@ first chat file.
   an agent started there needs no app to read them.
 - A chat file is made for an agent that searches: plain text, the title first, then each message as
   written, under a line that says who wrote it, to whom, and what it answers. The questions of the
-  agents and the answers to them are in it. A proposal is not: no agent gets one.
+  agents and the answers to them are in it. A proposal is not: no agent gets one. Neither is a side chat.
 - The app writes a chat file whole when a user sends a message, when an answer in the chat ends, when
   the user renames the chat and when the admin renames an agent that wrote in it, and every file at a
   start. It never reads one back. The file lacks an answer that is still written.
@@ -108,7 +108,7 @@ first chat file.
   the history keeps its versions. A change the user wants to see before it is made goes into
   `drafts/`.
 - `scratch/`: the working files of agents, one folder per chat, `<chat number>/`. The app makes the folder
-  before an agent starts. The agents of one chat share it.
+  before an agent starts. The agents of one chat share it, those of its side chats too.
 - An agent gets the folder as `TMPDIR`, so the temporary files of the commands it runs land there, not
   in the temp folder of the system. The CLI of an agent still keeps its own temporary files where it
   likes.
@@ -129,6 +129,8 @@ first chat file.
 - The second commit holds all that changed while the agent wrote. Its subject is the first line of
   the user's message; its body names the chat, the agent and the message. So an agent finds a
   version by what the user asked.
+- An answer in a [side chat](chats.md#commands-and-side-chats) has the same two commits. The body of the second one names
+  the side chat too. Its subject is the user's message there, which no chat file holds.
 - With no change there is no commit, and none for an answer stopped before its agent started.
 - A commit, the first one too, may hold what another agent wrote at the same time. The history cannot
   tell who wrote a change.

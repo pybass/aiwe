@@ -109,7 +109,8 @@ class ChatService(Service):
         """Put the chat in the trash, and its text file with it: nobody writes there, and the search of an agent skips it.
 
         The chat is unread no more, and loses its pin. A chat already in the trash stays there. NotFoundError for a key
-        no chat has; InvalidOperationError for the project chat, and while an agent writes in the chat.
+        no chat has; InvalidOperationError for the project chat, and while an agent writes in the chat or in a side chat
+        of it.
         """
         if chat_key.is_project_chat:
             raise InvalidOperationError("the project chat cannot go to the trash")
@@ -120,10 +121,14 @@ class ChatService(Service):
                 " AND NOT EXISTS (SELECT 1 FROM messages"
                 " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number"
                 " AND kind = 'answer' AND finished_at IS NULL)"
+                " AND NOT EXISTS (SELECT 1 FROM side_messages"
+                " WHERE project_dirname = chats.project_dirname AND chat_number = chats.chat_number AND finished_at IS NULL)"
             )
             if conn.execute(sql, astuple(chat_key)).rowcount == 0:
                 self.get_chat(chat_key)  # NotFoundError for a key no chat has
-                raise InvalidOperationError("an agent writes in the chat: wait until it has finished, or stop it")
+                raise InvalidOperationError(
+                    "an agent writes in the chat or in a side chat of it: wait until it has finished, or stop it"
+                )
         self._unread.discard(chat_key)
         self.core.services.message.write_chat_file(chat_key)
 

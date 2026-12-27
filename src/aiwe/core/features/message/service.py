@@ -657,20 +657,11 @@ class MessageService(Service):
         return None
 
     def _run_agent(self, message_key: MessageKey, agent_name: str) -> AgentRunResult:
-        """Run the agent in the project folder on what it has not seen of the chat, in the session it has there.
-
-        The folder first gets the current `AGENTS.md` and the folders of `.aiwe` an agent writes to.
-        """
+        """Run the agent in the project folder on what it has not seen of the chat, in the session it has there."""
         conn = self.core.db.conn
         chat_key = message_key.chat_key
         cwd = self.core.projects_dir / chat_key.project_dirname
-        # Before every run: the rules of the server in it may have changed since the last one.
-        self.core.services.project.write_agents_md(chat_key.project_dirname)
-        aiwe_dir = make_aiwe_dir(cwd)
-        # One folder for all the agents of the chat, so an asked agent finds what the asking one left there.
-        tmp_dir = aiwe_dir / "scratch" / str(chat_key.chat_number)
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        (aiwe_dir / "drafts").mkdir(exist_ok=True)  # the rules for agents name it as a folder that is there
+        tmp_dir = self.core.services.project.prepare_run(chat_key)
         # The agent's latest answer with a session, to the user or to a question: that run saw the chat up to there.
         # A failed run that named no session is passed over, so the agent keeps the session it had before.
         sql = (

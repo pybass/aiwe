@@ -10,7 +10,18 @@ from fastapi.requests import Request
 from fastapi.responses import HTMLResponse, Response
 
 from aiwe.core.api import Api
-from aiwe.core.db.models import Agent, Answer, AnswerStatus, Chat, ChatKey, MessageKey, ProposalKey, User, UserMessage
+from aiwe.core.db.models import (
+    Agent,
+    Answer,
+    AnswerStatus,
+    Chat,
+    ChatKey,
+    MessageKey,
+    ProposalKey,
+    SideChatCommand,
+    User,
+    UserMessage,
+)
 from aiwe.core.errors import NotFoundError
 from aiwe.web.form import Form, FormUpload
 from aiwe.web.project_frame import project_frame, refresh_panes
@@ -71,7 +82,9 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
     def form_parts(
         current_user: User, project_dirname: str, agents: list[Agent], last_agent_name: str | None
     ) -> dict[str, object]:
-        """What `form.html` shows besides the models: *agents*, those of the project, the one it starts on, the speech models.
+        """What `form.html` shows besides the models of the agents: *agents*, those of the project, and the one it starts on.
+
+        Also the speech models and the commands of a chat.
 
         *last_agent_name* is the agent written to last in the chat; None for a chat with no answer, and for a new chat.
         """
@@ -87,6 +100,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             "picked_name": start_name if any(agent.name == start_name for agent in open_agents) else None,
             # The models a dictation can use now. With none the form has no microphone.
             "speech_models": api.list_speech_models(current_user),
+            "commands": list(SideChatCommand),
         }
 
     def new_chat_page(request: Request, project_dirname: str, project_chat: bool) -> HTMLResponse:
@@ -130,6 +144,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             # By agent name: what the agent writes with in this chat, and the models the page offers for it.
             "model_settings": {agent.name: api.get_chat_model_setting(current_user, chat_key, agent.name) for agent in agents},
             "project_chat": chat_key.is_project_chat,
+            "side_chats": api.list_side_chats(current_user, chat_key),
         }
         return templates.TemplateResponse(request, "chat/chat.html", context)
 

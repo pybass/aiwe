@@ -87,32 +87,36 @@ The cases use three agents:
 26. **A settled matter.** The user asked which guitar strings to buy, and now knows. They press Finish, and
     the chat leaves the list of open chats. A month later they write there again, and the chat is open again.
 
+27. **What was this chat about?** The boiler chat is long, and the user forgot most of it. They write
+    `/summary only the prices` there. An agent answers apart from the chat, so the chat stays about boilers. The user
+    goes on there: "Add what we decided, and save it to `boiler.md`."
+
 ## Rules for agents
 
-27. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule for all
+28. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule for all
     projects: answer in Russian." From then on every agent follows it in every project.
-28. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
+29. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
     weights in grams." From then on every agent follows it in that project.
 
 ## Agents and subscriptions
 
-29. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
+30. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
     to the first user and Codex to the second. Each writes only to their own agent. Both read all
     the answers.
-30. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
+31. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
     a proposal: "Explain fractions with pizza." A parent reads it and sends it to Claude as their
     own message. The kid reads the answer.
-31. **Change before sending.** The parent makes the proposal clearer first, then sends it.
-32. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
+32. **Change before sending.** The parent makes the proposal clearer first, then sends it.
+33. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
 
 ## Projects
 
-33. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
+34. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
     the title "Trips" and changes its folder name to `trips`. The files and the chats stay, and the agents
     remember their work.
 
 ## taskwe
 
-34. **A task by voice.** In taskwe, the task manager of the family, a user says: "Remind me to buy milk on
+35. **A task by voice.** In taskwe, the task manager of the family, a user says: "Remind me to buy milk on
     Friday." Their agent saves a draft of the task. "No, on Saturday." The agent corrects the draft. It sees
     the tasks this user may see, and nothing of the projects in aiwe.

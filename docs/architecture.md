@@ -68,7 +68,7 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 - One word names one thing. Where two things share a word, each name says whose it is:
   `user_sessions` and `session_token` for a signed-in browser, `agent_session_id` for the session
   of an agent.
-- In code a key of several parts is one object: `ChatKey`, `MessageKey` or `ProposalKey`, which stand in
+- In code a key of several parts is one object, such as `ChatKey` or `MessageKey`. These classes stand in
   `core/db/models.py`. A parameter that holds one is `chat_key`, `message_key` or `proposal_key`. The
   parts are not passed one by one: two numbers side by side are swapped with no error.
 - Every query names the whole key. A join of two messages that leaves out the chat takes rows of
@@ -76,7 +76,7 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
 - A key that is a text may change; a number never does. Every reference to such a key has
   `ON UPDATE CASCADE`, so one `UPDATE` of the key changes every row that holds it.
 - The cascade works only with the foreign keys on. A migration runs with them off, so a migration
-  changes no key.
+  changes no key, unless it makes every table that holds the key again.
 - Code that changes a key first checks that no agent writes an answer that holds it: the thread of an
   answer holds the keys of its project, its chat and its agent. What a service keeps in memory by that
   key follows the change or is dropped.
