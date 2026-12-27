@@ -27,7 +27,7 @@ class ProjectOverview:
     # the project chat never
     last_chats: list[Chat]
     marks: dict[int, ChatMark]  # by chat number: the mark of each chat of the project that has one
-    shared_with: list[str]  # the usernames of the other users the project is open to, sorted
+    roles: dict[str, ProjectRole]  # by username: every user the project is open to, managers first, then by username
     # When something last happened in a chat outside the trash, a finished one too, but not the project chat; with no such
     # chat, when the project was created
     active_at: datetime
@@ -153,7 +153,8 @@ class ProjectService(Service):
             "SELECT projects.*, role FROM projects JOIN project_access ON project_dirname = dirname"
             " WHERE username = ? ORDER BY dirname"
         )
-        others_sql = "SELECT username FROM project_access WHERE project_dirname = ? AND username != ? ORDER BY username"
+        access_sql = "SELECT username, role FROM project_access WHERE project_dirname = ? ORDER BY username"
+        role_order = list(ProjectRole)
         overviews = []
         for row in conn.execute(sql, (username,)).fetchall():
             project = Project.from_row(row)
@@ -164,6 +165,7 @@ class ProjectService(Service):
                 for chat in self.core.services.chat.list_chats(project.dirname)
                 if not chat.in_trash and not chat.key.is_project_chat
             ]
+            access = [(user["username"], ProjectRole(user["role"])) for user in conn.execute(access_sql, (project.dirname,))]
             overviews.append(
                 ProjectOverview(
                     project=project,
@@ -171,7 +173,8 @@ class ProjectService(Service):
                     description=self._read_description(self.core.projects_dir / project.dirname),
                     last_chats=[chat for chat in chats if not chat.finished][:3],
                     marks=self.core.services.chat.list_marks(project.dirname),
-                    shared_with=[other["username"] for other in conn.execute(others_sql, (project.dirname, username))],
+                    # A reversed sort keeps the order of the usernames within one role.
+                    roles=dict(sorted(access, key=lambda user: role_order.index(user[1]), reverse=True)),
                     # A finished chat counts: to finish a chat does not move the project down.
                     active_at=chats[0].active_at if chats else datetime.fromisoformat(row["created_at"]),
                 )

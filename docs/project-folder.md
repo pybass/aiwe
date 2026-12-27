@@ -150,8 +150,9 @@ first chat file.
   loaded.
 - A project where the user only reads or only proposes is marked so in the list. A user who may create a
   chat in a project has a link for it there.
-- The list names the other users of the project, to every user of it. Only a manager sees their roles,
-  in the settings.
+- The list names every user of the project, the one who looks too, each after an icon of their
+  [role](users.md#access-to-a-project). Every user of the project sees the roles. Managers come first,
+  readers last.
 - The address of a project shows its `README.md`. On a phone it lists the chats and the files of the
   project, and the file opens from that list.
 - The files of a project are read from the disk at every request: agents change them at any time.

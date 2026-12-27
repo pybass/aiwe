@@ -191,8 +191,9 @@ class Api:
         `finish_chat` does not move the project. What happens in the project chat does not move it either. A project with
         no such chat stands by the time it was created. `marks` holds the mark of each chat of the project that has one,
         by chat number, as `list_chat_marks` gives them. `role` is the role of *current_user* there, so a client shows
-        where they only read or only propose. `shared_with` names the other users the project is open to, by username,
-        sorted, whatever the role of *current_user*; their roles are in `list_project_access`, for a manager only.
+        where they only read or only propose. `roles` gives every user the project is open to, *current_user* too, with
+        their role, by username, whatever the role of *current_user*: managers first, readers last, and by username within
+        one role.
         `description` is what `README.md` of the project says the project is: the first paragraph after its title, on
         one line, read from the disk at every call. It is None when the file is missing, and when what follows the title
         starts with no letter or digit, such as a list. It is whatever an agent wrote: a client shows it as plain text.

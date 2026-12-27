@@ -541,19 +541,24 @@ main:has(> .projects) {
   font-size: .9rem;
 }
 
-/* The other users of a project, after a person: a small line under what the project is. */
-.projects .shared {
+/* The users of a project, each after the icon of their role: a small line under what the project is. */
+.projects .users {
   display: flex;
-  gap: .35rem;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: .1rem .8rem;
   margin-top: .25rem;
   font-size: .8rem;
 }
 
-.projects .shared svg {
+.projects .users span {
+  display: flex;
+  gap: .25rem;
+  align-items: center;
+}
+
+.projects .users svg {
   flex: none;
-  width: .75rem;
-  height: .75rem;
+  height: .875rem;
   fill: currentColor;
 }
 
