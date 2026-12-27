@@ -1872,6 +1872,7 @@ li.proposal {
   border: 1px solid var(--line);
   border-radius: .6rem;
   background: var(--surface);
+  anchor-name: --compose;
 }
 
 /* The box shows the focus of the message in its border: the message has no border of its own. A dictation writes
@@ -1949,6 +1950,11 @@ li.proposal {
    window. */
 .compose.sized textarea {
   max-height: none;
+}
+
+/* The line that tells what to do with a command in the message. */
+.compose .hint {
+  margin: 0;
 }
 
 /* The top edge of the form: a drag on it sets the height of the message. The strip lies over the edge, and the bar
@@ -2073,9 +2079,10 @@ li.proposal {
   background: var(--accent);
 }
 
-/* The two buttons sit at the right end of the line, after the microphone when the form has one. */
+/* The buttons sit at the right end of the line: the first of them takes the spare room before it. */
 .compose .speech,
-.compose :not(.speech) + .attach,
+.compose :not(.speech) + .pick-command,
+.compose :not(.speech, .pick-command) + .attach,
 .compose .size {
   margin-left: auto;
 }
@@ -2087,7 +2094,7 @@ li.proposal {
 
 /* While the files go, their progress and Cancel stand in place of the buttons. */
 .compose:not(.uploading) :is(progress, .size, .cancel),
-.compose.uploading :is(.speech, .attach, .primary, .as-message) {
+.compose.uploading :is(.speech, .pick-command, .attach, .primary) {
   display: none;
 }
 
@@ -2119,23 +2126,28 @@ li.proposal {
   font-variant-numeric: tabular-nums;
 }
 
-/* The microphone and the arrow that opens the speech models are one control, as tall as the buttons beside it. */
+/* The microphone and the arrow that opens the speech models are one control. The button of the commands and the one that
+   adds files show an icon too: all of them are as tall as the button that sends. */
 .speech {
   display: flex;
   anchor-name: --speech;
 }
 
-.speech button {
+.speech button,
+.pick-command,
+.attach {
   min-height: calc(2.4rem + 2px);
   padding: 0 .6rem;
   color: var(--muted);
 }
 
-.speech button:enabled:not(.on):hover {
+.speech button:enabled:not(.on):hover,
+.pick-command:enabled:hover,
+.attach:hover {
   color: var(--ink);
 }
 
-.speech svg {
+:is(.speech, .pick-command, .attach) svg {
   display: block;
 }
 
@@ -2240,6 +2252,38 @@ li.proposal {
   margin: 0;
   padding: 0;
   accent-color: var(--accent);
+}
+
+/* The commands of a chat, one line each: the command, then what the agent tells. The box opens over the form, right edges
+   in line, and is never wider than the form. Never set `display` on it: that would show it while it is closed. */
+.commands {
+  padding: .4rem;
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .14);
+}
+
+@supports (position-area: block-start) {
+  .commands {
+    inset: auto;
+    max-width: anchor-size(width);
+    margin: 0 0 .5rem;
+    position-anchor: --compose;
+    position-area: block-start span-inline-start;
+  }
+}
+
+.commands button {
+  display: grid;
+  grid-template-columns: 7rem auto;
+  width: 100%;
+  padding: .35rem .6rem;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.commands button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 /* The line under the lists is broken at the width the lists need: it never makes the box wider. */

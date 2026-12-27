@@ -91,10 +91,14 @@ the trash, how a chat shows its messages, and the links to a chat and to a messa
   itself, and puts no message in it.
 - There is one command, `/summary`: an agent tells in short what the chat is about. The text after it says what the
   summary must tell about, such as `/summary only the prices`.
-- While the text starts with a command, the button of the form says `Run /summary`, and Enter runs it. Shift+Enter
-  starts a new line. A second button, `Send as message`, sends the text to the chat as it is.
+- The open form has a button `/` that lists the commands, each with what the agent tells. A pick writes the command into
+  the form, before the text that is there. The user then adds to it, or runs it as it is. The form of a new chat and the
+  form of a proposal have no such button.
+- While the text starts with a command, the button of the form says `Run`, and Enter runs it. Shift+Enter starts a new
+  line.
 - Any other text is a message, one with an unknown command such as `/sumary` too. The button then says `Send`, so the <!-- codespell:ignore sumary: the typo is the example -->
-  user sees a typo before sending. The text of a proposal that the form holds is always a message.
+  user sees a typo before sending. A space before the `/` makes a message of a text that starts with a command. The
+  text of a proposal that the form holds is always a message.
 - A command is refused in a chat with no messages, with files added to it, and from a user who may not write to agents.
   The form says why, and keeps the text and the files.
 - A command opens a side chat of the chat, its main chat. The agent picked in the form answers there, and the user goes

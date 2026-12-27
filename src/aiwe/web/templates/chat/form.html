@@ -11,9 +11,11 @@
 
     A text that starts with one of `commands`, such as `/summary`, runs that command in place of sending a message: the
     script then posts the text after it to another address, `data-command-url`. A form that runs none has
-    `data-no-command` in its place, which says why. -#}
+    `data-no-command` in its place, which says why, and no list of the commands. `commands` gives what the agent tells
+    by the name of the command. -#}
 {% from "model_setting.html" import used_title %}
 {% set proposing = role == "proposer" %}
+{% set runs_commands = chat is defined and not proposing %}
 {% if chat is defined %}
 {% set posts_to = "chats/" ~ chat.chat_number ~ ("/proposals" if proposing else "/messages") %}
 {% elif project_chat %}
@@ -57,6 +59,8 @@
   {# The top edge of the form: the script sets the height of the message by a drag on it. #}
   <div class="grip" title="Drag to change the height"></div>
   <textarea name="text" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
+  {# Shown while the text starts with a command this form runs. #}
+  <p class="hint" hidden>Add what you want to know, or just press Run.</p>
   {# Hidden, and with no name: the script lists its files below, each with a button that takes it back, and sends them
      in parts before the form. The form then posts what names them, in `upload`. #}
   <input type="file" multiple hidden>
@@ -87,14 +91,15 @@
       {% endif %}
     </div>
     {% endif %}
-    <button type="button" class="attach">Add files</button>
+    {% if runs_commands %}
+    {# Opens the list of the commands, which stands after the form. #}
+    <button type="button" class="pick-command" popovertarget="chat-commands" aria-label="Commands" title="Commands"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15.5 4l-7 16"/></svg></button>
+    {% endif %}
+    <button type="button" class="attach" aria-label="Add files" title="Add files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.2l-8.3 8.3a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>
     <span class="size"></span>
     <button type="button" class="cancel">Cancel</button>
     {# `data-holding` is what the button says while the form holds a proposal. #}
     <button class="primary" data-holding="{{ "Save" if proposing else "Send as my message" }}">{{ "Propose" if proposing else "Send" }}</button>
-    {# Shown while the text starts with a command, which the button before it then runs. It stands second, so Enter presses
-       the other one. #}
-    <button class="as-message" hidden>{{ "Propose as message" if proposing else "Send as message" }}</button>
   </div>
 </form>
 {% if not proposing %}
@@ -108,6 +113,14 @@
   <p class="muted">Speech model</p>
   {% for model in speech_models %}
   <label><input type="radio" name="speech_model" value="{{ model }}"> {{ model }}</label>
+  {% endfor %}
+</div>
+{% endif %}
+{% if runs_commands %}
+{# The commands, in a box over the form. The script writes the picked one into the message. #}
+<div class="sheet commands" id="chat-commands" popover>
+  {% for command, about in commands.items() %}
+  <button type="button" data-command="{{ command }}">/{{ command }}<span class="muted">{{ about }}</span></button>
   {% endfor %}
 </div>
 {% endif %}

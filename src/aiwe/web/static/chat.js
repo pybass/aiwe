@@ -7,29 +7,36 @@
   const form = document.querySelector(".compose");
   const pick = form.querySelector(".pick");  // the agents; null in the form that writes a proposal
 
-  // A text that starts with a command, such as `/summary`, runs it: the button of the form then says so, and a second one
-  // sends the text as a message. Any other text is a message, one with an unknown `/word` too.
-  const asMessageButton = form.querySelector(".as-message");
+  // A text that starts with a command, such as `/summary`, runs it, and the button of the form then says so. Any other
+  // text is a message, one with an unknown `/word` too.
   const commandPattern = new RegExp(`^/(${form.dataset.commands.replaceAll(" ", "|")})(?=\\s|$)`);
-  let asMessage = false;  // the user pressed the second button; a submit by this script keeps what the user chose
   // The command the text starts with; undefined for none. The text of a proposal the form holds is always a message.
   const command = () => form.elements.proposal_number.value ? undefined : form.text.value.match(commandPattern)?.[1];
-  const runsCommand = () => Boolean(command()) && !asMessage;
-  form.querySelector(".primary").addEventListener("click", () => { asMessage = false; });
-  asMessageButton.addEventListener("click", () => { asMessage = true; });
+
+  // A command picked in the list is written before the text of the message, in place of one that is there. The user then
+  // adds to it or runs it. A form that runs no command has no list.
+  const pickCommand = form.querySelector(".pick-command");
+  document.querySelector(".commands")?.addEventListener("click", (event) => {
+    const picked = event.target.closest("[data-command]");
+    if (!picked) return;
+    picked.parentElement.hidePopover();
+    form.text.value = `/${picked.dataset.command} ${form.text.value.replace(commandPattern, "").trimStart()}`;
+    form.text.dispatchEvent(new Event("input"));  // the unsent text is kept, and the button says what it does
+    form.text.focus();
+    form.text.setSelectionRange(form.text.value.length, form.text.value.length);
+  });
 
   // Enter alone runs a command. In a message it starts a new line, as Shift+Enter does in both.
   form.text.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.repeat || event.isComposing || locked) return;
     if (!event.metaKey && !event.ctrlKey && (event.shiftKey || !command())) return;
     event.preventDefault();
-    asMessage = false;
     form.requestSubmit();
   });
 
   // The command goes to an address of its own, with the text after it.
   form.addEventListener("htmx:config:request", (event) => {
-    if (!runsCommand()) return;
+    if (!command()) return;
     const { request } = event.detail.ctx;
     request.action = `${form.dataset.commandUrl}/${command()}`;
     request.body.set("text", form.text.value.slice(command().length + 1).trim());
@@ -103,8 +110,8 @@
   const lock = (on) => {
     locked = on;
     form.text.readOnly = on;
-    for (const button of form.querySelectorAll(".primary, .as-message")) button.disabled = on;
-    for (const part of form.querySelectorAll(".from, .files, .pick, .held, .speech, .attach")) part.inert = on;
+    form.querySelector(".primary").disabled = on;
+    for (const part of form.querySelectorAll(".from, .files, .pick, .held, .speech, .pick-command, .attach")) part.inert = on;
   };
   form.addEventListener("htmx:before:request", () => lock(true));
   form.addEventListener("htmx:finally:request", () => lock(false));
@@ -186,7 +193,7 @@
     else {
       // The menu of a chat in the list posts too, such as to finish the chat.
       const what = event.target.closest(".models") ? "Not saved" : event.target.closest(".menu") ? "Not done"
-        : event.target === form && runsCommand() ? "Not run" : "Not sent";
+        : event.target === form && command() ? "Not run" : "Not sent";
       refused.textContent = `${what}: ${ctx.text}`;
       refused.hidden = false;
     }
@@ -221,6 +228,7 @@
       mic.classList.remove("on");
       mic.disabled = false;
       if (which) which.disabled = false;
+      if (pickCommand) pickCommand.inert = false;
       name("Dictate");
     };
     // Leave a dictation that failed, and tell why in the line over the form.
@@ -242,6 +250,7 @@
       form.text.focus();
       mic.disabled = true;
       if (which) which.disabled = true;
+      if (pickCommand) pickCommand.inert = true;
       refused.hidden = true;
       try {
         const { dictate } = await import("/voxo.js");
@@ -301,7 +310,7 @@
   // A command the form cannot run is refused here, before its files go. Caught on the way down, before htmx posts the form,
   // and after a dictation that the submit ends first.
   document.addEventListener("submit", (event) => {
-    if (event.target !== form || event.defaultPrevented || !runsCommand()) return;
+    if (event.target !== form || event.defaultPrevented || !command()) return;
     const why = form.dataset.noCommand ?? (files.length ? "a command takes no files" : "");
     if (!why) return;
     event.preventDefault();
@@ -459,12 +468,13 @@
   // author: the form then posts the number of the proposal with its text. Cancel gives the form back.
   const send = form.querySelector(".primary");
   const sendText = send.textContent;
-  // Name what the button of the form does with the text, and show the second button beside a command. Called after every
-  // change of the text.
+  // Name what the button of the form does with the text, and show the hint for a command. Called after every change of the
+  // text. The text of a held proposal is always a message, so no command is picked for it.
   const showButtons = () => {
     const holding = form.elements.proposal_number.value;
-    send.textContent = command() ? `Run /${command()}` : holding ? send.dataset.holding : sendText;
-    asMessageButton.hidden = !command();
+    send.textContent = command() ? "Run" : holding ? send.dataset.holding : sendText;
+    form.querySelector(".hint").hidden = !pickCommand || !command();
+    if (pickCommand) pickCommand.disabled = Boolean(holding);
   };
   showButtons();
   // Put *proposal*, an item of the list of proposals, into the form. With null the form lets go of the one it holds
