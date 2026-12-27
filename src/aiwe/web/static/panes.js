@@ -1,13 +1,27 @@
 // The script of the two panes of a project page, the files and the chats. A drag on the handle beside a pane sets its
 // width, and a double click on the handle gives the default width back. The browser keeps the width, one for every
-// project; the style sheet holds its limits. The tag stands before the shell: set after the shell is drawn, a kept
-// width would make every page open at the default widths and jump.
+// project; the style sheet holds its limits. The button in the header hides both panes and brings them back, and the
+// browser keeps that too. The tag stands before the shell: set after the shell is drawn, what is kept would make every
+// page open with the default panes and jump. It stands after the header, so the button is there.
 {
   const root = document.documentElement;
   for (const name of ["files", "chats"]) {
     const width = Number(localStorage.getItem(`${name}-width`));
     if (width > 0) root.style.setProperty(`--${name}-width`, `${width}px`);
   }
+
+  const button = document.querySelector(".expand");
+  const expand = (on) => {
+    root.classList.toggle("expanded", on);
+    button.ariaPressed = on;
+    button.title = button.ariaLabel = on ? "Show the files and the chats" : "Hide the files and the chats";
+  };
+  expand(localStorage.getItem("expanded") === "1");
+  button.addEventListener("click", () => {
+    const on = !root.classList.contains("expanded");
+    localStorage.setItem("expanded", on ? "1" : "0");
+    expand(on);
+  });
 
   // The drag that goes on: the name of its pane, the pane, the x of the pointer and the width of the pane at the
   // start, and 1 or -1 for a pane that grows as the pointer goes right or left. Undefined between drags.

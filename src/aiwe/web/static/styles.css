@@ -12,9 +12,10 @@
   --danger: light-dark(#a8281e, #ff8f85);
   /* Fonts the devices already have: the app loads nothing from other sites. */
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  /* The most a page takes of a wide window: two panes, the form of a chat between them, and a little room. A wider
-     page would only move the panes away from the text. */
+  /* The most a page takes of a wide window. A page inside a project takes all of it. */
   --wide: 96rem;
+  /* The width of the text of a chat and of a file. */
+  --text: 48rem;
 }
 
 /* Base tags */
@@ -157,10 +158,12 @@ pre {
   font: 600 1.2rem/1 var(--serif);
 }
 
-/* The page the breadcrumb ends with. It takes the room the header has left, and a longer name is cut short. */
+/* The page the breadcrumb ends with. It is as wide as its name, and a name longer than the room the header has left is
+   cut short. */
 .top > [aria-current] {
   flex: 1;
   min-width: 0;
+  max-width: max-content;
   overflow: hidden;
   font-size: 1.1rem;
   text-overflow: ellipsis;
@@ -199,6 +202,7 @@ pre {
 
   .top > [aria-current] {
     flex-basis: 100%;
+    max-width: none;
     order: 1;
   }
 }
@@ -220,6 +224,38 @@ pre {
   margin-right: .4rem;
   fill: currentColor;
   vertical-align: -.12rem;
+}
+
+/* The button that hides the panes of a project page. It stands after the name of the page. */
+.expand {
+  align-self: center;
+  padding: .3rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.expand:hover,
+.expand[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.expand svg {
+  display: block;
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* In a window this narrow a project page has no panes to hide. */
+@media (max-width: 60rem) {
+  .expand {
+    display: none;
+  }
 }
 
 /* Never set `display` on the menu itself: that would show it while it is closed. */
@@ -822,10 +858,11 @@ button.link.danger {
   align-items: end;
 }
 
-/* Project frame: a page inside a project fills the height of the window, and its width up to `--wide`. The page, the
-   tree of the files and the pane of the chats scroll, each by itself. */
+/* Project frame: a page inside a project fills the window. The page, the tree of the files and the pane of the chats
+   scroll, each by itself. */
 
 body:has(.shell) {
+  --wide: 100%;
   height: 100dvh;
 }
 
@@ -838,16 +875,16 @@ body:has(.shell) main {
 
 .shell {
   display: grid;
-  /* A pane, a handle, the page, a handle, a pane. A pane is as wide as the user dragged it, 16 and 18rem before any
-     drag. It is never under 10rem. It is no wider than half of what the frame has beyond the 42rem of the text and
-     the room around it, so two panes at that width leave the text whole; a narrow window still lets it be as wide as
-     before any drag. The frame is as wide as the window, up to `--wide`. */
+  /* A pane, a handle, the page, a handle, a pane. A pane is as wide as the user dragged it. Before any drag the files
+     take 16rem, and the chats grow with the window, so a wide one shows their titles whole. A pane is never under
+     10rem. Two panes at their widest leave 48rem between them; a narrow window still gives the files 16rem and the
+     chats 18rem. */
   grid-template-columns:
-    clamp(10rem, var(--files-width, 16rem), max(16rem, min(50vw, var(--wide) / 2) - 24rem))
+    clamp(10rem, var(--files-width, 16rem), max(16rem, 50vw - 24rem))
     1.5rem
     minmax(0, 1fr)
     1.5rem
-    clamp(10rem, var(--chats-width, 18rem), max(18rem, min(50vw, var(--wide) / 2) - 24rem));
+    clamp(10rem, var(--chats-width, clamp(18rem, 22vw, 30rem)), max(18rem, 50vw - 24rem));
   /* Without the zero minimum a long chat makes the row taller than the window. */
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
@@ -922,10 +959,25 @@ body:has(.shell) main {
   display: none;
 }
 
-/* On a phone the frame has one column and shows one thing at a time. A page stands alone, without the panes. The front
-   page of a project shows a pane in its place: the chats, or the files while the address ends with the id of their
-   pane. */
-@media (max-width: 40rem) {
+/* The panes are hidden by the button in the header: the page takes the window, and its text is wider. */
+@media (width > 60rem) {
+  .expanded {
+    --text: 64rem;
+  }
+
+  .expanded .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .expanded .shell > :not(.page) {
+    display: none;
+  }
+}
+
+/* A window under 60rem has no room for the panes beside the page: a phone, one held sideways too, or a small tablet.
+   The frame has one column and shows one thing at a time. A page stands alone, without the panes. The front page of a
+   project shows a pane in its place: the chats, or the files while the address ends with the id of their pane. */
+@media (max-width: 60rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1022,6 +1074,23 @@ body:has(.shell) main {
 /* The ring is drawn inside the row: the pane cuts off what sticks out of it. */
 .chats a:focus-visible {
   outline-offset: -2px;
+}
+
+/* The number of a chat, by which a user names it to an agent. In the list the numbers end in one line, so the titles
+   start in one. */
+.number {
+  margin-right: .5rem;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.chats .number {
+  display: inline-block;
+  min-width: 1.4rem;
+  margin-right: .6rem;
+  font-size: .85rem;
+  text-align: right;
 }
 
 .chats time {
@@ -1153,6 +1222,11 @@ body:has(.shell) main {
   stroke-linejoin: round;
 }
 
+/* In the list the icon of the project chat stands in the column of the numbers. */
+.chats .project-icon {
+  margin: 0 .6rem 0 .4rem;
+}
+
 /* Files */
 
 /* The symbols a tree draws its icons from: they show only where a row uses one. */
@@ -1271,8 +1345,9 @@ body:has(.shell) main {
   }
 }
 
-/* On a phone a row of the chats or of the files is as tall as a finger needs, and so is the button of its menu. */
-@media (max-width: 40rem) {
+/* Where a pane stands alone, a row of the chats or of the files is as tall as a finger needs, and so is the button of
+   its menu. */
+@media (max-width: 60rem) {
   .chats a,
   .tree .file > a,
   .tree summary {
@@ -1356,8 +1431,12 @@ body:has(.shell) main {
 /* The text of a file sits in the middle of the page, in line with a chat. */
 .markdown,
 .page > pre {
-  max-width: 42rem;
+  max-width: var(--text);
   margin-inline: auto;
+}
+
+.markdown p {
+  max-width: none;
 }
 
 /* A table of a Markdown text stands in a box: one wider than its box scrolls there, and the page stays still. A word
@@ -1366,14 +1445,23 @@ body:has(.shell) main {
 .markdown .table {
   margin-block: .75rem;
   overflow-x: auto;
+  font-size: .95rem;
+}
+
+/* A table is as wide as its text needs: from the width of the text around it up to its box. */
+.markdown table {
+  width: auto;
+  min-width: min(100%, var(--text));
+  margin-inline: auto;
 }
 
 .markdown :is(th, td) {
-  max-width: 30rem;
+  max-width: 40rem;
+  padding-inline: .6rem;
   overflow-wrap: break-word;
 }
 
-/* What the box of a table with many columns measures its width by. */
+/* What the box of a table measures its width by. */
 .messages,
 .page:has(> .markdown) {
   container-type: inline-size;
@@ -1385,43 +1473,60 @@ body:has(.shell) main {
   scrollbar-gutter: stable both-edges;
 }
 
-/* From five columns on a table takes the whole width of the page, and each column is as wide as its text, up to a
-   limit. */
-.markdown .table:has(th:nth-child(5)) {
-  font-size: .9rem;
-}
-
-.markdown .table:has(th:nth-child(5)) table {
-  width: max-content;
-  min-width: 100%;
-}
-
-.markdown .table:has(th:nth-child(5)) :is(th, td) {
-  max-width: 18rem;
-  padding-inline: .5rem;
-}
-
-/* Only a box in the middle of the page can grow to both sides: not one in a list or in the talk of the agents. */
-:not(.talk) > .markdown > .table:has(th:nth-child(5)) {
+/* The box takes the whole width of the page. Only a box in the middle of the page can grow to both sides: not one in
+   a list or in the talk of the agents. */
+:not(.talk) > .markdown > .table {
   margin-inline: calc(50% - 50cqw);
 }
 
-/* On a phone the text is as wide as the page, so no table grows. A table scrolls from three columns on, and its
-   columns are narrower. */
+/* On a phone a row of a table of three columns or more is a block, so nothing scrolls sideways: the first cell is its
+   heading, and each other cell is a line that starts with the name of its column. */
 @media (max-width: 40rem) {
-  .markdown .table {
-    font-size: .9rem;
-  }
-
-  .markdown .table :is(th, td),
-  .markdown .table:has(th:nth-child(5)) :is(th, td) {
+  .markdown :is(th, td) {
     max-width: 12rem;
-    padding-inline: .5rem;
   }
 
-  .markdown .table:has(th:nth-child(3)) table {
-    width: max-content;
-    min-width: 100%;
+  .markdown .table:has(th:nth-child(3)) {
+    font-size: 1rem;
+
+    thead,
+    td:empty {
+      display: none;
+    }
+
+    table,
+    tbody,
+    tr,
+    td:not(:empty) {
+      display: block;
+      min-width: 0;
+      max-width: none;
+    }
+
+    tr {
+      padding-block: .8rem;
+      border-top: 1px solid var(--line);
+    }
+
+    /* important: the alignment of a column is set on the tag itself. */
+    td {
+      padding: 0;
+      border: 0;
+      text-align: left !important;
+    }
+
+    td:first-child {
+      font-weight: 600;
+    }
+
+    td + td {
+      margin-top: .3rem;
+    }
+
+    td + td[data-label]::before {
+      color: var(--muted);
+      content: attr(data-label) ": ";
+    }
   }
 }
 
@@ -1462,7 +1567,7 @@ body:has(.shell) main {
 /* The auto margin below keeps a short chat at the top of the reversed box. */
 .messages > * {
   width: 100%;
-  max-width: 42rem;
+  max-width: var(--text);
   margin: 1rem auto auto;
 }
 
@@ -1714,7 +1819,7 @@ li.proposal {
 .in-trash {
   align-items: center;
   width: 100%;
-  max-width: 42rem;
+  max-width: var(--text);
   margin: .75rem auto 1rem;
 }
 
@@ -1725,7 +1830,7 @@ li.proposal {
   display: grid;
   gap: .6rem;
   width: 100%;
-  max-width: 52rem;
+  max-width: calc(var(--text) + 4rem);
   margin: .75rem auto;
   padding: .7rem .85rem;
   border: 1px solid var(--line);

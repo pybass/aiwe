@@ -32,6 +32,7 @@
     aiwe
   </a>
   {% block breadcrumb %}{% endblock %}
+  {% block expand %}{% endblock %}
   {% if request.state.user %}
   <button class="account" popovertarget="account-menu"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.8" r="3.3"/><path d="M1.8 15.5c0-3.6 2.8-6 6.2-6s6.2 2.4 6.2 6z"/></svg>{{ request.state.user.username }} ▾</button>
   <nav class="menu" id="account-menu" popover aria-label="Account">

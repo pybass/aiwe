@@ -7,11 +7,13 @@ from datetime import UTC, datetime
 from functools import cache
 from html import escape
 from importlib.metadata import version
+from itertools import pairwise
 from pathlib import Path
 from urllib.parse import quote, unquote
 
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 # A project file or an answer may come from a tricked agent: with `html` off its raw HTML is shown as text, never run.
@@ -38,10 +40,11 @@ def _render_markdown(text: str, project_dirname: str, path: str | None = None) -
     folder of *path*, or from the project folder when it starts with `/` or the text is from no file. Such a link has
     the class `chat-link` or `file-link`.
 
-    Each table stands in a `div` with the class `table`.
+    Each table stands in a `div` with the class `table`, and its cells are labelled by `_label_cells`.
     """
     markdown = _chat_markdown if path is None else _markdown
     tokens = markdown.parse(text)
+    _label_cells(tokens)
     routes = {"link_open": ("href", "files"), "image": ("src", "raw")}
     for token in (child for block in tokens for child in block.children or [] if child.type in routes):
         attr, route = routes[token.type]
@@ -58,6 +61,26 @@ def _render_markdown(text: str, project_dirname: str, path: str | None = None) -
                 token.attrSet("class", "file-link")
     html: str = markdown.renderer.render(tokens, markdown.options, {})
     return html
+
+
+def _label_cells(tokens: list[Token]) -> None:
+    """Give each body cell of the tables in *tokens* the heading of its column as `data-label`.
+
+    A phone shows a row as a block, with the label before the text of the cell. A column with no heading gives none.
+    """
+    headings: list[str] = []
+    column = 0
+    for token, content in pairwise(tokens):
+        if token.type == "table_open":
+            headings = []
+        elif token.type == "tr_open":
+            column = 0
+        elif token.type == "th_open":
+            headings.append("".join(child.content for child in content.children or []))
+        elif token.type == "td_open":
+            if headings[column]:
+                token.attrSet("data-label", headings[column])
+            column += 1
 
 
 def _link_chats(text: str, project_dirname: str) -> str:

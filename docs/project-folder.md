@@ -153,8 +153,11 @@ first chat file.
 - The list names every user of the project, the one who looks too, each after an icon of their
   [role](users.md#access-to-a-project). Every user of the project sees the roles. Managers come first,
   readers last.
-- The address of a project shows its `README.md`. On a phone it lists the chats and the files of the
-  project, and the file opens from that list.
+- A page of a project takes the whole window, with the files at the left and the chats at the right. A button in
+  the header hides both, so the page takes their room too. The browser keeps that, one choice for every project.
+- The address of a project shows its `README.md`. In a window with no room for the files and the chats beside the
+  page, as on a phone or a small tablet, it lists the chats and the files of the project, and the file opens from
+  that list.
 - The files of a project are read from the disk at every request: agents change them at any time.
 - The tree of files on a page is read again when the user sends a message, when an answer ends, and
   when the user asks for it. It is not read while an agent writes: that would walk the folder every

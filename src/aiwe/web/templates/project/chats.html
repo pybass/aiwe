@@ -1,8 +1,8 @@
 {#- The chats of a project as the chats pane lists them, from `project`, `chats`, `marks`, `role` and
     `current_chat_number`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
-    number: the mark before the title, for a chat that has one. A chat with no title yet is muted. After the title stands
-    how long ago something last happened in the chat. For all but a reader each chat has a menu, which copies the link
-    to the chat. A writer and a manager also rename the chat there, pin it and finish it, and a proposer names only a chat
+    number: the mark before the title, for a chat that has one. The number of the chat comes first in its row: a user
+    names the chat by it. A chat with no title yet is muted. After the title stands how long ago something last
+    happened in the chat. For all but a reader each chat has a menu, which copies the link to the chat. A writer and a manager also rename the chat there, pin it and finish it, and a proposer names only a chat
     with no title. A manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the
     row of the chat, which gives them an anchor name of its own.
 
@@ -38,6 +38,7 @@
 {% set mark = marks.get(chat.chat_number) %}
 <li id="chat-{{ chat.chat_number }}" style="anchor-name: --chat-{{ chat.chat_number }}">
   <a href="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}"{% if not chat.title %} class="muted"{% endif %}{% if chat.chat_number == current_chat_number %} aria-current="page"{% endif %} title="{{ chat.shown_title }}">
+    <span class="number">{{ chat.chat_number }}</span>
     {%- if chat.pinned %}<svg class="pin-icon" role="img" aria-label="Pinned"><use href="#icon-pin"/></svg>{% endif -%}
     {{- chat_mark(mark) -}}
     {{ chat.shown_title }}</a>

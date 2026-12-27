@@ -106,6 +106,8 @@ shows its messages, and the links to a chat and to a message. How agents write i
 
 - The chats of a project are listed by what happened last: a message was sent, an answer ended, or a
   proposal was written. A chat with none of these stands by its creation.
+- Each chat shows its number before its title, in the list and at the top of its page. So a user names a chat to an
+  agent by it.
 - For a manager the project chat stands over the list, apart, with its mark and its time, and no menu.
 - A writer or a manager pins a chat from its menu, for the few chats the users work with for days. The
   pinned chats stand over the rest, under the project chat, each with a pin icon. Among themselves they
@@ -169,8 +171,10 @@ shows its messages, and the links to a chat and to a message. How agents write i
   its CLI gives it now, such as `Opus 5.5`; a model the CLI no longer lists shows by its exact name.
 - The chat shows the text of an agent as Markdown, with every line break kept and its raw HTML as
   text. A message of the user is shown as written.
-- A table wider than its place scrolls sideways by itself, and the page stays still. A table of five columns
-  or more takes the whole width of the page. On a phone a table scrolls from three columns on.
+- A table is as wide as its text needs, up to the whole width of the page. One that is still wider scrolls sideways
+  by itself, and the page stays still.
+- On a phone each row of a table of three columns or more is shown as a block: the first cell as its heading,
+  then each other cell after the name of its column. A phone held sideways shows the table.
 
 ## Links
 

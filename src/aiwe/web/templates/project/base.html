@@ -4,9 +4,9 @@
     so such a page has no title of its own. `role` is the user's role in the project, a `ProjectRole`: the pages offer
     only what it may do, such as a new chat to all but a reader.
 
-    The front page of a project gives `front`: the header names no file there. On a phone the frame shows the page
-    alone, and on the front page a pane in its place: the chats, or the files while the address ends with the id of
-    their pane. The link in the heading of a pane leads to the other. -#}
+    The front page of a project gives `front`: the header names no file there. In a narrow window, as on a phone, the
+    frame shows the page alone, and on the front page a pane in its place: the chats, or the files while the address
+    ends with the id of their pane. The link in the heading of a pane leads to the other. -#}
 {% extends "base.html" %}
 {% block breadcrumb %}
 <span class="muted">/</span>
@@ -19,12 +19,16 @@
 <span aria-current="page" title="{{ file.path }}">{{ file.path }}</span>
 {% endif %}
 {% endblock %}
+{# `panes.js` hides the panes on a click, and names the button for what it does next. #}
+{% block expand %}
+<button type="button" class="expand" aria-pressed="false" title="Hide the files and the chats" aria-label="Hide the files and the chats"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg></button>
+{% endblock %}
 {% block content %}
 {# The page of the project chat before its first message gives no `chat`, but `project_chat`. #}
 {% set current_chat_number = chat.chat_number if chat is defined else (0 if project_chat else none) %}
 {% set current_path = file.path if file is defined else "" %}
 <script src="{{ static_with_hash('copy.js') }}"></script>
-{# Before the shell: the script sets the widths of the panes before the shell is drawn. #}
+{# Before the shell: the script sets the widths of the panes, or hides them, before the shell is drawn. #}
 <script src="{{ static_with_hash('panes.js') }}"></script>
 <div class="shell{% if front is defined %} front{% endif %}">
   <aside class="pane" id="files-pane">
