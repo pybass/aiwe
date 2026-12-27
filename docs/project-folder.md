@@ -91,8 +91,13 @@ first chat file.
 - The `.ignore` does not open `trash/`, so those tools skip it: an agent that searches the chats finds
   no chat of the trash. It may still read a file there by its path.
 - `uploads/`: the files a user sent with a message or a proposal. Only the app adds a file, under the
-  name the user gave; a taken name gets `-2`, `-3` before its suffix. The app never overwrites one,
-  and deletes one only when a user asks: it may be the user's only copy.
+  name the user gave; a taken name gets `-2`, `-3` before its suffix. The app never overwrites one. Once its
+  message is stored, the app deletes one only when a user asks: it may be the user's only copy.
+- The files of a message come to the server in parts, before the message. Until it comes they lie in `uploads_tmp/`
+  in the data dir, so a project holds no file still on its way. The app sets no limit on their size.
+- The files of a message all arrive with it, or none is kept. What a cancelled or failed upload left is deleted at
+  once. What is left by a closed page, a Cancel with no connection or a lost sign-in is deleted by a later upload,
+  in any project, once nothing came for a day.
 - A message keeps the paths of its files. An agent gets them after the text of the message.
 - An agent moves a file the project will keep into the project. The message still names the old path.
 - `drafts/`: previews, test conversions, variants to choose from, and big files built again and again,

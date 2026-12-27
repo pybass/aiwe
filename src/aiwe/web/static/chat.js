@@ -1,8 +1,8 @@
 // The script of the chat page, for the form that writes to an agent, or writes a proposal: that form has no agents.
 // It runs where its tag stands, after the form. htmx posts the form and fetches the answers an agent still writes;
 // this script does the rest: the focus of the folded form, a height of the message set by hand, the model on its
-// button, the files, the lines that tell of a request that failed, the dictation, the unsent text, and a proposal the
-// form holds.
+// button, the files, which go before the form is posted, the lines that tell of a request that failed, the dictation,
+// the unsent text, and a proposal the form holds.
 {
   const form = document.querySelector(".compose");
   const pick = form.querySelector(".pick");  // the agents; null in the form that writes a proposal
@@ -73,19 +73,28 @@
     });
   }
 
-  // The files to send: picked, pasted into the message, or dropped on the page. They are kept here and written to the
-  // file field, so they go with the form; a pick in the file window alone would replace the files picked before.
-  const fileField = form.elements.files;
+  // While the message or its files are on their way the form is locked: what the user changed then would be wiped when
+  // the message is accepted.
+  let locked = false;
+  const lock = (on) => {
+    locked = on;
+    form.text.readOnly = on;
+    form.querySelector(".primary").disabled = on;
+    for (const part of form.querySelectorAll(".from, .files, .pick, .held, .speech, .attach")) part.inert = on;
+  };
+  form.addEventListener("htmx:before:request", () => lock(true));
+  form.addEventListener("htmx:finally:request", () => lock(false));
+
+  // The files to send: picked, pasted into the message, or dropped on the page. They are kept here: a pick in the file
+  // window replaces the files the field had before.
+  const fileField = form.querySelector("input[type=file]");
   const fileList = form.querySelector(".files");
   let files = [];
   let kept = [];  // the names of the files of the proposal the form sends: they go with it, and none is taken back
-  // Write *next* to the file field and list them under the message, each with the button that takes it back. The
-  // files of a held proposal stand before them.
+  // Make *next* the files to send and list them under the message, each with the button that takes it back. The files
+  // of a held proposal stand before them.
   const setFiles = (next) => {
     files = next;
-    const transfer = new DataTransfer();  // the only way to make the list a file field takes
-    for (const file of files) transfer.items.add(file);
-    fileField.files = transfer.files;
     const keptItems = kept.map((name) => Object.assign(document.createElement("li"), { className: "kept", textContent: name }));
     fileList.replaceChildren(...keptItems, ...files.map((file, index) => {
       const item = document.createElement("li");
@@ -98,20 +107,27 @@
       return item;
     }));
   };
+  // An edit of a proposal changes its text alone, so that form takes no file.
+  const addFiles = (added) => {
+    if (!locked && (pick || !form.elements.proposal_number.value)) setFiles([...files, ...added]);
+  };
   form.querySelector(".attach").addEventListener("click", () => fileField.click());
-  fileField.addEventListener("change", () => setFiles([...files, ...fileField.files]));
+  fileField.addEventListener("change", () => {
+    addFiles(fileField.files);
+    fileField.value = "";  // so that a pick of the same file is a change again
+  });
   // Only when nothing comes as text: text copied in an office app also brings a picture of itself.
   form.text.addEventListener("paste", (event) => {
     if (!event.clipboardData.files.length || event.clipboardData.getData("text/plain")) return;
     event.preventDefault();
-    setFiles([...files, ...event.clipboardData.files]);
+    addFiles(event.clipboardData.files);
   });
   // A file dropped anywhere on the page is taken: outside the form the browser would open it in place of the chat.
   // A drag of text goes on as the browser does it.
   document.addEventListener("dragover", (event) => {
     if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
-    form.classList.add("drop");
+    if (!locked) form.classList.add("drop");
   });
   document.addEventListener("dragleave", (event) => {
     if (!event.relatedTarget) form.classList.remove("drop");  // null once the drag has left the window
@@ -122,24 +138,18 @@
     form.classList.remove("drop");
     // A dropped folder comes as a file that cannot be read.
     const dropped = [...event.dataTransfer.items].filter((item) => item.kind === "file" && !item.webkitGetAsEntry()?.isDirectory);
-    setFiles([...files, ...dropped.map((item) => item.getAsFile())]);
+    addFiles(dropped.map((item) => item.getAsFile()));
   });
-
-  // While the message is on its way the form is locked: a text written then would be wiped when it is accepted.
-  const lock = (locked) => {
-    form.text.readOnly = locked;
-    form.querySelector(".primary").disabled = locked;
-  };
-  form.addEventListener("htmx:before:request", () => lock(true));
-  form.addEventListener("htmx:finally:request", () => lock(false));
 
   // The lines over the form. One tells that the page cannot reach the server or that the sign-in is gone, so the page
   // may be old; the first request that gets through hides it. The other gives the server's reason for a refusal.
   const lostLines = document.querySelectorAll("[data-lost]");
   const refused = document.querySelector(".refused");
-  // Show the line for *why*, "offline" or "login"; hide both for "".
+  let upload = null;  // the AbortController of the upload that goes now; null = none does
+  // Show the line for *why*, "offline" or "login"; hide them all for "". While files go, "offline" says that they wait.
   const lost = (why) => {
-    for (const line of lostLines) line.hidden = line.dataset.lost !== why;
+    const shown = why === "offline" && upload ? "upload" : why;
+    for (const line of lostLines) line.hidden = line.dataset.lost !== shown;
   };
   // No answer came at all.
   document.addEventListener("htmx:error", (event) => {
@@ -263,6 +273,142 @@
     }, true);
   }
 
+  // The upload. Send first sends the files, in small parts, each in a request of its own: a proxy in front of the app
+  // limits the size and the time of a request. Then it posts the form, which names the files in `upload`.
+  const uploadField = form.elements.upload;
+
+  // Post *part*, the bytes of a part, to *url*, and give the request once it ended; its `status` is 0 when no answer
+  // came. *onSent* gets the bytes sent so far. XMLHttpRequest, not fetch: only it tells them.
+  const postPart = (url, part, signal, onSent) => new Promise((resolve) => {
+    const request = new XMLHttpRequest();
+    // A connection may die without an error. A slow one is no reason to stop, so the limit is on the time in which
+    // nothing moves, not on the whole request. It is long: a browser may count a whole part as sent while a slow line
+    // still carries it.
+    let timer;
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => request.abort(), 120_000);
+    };
+    const abort = () => request.abort();
+    signal.addEventListener("abort", abort);
+    request.upload.addEventListener("progress", (event) => {
+      wait();
+      onSent(event.loaded);
+    });
+    request.addEventListener("loadend", () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      resolve(request);
+    });
+    request.open("POST", url);
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    // Without a sign-in the app then answers 401, and so does Cloudflare Access by the second header. Each would else
+    // redirect to its sign-in page.
+    request.setRequestHeader("HX-Request", "true");
+    request.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+    wait();
+    request.send(part);
+  });
+
+  // Send every file as upload *uploadId*, part by part. A part that got no answer is sent again until it gets one, for a
+  // day at most: by then the server may have deleted the upload.
+  // Throws when *signal* aborts, and an Error with the reason, and the `status` of the answer, for a part that is refused.
+  const sendParts = async (uploadId, signal) => {
+    const partSize = 8 * 1024 * 1024;
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    // One unit for both numbers, so they compare at a glance.
+    const [unit, digits, unitName] = total >= 1e9 ? [1e9, 1, "GB"] : total >= 1e6 ? [1e6, 0, "MB"] : [1e3, 0, "kB"];
+    const bar = form.querySelector("progress");
+    bar.max = total || 1;
+    const show = (sent) => {
+      bar.value = sent;
+      form.querySelector(".size").textContent = `${(sent / unit).toFixed(digits)} of ${(total / unit).toFixed(digits)} ${unitName}`;
+    };
+    let sent = 0;  // the bytes of the parts the server has
+    show(sent);
+    for (const [index, file] of files.entries()) {
+      // An empty file has one part too, an empty one: it makes the file.
+      for (let offset = 0; offset === 0 || offset < file.size; offset += partSize) {
+        // Read here: to the request a file that is gone from the disk looks like a lost connection.
+        const part = await file.slice(offset, offset + partSize).arrayBuffer().catch(() => {
+          throw new Error(`${file.name} changed or is gone: add it again`);
+        });
+        const url = `${form.dataset.uploads}/${uploadId}/files/${index + 1}?offset=${offset}`;
+        const start = Date.now();
+        while (true) {
+          signal.throwIfAborted();
+          const request = await postPart(url, part, signal, (loaded) => show(sent + loaded));
+          signal.throwIfAborted();
+          if (request.status === 204) break;
+          // 502 and above come from a proxy that does not reach the app, as while the app restarts.
+          if (request.status !== 0 && request.status < 502) {
+            throw Object.assign(new Error(request.responseText), { status: request.status });
+          }
+          if (Date.now() - start > 24 * 60 * 60 * 1000) throw new Error("no connection to the server for a day");
+          lost("offline");
+          show(sent);
+          await new Promise((resolve) => {
+            setTimeout(resolve, 3000);
+            signal.addEventListener("abort", resolve, { once: true });
+          });
+        }
+        lost("");
+        sent += part.byteLength;
+        show(sent);
+      }
+    }
+  };
+
+  // Delete what the server has of an upload whose message does not come. When this fails, a later upload deletes it.
+  const discard = (uploadId) => fetch(`/uploads/${uploadId}/delete`, { method: "POST" }).catch(() => {});
+
+  // Send the files, then post the form. An upload that fails or is cancelled gives the form back as it was.
+  const sendFiles = async () => {
+    const uploadId = crypto.randomUUID();
+    upload = new AbortController();
+    const { signal } = upload;
+    lock(true);
+    refused.hidden = true;
+    form.classList.add("uploading");
+    let failure = null;
+    try {
+      await sendParts(uploadId, signal);
+    } catch (error) {
+      failure = error;
+    }
+    upload = null;
+    form.classList.remove("uploading");
+    if (!failure) {
+      uploadField.value = JSON.stringify({ upload_id: uploadId, files: files.map(({ name, size }) => ({ name, size })) });
+      form.requestSubmit();
+      return;
+    }
+    lock(false);
+    lost(failure.status === 401 ? "login" : "");
+    discard(uploadId);
+    if (signal.aborted) form.text.focus();
+    else if (failure.status !== 401) {
+      refused.textContent = `Not sent: ${failure.message}`;
+      refused.hidden = false;
+    }
+  };
+  // Caught on the way down, before htmx posts the form, and after a dictation that Send ends first.
+  document.addEventListener("submit", (event) => {
+    if (event.target !== form || event.defaultPrevented || uploadField.value || !files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!locked) sendFiles();
+  }, true);
+  form.querySelector(".cancel").addEventListener("click", () => upload?.abort());
+  // The files of a message that was not accepted stay in the form, and go again with the next Send.
+  form.addEventListener("htmx:finally:request", (event) => {
+    if (uploadField.value && !(event.detail.ctx.response?.status < 400)) discard(JSON.parse(uploadField.value).upload_id);
+    uploadField.value = "";
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (upload) event.preventDefault();  // the browser asks the user whether to leave
+  });
+
   // The text not sent yet is kept in the browser, one for each chat, so it is there again after another page. The
   // text of a proposal the form holds is not kept: it is no text of the user's own.
   const draftKey = `draft:${location.pathname}`;
@@ -294,13 +440,13 @@
   };
   // On the box of the list: the list in it comes anew with every message.
   document.querySelector(".messages").addEventListener("click", (event) => {
-    if (event.target.closest(".take")) hold(event.target.closest(".proposal"));
+    if (event.target.closest(".take") && !locked) hold(event.target.closest(".proposal"));
   });
   form.querySelector(".from button").addEventListener("click", () => hold(null));
 
   document.addEventListener("htmx:after:request", (event) => {
     if (event.detail.ctx.response.status >= 400) return;
-    lost("");
+    if (!upload) lost("");  // while files go, only a part that got through tells that the upload goes on
     if (event.target.closest(".models, .menu")) refused.hidden = true;  // it is saved or done: the line of an earlier refusal goes
     if (event.target !== form) return;
     // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent and as

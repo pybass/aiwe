@@ -4,13 +4,14 @@
 folder; the main view shows only its uploads and drafts.
 """
 
+import errno
 import shutil
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import BinaryIO
 
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 
@@ -176,12 +177,13 @@ def make_aiwe_dir(root: Path) -> Path:
     return folder
 
 
-def save_upload(root: Path, name: str, file: BinaryIO) -> str:
-    """Save the rest of *file* as a new file in the uploads of the project folder *root*, and return its path from that folder.
+def save_upload(root: Path, name: str, source: Path) -> str:
+    """Put the file *source* into the uploads of the project folder *root* as a new file, and return its path from that folder.
 
-    The file keeps the last part of *name*. When that name is taken, `-2`, `-3` and so on come before its suffix: a
-    file there is never overwritten, since it may be the user's only copy. InvalidOperationError for a *name* with no
-    file name in it, or with a control character.
+    *source* may stay where it is: its folder is the caller's to delete. The new file has the last part of *name*. When
+    that name is taken, `-2`, `-3` and so on come before its suffix: a file there is never overwritten, since it may be
+    the user's only copy. InvalidOperationError for a *name* with no file name in it, or with a control character, and when
+    the disk is full.
     """
     base = name.replace("\\", "/").rsplit("/", 1)[-1]  # a browser may send a whole Windows path
     # An agent gets the path as one line of text, so a line break in it could pass for the next line.
@@ -195,12 +197,25 @@ def save_upload(root: Path, name: str, file: BinaryIO) -> str:
     while True:
         target = folder / (base if n == 1 else f"{stem}-{n}{suffix}")
         try:
-            with target.open("xb") as saved:  # exclusive: two uploads of one name at once never share a file
-                shutil.copyfileobj(file, saved)
+            _link_or_copy(source, target)
         except FileExistsError:
             n += 1
             continue
         return target.relative_to(root).as_posix()
+
+
+@contextmanager
+def uploads_dropped_on_error(root: Path, paths: list[str]) -> Iterator[None]:
+    """Delete the uploads *paths* of the project folder *root* when the block raises; the block may add paths to the list.
+
+    For a block that stores what names these files: refused, it leaves none of them.
+    """
+    try:
+        yield
+    except BaseException:
+        for path in paths:
+            (root / path).unlink(missing_ok=True)
+        raise
 
 
 def delete_file(root: Path, path: str) -> None:
@@ -213,6 +228,28 @@ def delete_file(root: Path, path: str) -> None:
     if not _is_deletable(full.relative_to(root.resolve()).as_posix()):
         raise InvalidOperationError(f"{path} cannot be deleted")
     full.unlink()
+
+
+def _link_or_copy(source: Path, target: Path) -> None:
+    """Make *target* a file with the content of *source*; FileExistsError when it is there already.
+
+    A link takes no time, whatever the size, and unlike a rename it never overwrites. The content is copied where no
+    link can be made: the two are on different disks, or the disk knows no links. InvalidOperationError when a copy
+    fills the disk; a copy that fails leaves no *target*.
+    """
+    try:
+        target.hardlink_to(source)
+    except FileExistsError:
+        raise
+    except OSError:
+        target.touch(exist_ok=False)  # takes the name first: two files of one name never share a file
+        try:
+            shutil.copyfile(source, target)
+        except OSError as e:
+            target.unlink()
+            if e.errno == errno.ENOSPC:
+                raise InvalidOperationError("the disk of the server is full") from e
+            raise
 
 
 def _is_deletable(path: str) -> bool:

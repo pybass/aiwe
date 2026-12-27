@@ -25,6 +25,7 @@
 {# The script shows one of these while the page cannot reach the server or the sign-in is gone. The link opens a new
    tab, so the files picked here stay. #}
 <p class="notice" data-lost="offline" role="alert" hidden>No connection to the server. This page may be out of date.</p>
+<p class="notice" data-lost="upload" role="alert" hidden>No connection to the server. The upload goes on when it is back.</p>
 <p class="notice" data-lost="login" role="alert" hidden>You are signed out. <a href="/login" target="_blank">Sign in</a> in a new tab, then go on here.</p>
 {# Why the server refused the last message or the last pick of a model, in its own words. #}
 <p class="notice refused" role="alert" hidden></p>
@@ -32,7 +33,7 @@
    its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
    on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
    to write. id: on the page of a new chat the lists of models, which stand after the form, are its fields. #}
-<form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/{{ posts_to }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" enctype="multipart/form-data">
+<form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/{{ posts_to }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" data-uploads="/projects/{{ project.dirname }}/uploads">
   {# The form may hold a proposal of the list over it: the script puts its text into the message and its number here.
      The form then sends that proposal as the user's message, or, for its author, gives it the new text. The line
      under this says so, and its button gives the form back. #}
@@ -48,9 +49,13 @@
   {# The top edge of the form: the script sets the height of the message by a drag on it. #}
   <div class="grip" title="Drag to change the height"></div>
   <textarea name="text" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
-  {# Hidden: the script lists its files below, each with a button that takes it back. #}
-  <input type="file" name="files" multiple hidden>
+  {# Hidden, and with no name: the script lists its files below, each with a button that takes it back, and sends them
+     in parts before the form. The form then posts what names them, in `upload`. #}
+  <input type="file" multiple hidden>
+  <input type="hidden" name="upload">
   <ul class="files" aria-label="Files to send"></ul>
+  {# While the files go: how much of all of them has gone, as a bar and in words, and Cancel in place of Send. #}
+  <progress aria-label="Upload"></progress>
   <div class="line">
     {% if proposing %}
     <span class="muted">A writer or a manager reads it and sends it to an agent.</span>
@@ -75,6 +80,8 @@
     </div>
     {% endif %}
     <button type="button" class="attach">Add files</button>
+    <span class="size"></span>
+    <button type="button" class="cancel">Cancel</button>
     {# `data-holding` is what the button says while the form holds a proposal. #}
     <button class="primary" data-holding="{{ "Save" if proposing else "Send as my message" }}">{{ "Propose" if proposing else "Send" }}</button>
   </div>

@@ -54,8 +54,8 @@ data dir takes one app at a time. `--port` and `--data-dir` after a command chan
 
 For a forgotten password, run `aiwe password <username>`: it asks for a new one.
 
-The data dir holds the database and the projects. A project is a plain folder there,
-`projects/<folder name>/`: what the app keeps in it is in
+The data dir holds the database, the projects, and in `uploads_tmp/` the files of messages not sent yet. A
+project is a plain folder there, `projects/<folder name>/`: what the app keeps in it is in
 [Project folder](https://github.com/pybass/aiwe/blob/main/docs/project-folder.md).
 
 To update, run `uv tool upgrade aiwe`, then stop and start the app. A new version that changes the

@@ -184,8 +184,7 @@ opened. Access is a sign-in that Cloudflare runs before the tunnel: it lets in o
 you list, and a person proves an address with a code sent to it. After that aiwe asks for its own
 username and password.
 
-Know the cost: Cloudflare decrypts the traffic on its side, and a file sent through it is limited to
-100 MB.
+Know the cost: Cloudflare decrypts the traffic on its side.
 
 Menu names below are those of the Cloudflare dashboard in November 2026.
 

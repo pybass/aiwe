@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, Response
 from aiwe.core.api import Api
 from aiwe.core.db.models import Agent, Answer, AnswerStatus, Chat, ChatKey, MessageKey, ProposalKey, User, UserMessage
 from aiwe.core.errors import NotFoundError
-from aiwe.web.form import Files, Form
+from aiwe.web.form import Form, FormUpload
 from aiwe.web.project_frame import project_frame, refresh_panes
 from aiwe.web.templating import templates
 
@@ -139,7 +139,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         return new_chat_page(request, project_dirname, project_chat=False)
 
     @router.post("/projects/{project_dirname}/chats/new/messages")
-    def chat_create_with_message(request: Request, project_dirname: str, form: Form, files: Files) -> Response:
+    def chat_create_with_message(request: Request, project_dirname: str, form: Form, upload: FormUpload) -> Response:
         """Create a chat with the user's message to an agent as its first, with the files added to it, and open the chat.
 
         The lists of models of the page post their picks, as `_model_settings` reads them.
@@ -149,12 +149,12 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             raise HTTPException(status_code=400, detail="pick an agent")
         text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
         model_settings = _model_settings(form)
-        chat_key = api.create_chat_with_message(request.state.user, project_dirname, agent_name, text, files, model_settings)
+        chat_key = api.create_chat_with_message(request.state.user, project_dirname, agent_name, text, upload, model_settings)
         # htmx posted the form: it opens the chat
         return Response(headers={"HX-Redirect": f"/projects/{project_dirname}/chats/{chat_key.chat_number}"})
 
     @router.post("/projects/{project_dirname}/chats/0/first-message")
-    def project_chat_create(request: Request, project_dirname: str, form: Form, files: Files) -> Response:
+    def project_chat_create(request: Request, project_dirname: str, form: Form, upload: FormUpload) -> Response:
         """Store the project chat with the user's message to an agent as its first, and show the chat anew.
 
         The lists of models of the page post their picks, as `_model_settings` reads them.
@@ -164,15 +164,15 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             raise HTTPException(status_code=400, detail="pick an agent")
         text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
         model_settings = _model_settings(form)
-        api.create_project_chat_with_message(request.state.user, project_dirname, agent_name, text, files, model_settings)
+        api.create_project_chat_with_message(request.state.user, project_dirname, agent_name, text, upload, model_settings)
         # htmx posted the form: the page of the stored chat comes in place of the page of a new one
         return Response(headers={"HX-Redirect": f"/projects/{project_dirname}/chats/0"})
 
     @router.post("/projects/{project_dirname}/chats/new/proposals")
-    def chat_create_with_proposal(request: Request, project_dirname: str, form: Form, files: Files) -> Response:
+    def chat_create_with_proposal(request: Request, project_dirname: str, form: Form, upload: FormUpload) -> Response:
         """Create a chat with the user's proposal in it, with its files, and open the chat."""
         text = form.get("text", "").replace("\r\n", "\n")  # a browser posts the line breaks of a textarea as CRLF
-        chat_key = api.create_chat_with_proposal(request.state.user, project_dirname, text, files)
+        chat_key = api.create_chat_with_proposal(request.state.user, project_dirname, text, upload)
         # htmx posted the form: it opens the chat
         return Response(headers={"HX-Redirect": f"/projects/{project_dirname}/chats/{chat_key.chat_number}"})
 
@@ -218,7 +218,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         return message_part(request, project_dirname, chat_number, message_number)
 
     @router.post("/projects/{project_dirname}/chats/{chat_number:int}/messages", response_class=HTMLResponse)
-    def message_send(request: Request, project_dirname: str, chat_number: int, form: Form, files: Files) -> HTMLResponse:
+    def message_send(request: Request, project_dirname: str, chat_number: int, form: Form, upload: FormUpload) -> HTMLResponse:
         """Send the user's message to an agent, with the files added to it, and give the list of the chat as it is then.
 
         When the form holds a proposal, that proposal is sent as the message, with the text of the form.
@@ -231,14 +231,14 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         chat_key = ChatKey(project_dirname, chat_number)
         proposal_number = _held_proposal_number(form)
         if proposal_number is None:
-            api.send_message(current_user, chat_key, agent_name, text, files)
+            api.send_message(current_user, chat_key, agent_name, text, upload)
         else:
             proposal_key = ProposalKey(project_dirname, chat_number, proposal_number)
-            api.send_proposal(current_user, proposal_key, agent_name, text, files)
+            api.send_proposal(current_user, proposal_key, agent_name, text, upload)
         return message_list_part(request, chat_key)
 
     @router.post("/projects/{project_dirname}/chats/{chat_number:int}/proposals", response_class=HTMLResponse)
-    def proposal_write(request: Request, project_dirname: str, chat_number: int, form: Form, files: Files) -> HTMLResponse:
+    def proposal_write(request: Request, project_dirname: str, chat_number: int, form: Form, upload: FormUpload) -> HTMLResponse:
         """Add the user's proposal to the chat, with its files, and give the list of the chat as it is then.
 
         When the form holds a proposal of the user, that proposal gets the text of the form, and nothing else of it changes.
@@ -247,7 +247,7 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
         chat_key = ChatKey(project_dirname, chat_number)
         proposal_number = _held_proposal_number(form)
         if proposal_number is None:
-            api.create_proposal(request.state.user, chat_key, text, files)
+            api.create_proposal(request.state.user, chat_key, text, upload)
         else:
             api.update_proposal(request.state.user, ProposalKey(project_dirname, chat_number, proposal_number), text)
         return message_list_part(request, chat_key)

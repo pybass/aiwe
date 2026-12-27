@@ -6,7 +6,7 @@ import sqlite3
 import threading
 from dataclasses import asdict, astuple, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, BinaryIO, override
+from typing import TYPE_CHECKING, override
 
 from aiwe.core.db.models import (
     Answer,
@@ -22,7 +22,8 @@ from aiwe.core.db.models import (
 )
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.agent.contract import AgentRunResult, AgentStep, Kill, Send
-from aiwe.core.features.file.folder import make_aiwe_dir, save_upload
+from aiwe.core.features.file.folder import make_aiwe_dir, uploads_dropped_on_error
+from aiwe.core.features.file.upload import Upload
 from aiwe.core.features.message.chat_text import chat_text
 from aiwe.core.features.message.prompt import build_prompt, with_attachments
 from aiwe.core.features.message.writing import AnswerWriting
@@ -73,9 +74,7 @@ class MessageService(Service):
         for writing in writings:
             writing.thread.join()
 
-    def send_message(
-        self, chat_key: ChatKey, username: str, agent_name: str, text: str, files: list[tuple[str, BinaryIO]]
-    ) -> None:
+    def send_message(self, chat_key: ChatKey, username: str, agent_name: str, text: str, upload: Upload | None) -> None:
         """Add the message of user *username* to the chat, with *text* as given, and have agent *agent_name* answer it.
 
         The message keeps its user: `list_author_usernames` gives the users an answer was written for. The call returns at
@@ -83,15 +82,17 @@ class MessageService(Service):
         set for it in the chat. An agent that still writes an answer to the user in this chat starts no second one: the
         message goes into the run that goes on. When the agent takes no more into it, is being stopped, or answers
         another agent, the new answer waits until the agent is free, and later messages to the agent are added to it.
-        *files* come each as its name and its open file. They are saved in the uploads of the project once the first
-        checks pass, so a message refused later leaves them there. The text file of the chat is written again at once,
-        with the message in it and without the answer. A finished chat is open again.
+        *upload* is the files of the message, which came ahead of it; None = it has none. They go to the uploads of the
+        project with the message, as `FileService.take_upload` moves them: a message that is refused leaves none there.
+        The text file of the chat is written again at once, with the message in it and without the answer. A finished
+        chat is open again.
 
-        InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, or a bad file name.
+        InvalidOperationError for a message the app refuses: an empty text, a chat in the trash, a file that did not
+        arrive whole, or a bad file name.
         NotFoundError for a key no chat has, or a name no agent has.
         """
         self._get_chat_outside_trash(chat_key)
-        self._send(chat_key.project_dirname, chat_key.chat_number, username, agent_name, text, files, None, {})
+        self._send(chat_key.project_dirname, chat_key.chat_number, username, agent_name, text, upload, None, {})
 
     def create_chat_with_message(
         self,
@@ -99,7 +100,7 @@ class MessageService(Service):
         username: str,
         agent_name: str,
         text: str,
-        files: list[tuple[str, BinaryIO]],
+        upload: Upload | None,
         model_settings: dict[str, tuple[str, str | None]],
     ) -> ChatKey:
         """Add a chat to the project with the message of user *username* as its first, and return the key of the chat.
@@ -112,7 +113,7 @@ class MessageService(Service):
         The errors of `send_message` and of `AgentService.set_model_setting`. NotFoundError also for a dirname no project
         has.
         """
-        return self._send(project_dirname, None, username, agent_name, text, files, None, model_settings)
+        return self._send(project_dirname, None, username, agent_name, text, upload, None, model_settings)
 
     def create_project_chat_with_message(
         self,
@@ -120,7 +121,7 @@ class MessageService(Service):
         username: str,
         agent_name: str,
         text: str,
-        files: list[tuple[str, BinaryIO]],
+        upload: Upload | None,
         model_settings: dict[str, tuple[str, str | None]],
     ) -> None:
         """Store the project chat of the project with the message of user *username* as its first.
@@ -128,15 +129,13 @@ class MessageService(Service):
         As `create_chat_with_message`, for chat 0. When the chat is stored already, by a first message sent meanwhile,
         the message goes there, and *model_settings* become its settings all the same.
         """
-        self._send(project_dirname, 0, username, agent_name, text, files, None, model_settings)
+        self._send(project_dirname, 0, username, agent_name, text, upload, None, model_settings)
 
-    def send_proposal(
-        self, proposal_key: ProposalKey, username: str, agent_name: str, text: str, files: list[tuple[str, BinaryIO]]
-    ) -> None:
+    def send_proposal(self, proposal_key: ProposalKey, username: str, agent_name: str, text: str, upload: Upload | None) -> None:
         """Send *text* to agent *agent_name* as the message of user *username*, and delete proposal *proposal_key*.
 
         The message goes to the chat of the proposal as `send_message` sends one, and keeps no link to the proposal.
-        It gets the files of the proposal that are still in the uploads, then *files*. The message is stored and the
+        It gets the files of the proposal that are still in the uploads, then those of *upload*. The message is stored and the
         proposal deleted in one transaction: a send that is refused leaves the proposal, and of two sends of one
         proposal one passes.
 
@@ -144,7 +143,7 @@ class MessageService(Service):
         """
         proposal = self.get_proposal(proposal_key)
         self._get_chat_outside_trash(proposal.chat_key)
-        self._send(proposal.project_dirname, proposal.chat_number, username, agent_name, text, files, proposal, {})
+        self._send(proposal.project_dirname, proposal.chat_number, username, agent_name, text, upload, proposal, {})
 
     def ask(self, answer_token: str, agent_name: str, text: str) -> Answer:
         """Have agent *agent_name* answer the question *text* of the agent that holds *answer_token*, and return that answer.
@@ -327,47 +326,44 @@ class MessageService(Service):
             raise NotFoundError(f"proposal {proposal_key.proposal_number} not found")
         return Proposal.from_row(row)
 
-    def create_proposal(self, chat_key: ChatKey, username: str, text: str, files: list[tuple[str, BinaryIO]]) -> None:
+    def create_proposal(self, chat_key: ChatKey, username: str, text: str, upload: Upload | None) -> None:
         """Add a proposal of user *username* to the chat, with *text* as given: a message for another user to send.
 
-        No agent gets it, and the text file of the chat does not hold it. A finished chat is open again. *files* come each
-        as its name and its open file, and are saved in the uploads of the project at once, as `send_message` saves the
-        files of a message.
+        No agent gets it, and the text file of the chat does not hold it. A finished chat is open again. The files of
+        *upload* go to the uploads of the project at once, as `send_message` moves the files of a message.
 
-        InvalidOperationError for an empty text, a chat in the trash, the project chat, or a bad file name. NotFoundError
-        for a key no chat has.
+        InvalidOperationError for an empty text, a chat in the trash, the project chat, a file that did not arrive whole,
+        or a bad file name. NotFoundError for a key no chat has.
         """
         if not text.strip():
             raise InvalidOperationError("the proposal is empty")
-        # Before the files are saved: a refused proposal leaves none.
         if chat_key.is_project_chat:
             raise InvalidOperationError("nobody writes a proposal in the project chat")
         self._get_chat_outside_trash(chat_key)
+        attachments = self.core.services.file.take_upload(username, chat_key.project_dirname, upload)
         root = self.core.projects_dir / chat_key.project_dirname
-        attachments = json.dumps([save_upload(root, name, file) for name, file in files], ensure_ascii=False)
         now = datetime.now(UTC).isoformat(timespec="seconds")
-        with self.core.db.transaction() as conn:
-            self._insert_proposal(conn, chat_key, username, text, attachments, now)
+        with uploads_dropped_on_error(root, attachments), self.core.db.transaction() as conn:
+            self._insert_proposal(conn, chat_key, username, text, json.dumps(attachments, ensure_ascii=False), now)
 
-    def create_chat_with_proposal(
-        self, project_dirname: str, username: str, text: str, files: list[tuple[str, BinaryIO]]
-    ) -> ChatKey:
+    def create_chat_with_proposal(self, project_dirname: str, username: str, text: str, upload: Upload | None) -> ChatKey:
         """Add a chat to the project with a proposal of user *username* as the first thing written there, and return its key.
 
         The proposal is as `create_proposal` writes one. The chat and the proposal are stored in one transaction: a
         proposal that is refused leaves no chat.
 
-        InvalidOperationError for an empty text or a bad file name. NotFoundError for a dirname no project has.
+        InvalidOperationError for an empty text, a file that did not arrive whole, or a bad file name. NotFoundError for a
+        dirname no project has.
         """
         if not text.strip():
             raise InvalidOperationError("the proposal is empty")
         self.core.services.project.get_project(project_dirname)
+        attachments = self.core.services.file.take_upload(username, project_dirname, upload)
         root = self.core.projects_dir / project_dirname
-        attachments = json.dumps([save_upload(root, name, file) for name, file in files], ensure_ascii=False)
         now = datetime.now(UTC).isoformat(timespec="seconds")
-        with self.core.db.transaction() as conn:
+        with uploads_dropped_on_error(root, attachments), self.core.db.transaction() as conn:
             chat_key = self.core.services.chat.create_chat(project_dirname)
-            self._insert_proposal(conn, chat_key, username, text, attachments, now)
+            self._insert_proposal(conn, chat_key, username, text, json.dumps(attachments, ensure_ascii=False), now)
         return chat_key
 
     def update_proposal(self, proposal_key: ProposalKey, text: str) -> None:
@@ -402,7 +398,7 @@ class MessageService(Service):
         """Store a proposal of user *username* in the chat, in the transaction of *conn*, under the next number of the chat.
 
         *attachments* is the JSON the row keeps. InvalidOperationError for a chat in the trash: the chat may have gone
-        there while the files were saved.
+        there while the files were moved.
         """
         proposal_number = self.core.services.chat.take_proposal_number(chat_key)
         sql = (
@@ -428,7 +424,7 @@ class MessageService(Service):
         username: str,
         agent_name: str,
         text: str,
-        files: list[tuple[str, BinaryIO]],
+        upload: Upload | None,
         proposal: Proposal | None,
         model_settings: dict[str, tuple[str, str | None]],
     ) -> ChatKey:
@@ -444,16 +440,17 @@ class MessageService(Service):
             raise InvalidOperationError("the message is empty")
         root = self.core.projects_dir / project_dirname
         self.core.services.agent.get_agent(agent_name)
-        # After the checks above, so a message they refuse leaves no file. Not under the lock: a large file takes long.
-        attachments = [save_upload(root, name, file) for name, file in files]
+        # Not under the lock: where the files must be copied, a large one takes long.
+        uploaded = self.core.services.file.take_upload(username, project_dirname, upload)
+        attachments = uploaded
         if proposal is not None:
             # Without a file deleted from the uploads since: the agent would look for it.
-            attachments = [path for path in proposal.attachments if (root / path).is_file()] + attachments
+            attachments = [path for path in proposal.attachments if (root / path).is_file()] + uploaded
         stored_attachments = json.dumps(attachments, ensure_ascii=False)
         agent_text = with_attachments(text, attachments)
         # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
         with self._lock:
-            with self.core.db.transaction() as conn:
+            with uploads_dropped_on_error(root, uploaded), self.core.db.transaction() as conn:
                 # Both services write in this transaction: a refusal below undoes the chat too.
                 if chat_number is None:
                     chat_key = self.core.services.chat.create_chat(project_dirname)

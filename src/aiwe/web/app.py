@@ -15,7 +15,7 @@ from aiwe.core.api import Api
 from aiwe.core.config import Config
 from aiwe.core.errors import ForbiddenError, InvalidOperationError, NotFoundError, UnauthorizedError
 from aiwe.web.cloudflare_access import RequireCloudflareAccess
-from aiwe.web.routers import admin, agent_api, chat, chat_list, dictation, file, project, taskwe_api, user
+from aiwe.web.routers import admin, agent_api, chat, chat_list, dictation, file, project, taskwe_api, upload, user
 
 
 class CheckedStaticFiles(StaticFiles):
@@ -120,6 +120,7 @@ def create_app(api: Api, port: int, config: Config) -> FastAPI:
     app.include_router(chat.create_router(api))
     app.include_router(dictation.create_router(api))
     app.include_router(file.create_router(api))
+    app.include_router(upload.create_router(api))
     app.include_router(agent_api.create_router(api))
     app.include_router(taskwe_api.create_router(api))
 

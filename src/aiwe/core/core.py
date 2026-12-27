@@ -46,8 +46,9 @@ class Services:
 class Core:
     """A container, not a layer with behaviour: it owns the data and the feature services over it.
 
-    The data dir holds `aiwe.db`, the one database of the app, `projects/`, one folder per project, `bin/`, the `aiwe`
-    command the agents run, and `aiwe.lock`, held by the server that runs on it. A file `aiwe.db.v<N>` there is a copy
+    The data dir holds `aiwe.db`, the one database of the app, `projects/`, one folder per project, `uploads_tmp/`, the
+    files of messages not sent yet, `bin/`, the `aiwe` command the agents run, and `aiwe.lock`, held by the server that
+    runs on it. A file `aiwe.db.v<N>` there is a copy
     of the database at schema version N, made before it was migrated.
     Core is also the lifecycle: building it starts no work, and only the server calls `start`.
     """

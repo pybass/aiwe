@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,10 +50,8 @@ class Reply:
         return self.headers["set-cookie"].split(";")[0]
 
 
-def request(
-    method: str, path: str, cookie: str | None, fields: Sequence[tuple[str, str]] = (), files: Sequence[tuple[str, Path]] = ()
-) -> Reply:
-    """Send one request; a POST carries *fields* and *files* as a multipart form, which the app reads like any form."""
+def request(method: str, path: str, cookie: str | None, fields: Sequence[tuple[str, str]] = ()) -> Reply:
+    """Send one request; a POST carries *fields* as a multipart form, which the app reads like any form."""
     headers = {}
     if cookie:
         headers["Cookie"] = cookie
@@ -60,13 +59,30 @@ def request(
     if method == "POST":
         boundary = secrets.token_hex(16)
         parts = [f'name="{name}"\r\n\r\n'.encode() + value.encode() for name, value in fields]
-        file_head = 'name="{}"; filename="{}"\r\nContent-Type: application/octet-stream\r\n\r\n'
-        parts += [file_head.format(name, file.name).encode() + file.read_bytes() for name, file in files]
         body = b"".join(f"--{boundary}\r\nContent-Disposition: form-data; ".encode() + part + b"\r\n" for part in parts)
         body += f"--{boundary}--\r\n".encode()
         headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         headers["Origin"] = f"http://{HOST}:{PORT}"  # the app takes a write only from a page of its own
     return send(method, path, headers, body)
+
+
+def upload(project_dirname: str, cookie: str, files: Sequence[Path]) -> str:
+    """Send *files* in parts, as the form of a chat does before its message, and return the field `upload` that names them."""
+    upload_id = uuid.uuid4()
+    headers = {"Cookie": cookie, "Origin": f"http://{HOST}:{PORT}", "Content-Type": "application/octet-stream"}
+    for file_number, path in enumerate(files, 1):
+        with path.open("rb") as file:
+            offset = 0
+            # An empty file has one part too, an empty one.
+            while (part := file.read(8 * 1024 * 1024)) or offset == 0:
+                url = f"/projects/{project_dirname}/uploads/{upload_id}/files/{file_number}?offset={offset}"
+                reply = send("POST", url, headers, part)
+                if reply.status != 204:
+                    sys.exit(f"{path}: {reply.status} {reply.body}")
+                offset += len(part)
+                if not part:
+                    break
+    return json.dumps({"upload_id": str(upload_id), "files": [{"name": f.name, "size": f.stat().st_size} for f in files]})
 
 
 def send(method: str, path: str, headers: dict[str, str], body: bytes | None) -> Reply:
@@ -113,13 +129,16 @@ def post(args: argparse.Namespace) -> None:
 
     A 303 with a redirect is a success, and so is the 200 of a sent message, with the messages of its chat as the
     body. The first message of a new chat gives a 200 with the page of the chat it made as the redirect. A 4xx prints
-    the app's reason and ends with exit code 1.
+    the app's reason and ends with exit code 1. The files of --file go in parts before the form, which names them:
+    for a path in a project that sends a message or a proposal.
     """
     fields = [pair.split("=", 1) for pair in args.field]
-    files = [pair.split("=", 1) for pair in args.file]
-    if any(len(pair) != 2 for pair in fields + files):
-        sys.exit("every field and every file is key=value")
-    reply = request("POST", args.path, login(args.user), fields, [(name, Path(path)) for name, path in files])
+    if any(len(pair) != 2 for pair in fields):
+        sys.exit("every field is key=value")
+    cookie = login(args.user)
+    if args.file:
+        fields.append(["upload", upload(args.path.split("/")[2], cookie, args.file)])
+    reply = request("POST", args.path, cookie, fields)
     # A form that htmx posts names the page it leads to in `HX-Redirect`.
     redirect = reply.headers.get("location") or reply.headers.get("hx-redirect", "")
     sys.stdout.write(f"{reply.status} {redirect}\n{reply.body}")
@@ -405,7 +424,7 @@ def main() -> None:
     p = command(post)
     p.add_argument("path")
     p.add_argument("field", nargs="*", help="key=value, as the page's form would send it")
-    p.add_argument("--file", action="append", default=[], metavar="KEY=PATH", help="a file to send in the field KEY; may repeat")
+    p.add_argument("--file", action="append", default=[], type=Path, metavar="PATH", help="a file to send with it; may repeat")
     p = command(wait)
     p.add_argument("project_dirname")
     p.add_argument("chat_number", type=int)

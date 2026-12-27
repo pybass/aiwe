@@ -69,6 +69,14 @@ shows its messages, and the links to a chat and to a message. How agents write i
   scrolls inside.
 - A drag of the top edge of the form sets its height by hand, up to all the height the messages
   have. The form keeps that height until the message is sent.
+- Send first sends the files, then the message. The form shows how much of all the files has gone. It is locked
+  then, and Cancel stands in place of Send: it stops the upload and gives the form back with its text and files.
+- When the connection breaks, the form says so, and the upload goes on by itself once the connection is back. This
+  holds while the page stays open, for up to a day, and the browser asks before the user leaves it. After a reload the
+  files are picked and sent again.
+- Only the files are sent again by themselves, never the message: it could arrive twice.
+- Any other error, such as a full disk or a lost sign-in, stops the upload. The form says why, and keeps the text and
+  the files.
 - For a proposer the same form writes a proposal: it has no agents and no model. A reader has no
   form, and neither has a writer or a manager with no open agent: a line says why.
 - The proposals of a chat stand under its messages. `Send…` on one puts its text and its files into

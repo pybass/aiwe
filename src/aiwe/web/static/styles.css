@@ -1873,9 +1873,18 @@ li.proposal {
   color: var(--danger);
 }
 
-/* A file of the proposal the form sends: no button takes it back. */
-.files .kept {
+/* A file of the proposal the form sends: no button takes it back. Nor any other file while the form is locked. */
+.files .kept,
+.files[inert] li {
   padding: 0 .55rem;
+}
+
+.files[inert] li {
+  color: var(--muted);
+}
+
+.files[inert] button {
+  display: none;
 }
 
 .compose .line {
@@ -1920,8 +1929,43 @@ li.proposal {
 
 /* The two buttons sit at the right end of the line, after the microphone when the form has one. */
 .compose .speech,
-.compose :not(.speech) + .attach {
+.compose :not(.speech) + .attach,
+.compose .size {
   margin-left: auto;
+}
+
+/* While the files go, their progress and Cancel stand in place of the buttons. */
+.compose:not(.uploading) :is(progress, .size, .cancel),
+.compose.uploading :is(.speech, .attach, .primary) {
+  display: none;
+}
+
+.compose progress {
+  width: 100%;
+  height: .35rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--line);
+  overflow: hidden;
+  appearance: none;
+}
+
+.compose progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.compose progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.compose progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.compose .size {
+  color: var(--muted);
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The microphone and the arrow that opens the speech models are one control, as tall as the buttons beside it. */

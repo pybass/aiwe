@@ -2,7 +2,7 @@
 
 from collections.abc import Collection
 from pathlib import Path
-from typing import BinaryIO
+from uuid import UUID
 
 from aiwe.core.core import Core
 from aiwe.core.db.models import (
@@ -27,6 +27,7 @@ from aiwe.core.features.agent.software import Software
 from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.features.dictation.state import DictationState
 from aiwe.core.features.file.folder import File, FileEntry
+from aiwe.core.features.file.upload import Upload
 from aiwe.core.features.project.service import ProjectOverview
 from aiwe.core.features.taskwe.answer import TaskweAnswer
 from aiwe.core.features.taskwe.service import TaskweState
@@ -342,6 +343,39 @@ class Api:
         self._ensure_access(current_user, project_dirname, ProjectRole.WRITER)
         self._core.services.file.delete_file(project_dirname, path)
 
+    # --- Uploads ---
+    # The files of a message or a proposal come ahead of it: the client sends them in parts, each in a call of its own, so
+    # no request is large or long. An *upload* is all the files of one message. The client makes its `upload_id`, a random
+    # UUID, sends every part with `add_upload_part`, and then names the upload as an `Upload` in the call that sends the
+    # message: the id, and the name and the size of each file in order. That call puts the files into the project. Until
+    # then they lie in `uploads_tmp/` of the data dir, outside every project. An upload is its user's: no other user adds
+    # to it, sends it or deletes it. The app sets no limit on the size of a file.
+
+    def add_upload_part(
+        self, current_user: User, project_dirname: str, upload_id: UUID, file_number: int, offset: int, data: bytes
+    ) -> None:
+        """Add a part to file *file_number* of the upload *upload_id* of *current_user*. Proposer.
+
+        *file_number* counts the files of the upload from 1. *offset* is where the part starts in the file, in bytes. The
+        parts of a file come in order, the first with the offset 0; an empty file has one empty part. A part may be sent
+        again, as when its answer was lost: it changes nothing. *project_dirname* is the project the user writes in. It
+        serves only the check, and the upload keeps no link to it.
+
+        The first part of an upload also deletes the uploads of every user that got nothing for a day. NotFoundError for a
+        dirname no project has. InvalidOperationError when the start of the file is not there, as after such a deletion, and
+        when the disk of the server is full.
+        """
+        self._ensure_access(current_user, project_dirname, ProjectRole.PROPOSER)
+        self._core.services.file.add_upload_part(current_user.username, upload_id, file_number, offset, data)
+
+    def delete_upload(self, current_user: User, upload_id: UUID) -> None:
+        """Delete all that came of the upload *upload_id* of *current_user*, whose message will not come. Any user may call.
+
+        For an upload the user cancelled, one that failed, and one whose message was refused. An upload that is not
+        there, or is of another user, is a no-op.
+        """
+        self._core.services.file.delete_upload(current_user.username, upload_id)
+
     # --- Chats ---
     # A chat is in one project and has a number there: 1 for the first chat of the project, then the largest plus
     # one. The number never changes. A method names a chat that exists by *chat_key*: the dirname of its project and that
@@ -361,13 +395,13 @@ class Api:
         project_dirname: str,
         agent_name: str,
         text: str,
-        files: list[tuple[str, BinaryIO]],
+        upload: Upload | None,
         model_settings: dict[str, tuple[str, str | None]],
     ) -> ChatKey:
         """Add a chat to project *project_dirname* with the user's first message. Writer, and the agent open to the user.
 
         The key of the chat is returned. Agent *agent_name* answers the message. It is sent as `send_message` sends one to a chat
-        where no agent writes, and all that method says of *text*, *files* and the answer holds here.
+        where no agent writes, and all that method says of *text*, *upload* and the answer holds here.
 
         *model_settings* is what agents write with in the new chat, by agent name: the model and the effort, as
         `set_chat_model_setting` takes them. They are stored as the settings of the chat before the answer starts, so
@@ -378,18 +412,18 @@ class Api:
         The chat starts with no title: its `title` is empty, and its `shown_title` stands in for it. The agent that
         answers gives it one, through `title_chat`, and a user may through `set_chat_title`.
 
-        The chat, its settings and the message are stored together. A call that is refused leaves no chat and uses no
-        chat number; a file saved before the refusal stays in the uploads.
+        The chat, its settings and the message are stored together. A call that is refused leaves no chat, uses no chat
+        number, and leaves no file in the project.
 
         NotFoundError for a dirname no project has, or a name no agent has, a key of *model_settings* too; ForbiddenError
         also for an agent that is not open to the user; InvalidOperationError for an empty text or one of whitespace
-        only, a file whose name has no file name in it or has a control character, a model of *model_settings* its
-        agent's CLI does not offer, or an effort that is not a level of its model.
+        only, a file that did not arrive whole, or whose name has no file name in it or has a control character, a model of
+        *model_settings* its agent's CLI does not offer, or an effort that is not a level of its model.
         """
         self._ensure_access(current_user, project_dirname, ProjectRole.WRITER)
         self._ensure_open(current_user, agent_name)
         return self._core.services.message.create_chat_with_message(
-            project_dirname, current_user.username, agent_name, text, files, model_settings
+            project_dirname, current_user.username, agent_name, text, upload, model_settings
         )
 
     def create_project_chat_with_message(
@@ -398,7 +432,7 @@ class Api:
         project_dirname: str,
         agent_name: str,
         text: str,
-        files: list[tuple[str, BinaryIO]],
+        upload: Upload | None,
         model_settings: dict[str, tuple[str, str | None]],
     ) -> None:
         """Store chat 0 of project *project_dirname* with the user's first message. Manager, and the agent open to the user.
@@ -411,25 +445,23 @@ class Api:
         self._ensure_access(current_user, project_dirname, ProjectRole.MANAGER)
         self._ensure_open(current_user, agent_name)
         self._core.services.message.create_project_chat_with_message(
-            project_dirname, current_user.username, agent_name, text, files, model_settings
+            project_dirname, current_user.username, agent_name, text, upload, model_settings
         )
 
-    def create_chat_with_proposal(
-        self, current_user: User, project_dirname: str, text: str, files: list[tuple[str, BinaryIO]]
-    ) -> ChatKey:
+    def create_chat_with_proposal(self, current_user: User, project_dirname: str, text: str, upload: Upload | None) -> ChatKey:
         """Add a chat to project *project_dirname* with a proposal of *current_user* in it. Proposer only.
 
         The key of the chat is returned. How a user who writes to no agent starts a chat. The proposal is as `create_proposal`
-        writes one: *text* is stored as given, and *files* are saved in `.aiwe/uploads/` of the project. The chat
+        writes one: *text* is stored as given, and the files of *upload* go to `.aiwe/uploads/` of the project. The chat
         starts with no title and no message, with the mark `proposal`. It stays when the proposal is declined or
-        deleted. The chat and the proposal are stored together: a call that is refused leaves no chat; a file saved
-        before the refusal stays in the uploads. NotFoundError for a dirname no project has; ForbiddenError for any
-        other role; InvalidOperationError for an empty text or one of whitespace only, or a file whose name has no
-        file name in it or has a control character.
+        deleted. The chat and the proposal are stored together: a call that is refused leaves no chat and no file
+        in the project. NotFoundError for a dirname no project has; ForbiddenError for any
+        other role; InvalidOperationError for an empty text or one of whitespace only, or a file that did not
+        arrive whole, or whose name has no file name in it or has a control character.
         """
         if self._ensure_access(current_user, project_dirname, ProjectRole.PROPOSER) != ProjectRole.PROPOSER:
             raise ForbiddenError("only a proposer writes a proposal: you write to an agent yourself")
-        return self._core.services.message.create_chat_with_proposal(project_dirname, current_user.username, text, files)
+        return self._core.services.message.create_chat_with_proposal(project_dirname, current_user.username, text, upload)
 
     def set_chat_title(self, current_user: User, chat_key: ChatKey, title: str) -> None:
         """Give chat *chat_key* the title *title*. Writer, whatever title it has; proposer while it has none.
@@ -592,24 +624,22 @@ class Api:
     # names a message that exists by *message_key*: the key of its chat and that number. A message names another
     # message of its chat by the number alone.
 
-    def send_message(
-        self, current_user: User, chat_key: ChatKey, agent_name: str, text: str, files: list[tuple[str, BinaryIO]]
-    ) -> None:
+    def send_message(self, current_user: User, chat_key: ChatKey, agent_name: str, text: str, upload: Upload | None) -> None:
         """Add the user's message to chat *chat_key*; agent *agent_name* answers it. Writer, and the agent open to the user.
 
         In the project chat a manager. A message added to an answer that is being written is checked the same way. An
         agent closed to the user meanwhile still ends the answer it writes for them.
 
-        *files* are the files sent with the message, each as its name and its open file, which is read from where it
-        stands to its end and left open. Each is saved as a new file in `.aiwe/uploads/` of the project of the chat,
-        under the last part of its name: a name with folders in it, as some browsers send, loses them. A file there is
-        never overwritten: when the name is taken, `-2`, `-3` and so on come before its suffix. The uploads are outside
-        the history of the project, and the app deletes one only through `delete_file`. The size has no limit. The
-        message keeps the paths of its files from the project folder, such as `.aiwe/uploads/scan.pdf`, in
+        *upload* is the files of the message, sent ahead of it through `add_upload_part`; None = it has none. Each becomes
+        a new file in `.aiwe/uploads/` of the project of the chat, under the last part of its name: a name with folders in
+        it, as some browsers send, loses them. A file there is never overwritten: when the name is taken, `-2`, `-3` and so
+        on come before its suffix. The uploads are outside the history of the project, and once the message is stored the
+        app deletes one only through `delete_file`. The size has no limit. The message keeps the paths of its files
+        from the project folder, such as `.aiwe/uploads/scan.pdf`, in
         `attachments`, and the agent gets them as a list after the text, so it can read the files. An agent that
         missed the message gets the list too, with the message. The agent may move a file into the project: the
-        message still names the old path. A message refused for a file with a bad name leaves the files before it in the
-        uploads. Sending it again saves them once more.
+        message still names the old path. The files come with the message or not at all: a refused message leaves none in the
+        project. Its upload may be gone too: the client deletes the rest with `delete_upload` and sends the files again.
 
         An agent that still writes an answer to the user in this chat starts no second one. It gets the message while
         it works, at its next step, and the answer it writes covers this message too. The message then names that
@@ -675,12 +705,12 @@ class Api:
         NotFoundError for a key no chat has, or a name no agent has; ForbiddenError also for an agent that is not open
         to the user;
         InvalidOperationError for an empty text or one of whitespace only, a chat in the trash, which `restore_chat`
-        takes back first, or a file whose name has no file name in it
-        or has a control character. What the agent does now never refuses a message.
+        takes back first, or a file that did not arrive whole, or whose name has no file name in it or has a control
+        character. What the agent does now never refuses a message.
         """
         self._ensure_access(current_user, chat_key, self._writing_role(chat_key))
         self._ensure_open(current_user, agent_name)
-        self._core.services.message.send_message(chat_key, current_user.username, agent_name, text, files)
+        self._core.services.message.send_message(chat_key, current_user.username, agent_name, text, upload)
 
     def list_messages(self, current_user: User, chat_key: ChatKey) -> list[UserMessage | Answer]:
         """The messages of the user in chat *chat_key* and the answers to them, in the order of the chat. Reader.
@@ -775,20 +805,20 @@ class Api:
         self._ensure_access(current_user, chat_key, ProjectRole.READER)
         return self._core.services.message.list_proposals(chat_key)
 
-    def create_proposal(self, current_user: User, chat_key: ChatKey, text: str, files: list[tuple[str, BinaryIO]]) -> None:
+    def create_proposal(self, current_user: User, chat_key: ChatKey, text: str, upload: Upload | None) -> None:
         """Add a proposal of *current_user* to chat *chat_key*. Proposer only.
 
         A writer and a manager write no proposal: they write to an agent themselves. *text* is stored as given.
-        *files* are saved in `.aiwe/uploads/` of the project at once, as `send_message` saves the files of a message,
+        The files of *upload* go to `.aiwe/uploads/` of the project at once, as `send_message` puts the files of a message,
         and the proposal keeps their paths in `attachments`. The chat then has the mark `proposal`, and stands in
         `list_chats` as one where something has just happened. A finished chat is open again. NotFoundError for
         a key no chat has; ForbiddenError for any other role; InvalidOperationError for an empty text or one of
-        whitespace only, a chat in the trash, the project chat, or a file whose name has no file name in it or has a
-        control character.
+        whitespace only, a chat in the trash, the project chat, or a file that did not arrive whole, or whose name has no
+        file name in it or has a control character.
         """
         if self._ensure_access(current_user, chat_key, ProjectRole.PROPOSER) != ProjectRole.PROPOSER:
             raise ForbiddenError("only a proposer writes a proposal: you write to an agent yourself")
-        self._core.services.message.create_proposal(chat_key, current_user.username, text, files)
+        self._core.services.message.create_proposal(chat_key, current_user.username, text, upload)
 
     def update_proposal(self, current_user: User, proposal_key: ProposalKey, text: str) -> None:
         """Give proposal *proposal_key* the text *text*. Proposer, and only its author.
@@ -818,7 +848,7 @@ class Api:
         self._core.services.message.delete_proposal(proposal_key)
 
     def send_proposal(
-        self, current_user: User, proposal_key: ProposalKey, agent_name: str, text: str, files: list[tuple[str, BinaryIO]]
+        self, current_user: User, proposal_key: ProposalKey, agent_name: str, text: str, upload: Upload | None
     ) -> None:
         """Send proposal *proposal_key* to agent *agent_name* as the user's own message. Writer, and the agent open to the user.
 
@@ -826,7 +856,7 @@ class Api:
         left it: a client shows it for the user to read and change. The message goes to the chat of the proposal, and
         all that `send_message` says holds for it. It is the message of *current_user*: it keeps no link to the
         proposal, and no agent can tell who proposed. It gets the files of the proposal that are still in the
-        uploads, then *files*, which the user added; a file deleted from the uploads since is left out. The message
+        uploads, then those of *upload*, which the user added; a file deleted from the uploads since is left out. The message
         is stored and the proposal deleted together: a send that is refused leaves the proposal as it was, and of two
         sends of one proposal one passes and the other is a NotFoundError.
 
@@ -834,7 +864,7 @@ class Api:
         """
         self._ensure_access(current_user, proposal_key, ProjectRole.WRITER)
         self._ensure_open(current_user, agent_name)
-        self._core.services.message.send_proposal(proposal_key, current_user.username, agent_name, text, files)
+        self._core.services.message.send_proposal(proposal_key, current_user.username, agent_name, text, upload)
 
     # --- Dictation ---
     # A user may say a message in place of typing it. voxo, a speech-to-text service, turns the sound into text. The app
