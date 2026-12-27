@@ -1,9 +1,9 @@
 # Chats
 
 How chats behave in aiwe, in detail: how a chat is made, their titles, the project chat, the agent a chat
-starts on, the form that sends a message, commands and side chats, dictation, their list, how a chat is finished,
-the trash, how a chat shows its messages, and the links to a chat and to a message. How agents write in a chat is in
-[agents-work.md](agents-work.md).
+starts on, the form that sends a message, the bar over it, commands and side chats, dictation, their list, how a
+chat is finished, the trash, how a chat shows its messages, and the links to a chat and to a message. How agents
+write in a chat is in [agents-work.md](agents-work.md).
 
 ## Creating a chat
 
@@ -85,6 +85,15 @@ the trash, how a chat shows its messages, and the links to a chat and to a messa
   a proposal is in [users.md](users.md#proposals).
 - A proposal another user wrote, changed or sent shows when the page is loaded again.
 
+## The bar over the form
+
+- The page of a chat has a bar over the form, always in view. It is about the chat as a whole: the form is about the next
+  message.
+- It holds the [side chats](#commands-and-side-chats) of the chat, the button `Finish` or `Reopen`, and the menu that the
+  chat has in the list. Each user sees only what they may do.
+- The menu in the bar also hides the files and the chats beside the page, and brings them back. For a reader, in the
+  project chat and in a side chat it does only that. A page of a project with no bar has a button for it in the header.
+
 ## Commands and side chats
 
 - A command is a text that starts with `/<command>` in the form of a chat. It gives the user help with the chat
@@ -108,7 +117,8 @@ the trash, how a chat shows its messages, and the links to a chat and to a messa
   proposals.
 - What is said in a side chat is no message of the main chat: it is not in its text file, and no agent gets it there. It
   gives the main chat no mark, does not move it in the list, and does not reopen a finished one.
-- The page of the main chat lists its side chats over the messages, folded away with their count.
+- The bar over the form of the main chat lists its side chats, behind a button with their count. The bar of a side chat
+  leads back to the main chat.
 - The access is that of the main chat: [users.md](users.md#access-to-an-agent). While the main chat is in the trash its
   side chats are only read. It cannot go there while an agent writes in one of them.
 
@@ -163,8 +173,8 @@ the trash, how a chat shows its messages, and the links to a chat and to a messa
 
 - A chat is finished when its matter is settled: the user learned what they wanted, or the result is in
   files. So the list shows what is still open.
-- A writer or a manager finishes a chat and reopens it from its menu. It is finished for every user of the
-  project.
+- A writer or a manager finishes a chat and reopens it from its menu in the list or from the bar of its page. It is
+  finished for every user of the project.
 - To finish a chat starts no agent, saves nothing to files and deletes nothing. Agents still search the
   chat, and links to it work.
 - The finished chats stand under the open ones, over the trash, folded away with their count. They are listed
@@ -213,7 +223,7 @@ the trash, how a chat shows its messages, and the links to a chat and to a messa
   chat page.
 - A link names the chat, not its file. So it holds when the chat goes to the trash or comes back, and
   when the project changes its folder name. It holds only inside its project.
-- The menu of a chat in the list copies the link to it, for all but a reader. A
+- The menu of a chat copies the link to it, for all but a reader. A
   message of the user and an ended answer to the user have a button that copies the link to the message.
 - The user pastes a link into a message or a proposal. The app does nothing with it: the agent finds the
   text file of the chat, as its rules tell it. A link to a chat in the trash is how a user points to it.

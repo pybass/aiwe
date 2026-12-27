@@ -47,6 +47,12 @@
     if (!form.contains(event.relatedTarget) && event.target !== form.text && !form.text.value) form.text.focus();
   });
 
+  // A press on the bar over the form leaves the focus where it is. Else the form would fold or open under the pointer, the
+  // bar would move, and the click would be lost.
+  document.addEventListener("mousedown", (event) => {
+    if (event.target.closest(".chat-bar") && !event.target.closest("input")) event.preventDefault();
+  });
+
   // A key that writes a character, pressed while no field has the focus, starts a message too: the message gets the
   // focus before the browser writes the character, so the character lands there. A space is left alone: it presses
   // a focused button.
@@ -191,8 +197,8 @@
     if (ctx.response.status === 401) lost("login");
     else if (event.target.hasAttribute("hx-get")) lost("offline");  // an answer that fetches itself, not an action of the user
     else {
-      // The menu of a chat in the list posts too, such as to finish the chat.
-      const what = event.target.closest(".models") ? "Not saved" : event.target.closest(".menu") ? "Not done"
+      // The menu of a chat and the bar over the form post too, such as to finish the chat.
+      const what = event.target.closest(".models") ? "Not saved" : event.target.closest(".menu, .chat-bar") ? "Not done"
         : event.target === form && command() ? "Not run" : "Not sent";
       refused.textContent = `${what}: ${ctx.text}`;
       refused.hidden = false;
@@ -503,7 +509,7 @@
   document.addEventListener("htmx:after:request", (event) => {
     if (event.detail.ctx.response.status >= 400) return;
     if (!upload) lost("");  // while files go, only a part that got through tells that the upload goes on
-    if (event.target.closest(".models, .menu")) refused.hidden = true;  // it is saved or done: the line of an earlier refusal goes
+    if (event.target.closest(".models, .menu, .chat-bar form")) refused.hidden = true;  // it is saved or done: the line of an earlier refusal goes
     if (event.target !== form) return;
     // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent and as
     // tall as its text. It gives up the focus, so it folds and the answer gets its height. After a proposal the

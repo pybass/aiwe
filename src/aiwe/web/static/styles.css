@@ -236,7 +236,7 @@ pre {
 }
 
 .expand:hover,
-.expand[aria-pressed="true"] {
+.expanded .expand {
   color: var(--accent);
 }
 
@@ -251,9 +251,17 @@ pre {
   stroke-linejoin: round;
 }
 
+/* In a menu it has two names, and the one for what it does next shows. */
+:root:not(.expanded) .menu [data-toggle-panes] > :last-child,
+.expanded .menu [data-toggle-panes] > :first-child {
+  display: none;
+}
+
 /* In a window this narrow a project page has no panes to hide. */
 @media (max-width: 60rem) {
-  .expand {
+  .expand,
+  .menu .panes-only,
+  .panes-only.more {
     display: none;
   }
 }
@@ -1210,7 +1218,8 @@ body:has(.shell) main {
 /* The icon of the project chat, in the list and in the path at the top, and the icon of a pinned chat, drawn as the
    icons of the tree. */
 .project-icon,
-.pin-icon {
+.pin-icon,
+.action-icon {
   width: 1rem;
   height: 1rem;
   margin-right: .4rem;
@@ -1220,6 +1229,12 @@ body:has(.shell) main {
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* The icon before the name of an action has the colour of the name. */
+.action-icon {
+  margin-right: .55rem;
+  stroke: currentColor;
 }
 
 /* In the list the icon of the project chat stands in the column of the numbers. */
@@ -1554,30 +1569,85 @@ body:has(.shell) main {
   flex-direction: column;
 }
 
-/* The side chats of a chat, folded over its messages, one line each. Many of them scroll inside. */
-.side-chats {
+/* The bar over the form: what is about the chat as a whole, not about the next message. It is as wide as the form, and
+   its text stands in line with the text of the form. */
+.chat-bar {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
   width: 100%;
-  max-width: var(--text);
-  margin: 0 auto;
+  max-width: calc(var(--text) + 4rem);
+  margin: .5rem auto 0;
+  padding: 0 .85rem;
   font-size: .9rem;
 }
 
-.side-chats summary {
-  cursor: pointer;
+.chat-bar ~ .compose {
+  margin-top: .35rem;
 }
 
+/* The name of a side chat, on its own page. */
+.chat-bar > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-bar > a {
+  flex: none;
+}
+
+.chat-bar .actions {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* The buttons are quiet: the message is the main thing here. */
+.chat-bar :is(.open-side-chats, .actions > form > button, .more) {
+  padding: .15rem .25rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.chat-bar :is(.open-side-chats, .actions > form > button, .more):enabled:hover {
+  color: var(--ink);
+}
+
+.chat-bar .actions > form .action-icon {
+  margin-right: .3rem;
+}
+
+/* The menu and the side chats open over the bar: under it is the form. */
+@supports (position-area: block-start) {
+  .chat-bar .menu {
+    margin: 0 0 .3rem;
+    position-area: block-start span-inline-start;
+  }
+
+  .chat-bar .side-chats {
+    max-width: anchor-size(width);
+    position-area: block-start span-inline-end;
+  }
+}
+
+/* The side chats of a chat, one line each. Many of them scroll inside. */
 .side-chats ul {
-  max-height: 10rem;
-  margin: .25rem 0 0;
-  padding: 0;
+  max-height: 20rem;
+  margin: 0;
+  padding: .6rem 1rem;
   overflow-y: auto;
   list-style: none;
 }
 
 .side-chats li {
   display: flex;
-  gap: .75rem;
+  gap: 1.5rem;
   justify-content: space-between;
+  padding: .2rem 0;
 }
 
 .side-chats a {

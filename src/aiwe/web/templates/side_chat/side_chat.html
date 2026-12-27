@@ -1,9 +1,10 @@
 {#- The page of a side chat, `side_chat`: its messages, each with the answer to it, and the form that writes the next one to
-    its agent. `main_chat` is the chat it is about: the path in the header leads back to it. `can_write` says whether the
-    role of the user lets them write here, `agent_open` whether the agent is open to them: without one of the two, and
-    while the main chat is in the trash, a line stands in place of the form. The rest is as `side_chat/answer.html`
-    needs it. -#}
+    its agent. `main_chat` is the chat it is about: the bar over the form leads back to it, and so does the path in the
+    header. `can_write` says whether the role of the user lets them write here, `agent_open` whether the agent is open to
+    them: without one of the two, and while the main chat is in the trash, a line stands in place of the form. The rest is
+    as `side_chat/answer.html` needs it. -#}
 {% extends "project/base.html" %}
+{% from "chat_menu.html" import panes_menu %}
 {% block title %}{{ side_chat.shown_title }} — aiwe{% endblock %}
 {% block breadcrumb %}
 {{ super() }}
@@ -12,6 +13,8 @@
 <span class="muted">/</span>
 <span aria-current="page">Side chat {{ side_chat.side_chat_number }}</span>
 {% endblock %}
+{# The menu in the bar over the form hides the panes. #}
+{% block expand %}{% endblock %}
 {% block project %}
 <div class="messages">
   <ul>
@@ -21,6 +24,11 @@
     {% include "side_chat/answer.html" %}
     {% endfor %}
   </ul>
+</div>
+<div class="chat-bar" style="anchor-name: --bar">
+  <a href="/projects/{{ project.dirname }}/chats/{{ main_chat.chat_number }}">‹ Back to the chat</a>
+  <span title="{{ side_chat.shown_title }}">{{ side_chat.shown_title }}</span>
+  <div class="actions">{{ panes_menu("bar") }}</div>
 </div>
 {% if main_chat.in_trash %}
 <p class="muted">The chat is in the trash: nobody writes here.</p>

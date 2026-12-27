@@ -1,23 +1,15 @@
-{#- The page of a chat: a fold with its side chats, `side_chats`, when it has any, its messages and proposals, then what
-    the user may write, which is `chat/form.html`. In a chat of the trash nobody writes: a line says so in its place, to
+{#- The page of a chat: its messages and proposals, the bar with its side chats and its actions, which is `chat/bar.html`,
+    then what the user may write, which is `chat/form.html`. In a chat of the trash nobody writes: a line says so in its place, to
     a user who could write, with the button that takes the chat back for a manager. -#}
 {% extends "project/base.html" %}
 {% block title %}{{ chat.shown_title }} — aiwe{% endblock %}
+{# The menu in the bar over the form hides the panes. #}
+{% block expand %}{% endblock %}
 {% block project %}
-{% if side_chats %}
-{# The one opened last comes first. #}
-<details class="side-chats">
-  <summary class="muted">Side chats {{ side_chats | length }}</summary>
-  <ul>
-    {% for side_chat in side_chats %}
-    <li><a href="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/side-chats/{{ side_chat.side_chat_number }}">{{ side_chat.side_chat_number }} · {{ side_chat.shown_title }}</a> <span class="muted">{{ side_chat.agent_name }} · <time datetime="{{ side_chat.created_at.isoformat() }}">{{ side_chat.created_at | age }}</time></span></li>
-    {% endfor %}
-  </ul>
-</details>
-{% endif %}
 <div class="messages">
   {% include "chat/messages.html" %}
 </div>
+{% include "chat/bar.html" %}
 {% if not chat.in_trash or role == "reader" %}
 {% include "chat/form.html" %}
 {% elif role != "manager" %}

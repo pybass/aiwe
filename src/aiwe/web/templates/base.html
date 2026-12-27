@@ -10,6 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}aiwe{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ static_with_hash('favicon.svg') }}">
   <link rel="stylesheet" href="{{ static_with_hash('styles.css') }}">
   {# noSwap: htmx swaps in the answer to an error like any other, and its text must not land in the page.
      morphIgnore: a morph leaves `open` as it is, so what the user unfolded stays unfolded; the other name is the
@@ -20,7 +21,8 @@
 <body>
 <header class="top">
   <a class="brand" href="/">
-    {# The mark is a family in a circle, on a tile: round dots are people, the diamond is an agent. #}
+    {# The mark is a family in a circle, on a tile: round dots are people, the diamond is an agent. `favicon.svg` draws
+       the same mark for the tab of the browser. #}
     <svg viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="7"/>
       <path d="M16 3.9l4.5 4.5-4.5 4.5-4.5-4.5z"/>

@@ -376,8 +376,7 @@ class Chrome:
             case "Runtime.consoleAPICalled" if params["type"] == "error":
                 texts = [str(arg.get("value", arg.get("description"))) for arg in params["args"]]
                 sys.stderr.write(f"console.error: {' '.join(texts)}\n")
-            # The app has no favicon, and Chrome asks for one with the first page.
-            case "Log.entryAdded" if params["entry"]["level"] == "error" and "/favicon.ico" not in params["entry"].get("url", ""):
+            case "Log.entryAdded" if params["entry"]["level"] == "error":
                 sys.stderr.write(f"page error: {params['entry']['text']} {params['entry'].get('url', '')}\n")
         self._events.append(message["method"])
         return message

@@ -1,0 +1,36 @@
+{#- The bar over the form of a chat page, about the chat as a whole: its side chats, `side_chats`, at the left, and at the
+    right the button that finishes the chat and its menu, from `chat`, `role` and `marks`. A user sees only what they may
+    do. The project chat is never finished, renamed or put in the trash: its menu only hides the panes, as that of a reader.
+
+    It fetches itself again when `chats` fires in the page: the title, the pin, the finish or the mark of the chat may have
+    changed. The morph changes only what differs, so an open list stays. -#}
+{% from "chat_menu.html" import action_icon, chat_menu, finish_state, panes_menu %}
+{% set url = "/projects/" ~ chat.project_dirname ~ "/chats/" ~ chat.chat_number %}
+{% set mark = marks.get(chat.chat_number) %}
+<div class="chat-bar" id="chat-bar" style="anchor-name: --bar-{{ chat.chat_number }}" hx-get="{{ url }}/bar" hx-trigger="chats from:body" hx-swap="outerMorph" hx-sync="queue last">
+  {% if side_chats %}
+  <button type="button" class="open-side-chats" popovertarget="side-chats">Side chats {{ side_chats | length }} ▾</button>
+  {# The one opened last comes first. #}
+  <div class="menu side-chats" id="side-chats" popover style="position-anchor: --bar-{{ chat.chat_number }}">
+    <ul>
+      {% for side_chat in side_chats %}
+      <li><a href="{{ url }}/side-chats/{{ side_chat.side_chat_number }}" title="{{ side_chat.shown_title }}"><span class="number">{{ side_chat.side_chat_number }}</span>{{ side_chat.shown_title }}</a> <span class="muted">{{ side_chat.agent_name }} · <time datetime="{{ side_chat.created_at.isoformat() }}">{{ side_chat.created_at | age }}</time></span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  <div class="actions">
+    {% if chat.finished and not chat.in_trash %}
+    <span class="muted">Finished</span>
+    {% endif %}
+    {% if role.covers("writer") and not chat.in_trash and chat.chat_number != 0 %}
+    {# The page stays, with what its form holds. #}
+    <form hx-post="{{ url }}/{{ 'reopen' if chat.finished else 'finish' }}" hx-swap="none"><button{{ finish_state(mark) }}>{{ action_icon("back" if chat.finished else "finish") }}{{ "Reopen" if chat.finished else "Finish" }}</button></form>
+    {% endif %}
+    {% if role == "reader" or chat.chat_number == 0 %}
+    {{ panes_menu("bar-" ~ chat.chat_number) }}
+    {% else %}
+    {{ chat_menu(chat, role, mark, chat.chat_number, "bar") }}
+    {% endif %}
+  </div>
+</div>

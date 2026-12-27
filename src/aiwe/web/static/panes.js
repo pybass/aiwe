@@ -1,8 +1,8 @@
 // The script of the two panes of a project page, the files and the chats. A drag on the handle beside a pane sets its
 // width, and a double click on the handle gives the default width back. The browser keeps the width, one for every
-// project; the style sheet holds its limits. The button in the header hides both panes and brings them back, and the
-// browser keeps that too. The tag stands before the shell: set after the shell is drawn, what is kept would make every
-// page open with the default panes and jump. It stands after the header, so the button is there.
+// project; the style sheet holds its limits. A button hides both panes and brings them back, and the browser keeps that
+// too. The tag stands before the shell: set after the shell is drawn, what is kept would make every page open with the
+// default panes and jump.
 {
   const root = document.documentElement;
   for (const name of ["files", "chats"]) {
@@ -10,17 +10,11 @@
     if (width > 0) root.style.setProperty(`--${name}-width`, `${width}px`);
   }
 
-  const button = document.querySelector(".expand");
-  const expand = (on) => {
-    root.classList.toggle("expanded", on);
-    button.ariaPressed = on;
-    button.title = button.ariaLabel = on ? "Show the files and the chats" : "Hide the files and the chats";
-  };
-  expand(localStorage.getItem("expanded") === "1");
-  button.addEventListener("click", () => {
-    const on = !root.classList.contains("expanded");
-    localStorage.setItem("expanded", on ? "1" : "0");
-    expand(on);
+  root.classList.toggle("expanded", localStorage.getItem("expanded") === "1");
+  // On the document: the menu of a chat page comes after this script, and anew with its bar.
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("[data-toggle-panes]")) return;
+    localStorage.setItem("expanded", root.classList.toggle("expanded") ? "1" : "0");
   });
 
   // The drag that goes on: the name of its pane, the pane, the x of the pointer and the width of the pane at the

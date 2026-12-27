@@ -2,9 +2,8 @@
     `current_chat_number`: the chat the page shows, or none. Every page inside a project includes it. `marks` is by chat
     number: the mark before the title, for a chat that has one. The number of the chat comes first in its row: a user
     names the chat by it. A chat with no title yet is muted. After the title stands how long ago something last
-    happened in the chat. For all but a reader each chat has a menu, which copies the link to the chat. A writer and a manager also rename the chat there, pin it and finish it, and a proposer names only a chat
-    with no title. A manager also moves it to the trash or back. The menu and the field that renames the chat are placed by the
-    row of the chat, which gives them an anchor name of its own.
+    happened in the chat, and for all but a reader its menu, which is `chat_menu.html`. The row gives the menu an anchor
+    name of its own.
 
     The pinned chats stand over the rest, each with a pin icon, and a line divides them from the rest. The trash and
     the finish take a pin away.
@@ -24,63 +23,19 @@
     is loaded again. The morph changes only what differs, so an open menu or field stays. Of the fetches asked for
     while one is on its way only the last is sent: an older answer never lands over a newer one. -#}
 {% from "chat_mark.html" import chat_mark %}
-
-{#- The attributes of a form in the menu of `chat` that posts `action`: `trash` or `restore`. For the chat the page
-    shows it is a plain form: the page it shows changes, so the answer is a redirect. For any other chat htmx posts it
-    and the page stays. The answer then has no body: it fires `chats`, and the list comes anew. The menu is deleted,
-    not left to the morph, which would keep it open; the list brings a closed one. -#}
-{% macro posts(chat, action) -%}
-{% if chat.chat_number == current_chat_number %}method="post" action="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ action }}"{% else %}hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ action }}" hx-target="closest .menu" hx-swap="delete"{% endif %}
-{%- endmacro %}
+{% from "chat_menu.html" import chat_menu %}
 
 {#- The row of `chat` in the list. -#}
 {% macro row(chat) %}
 {% set mark = marks.get(chat.chat_number) %}
-<li id="chat-{{ chat.chat_number }}" style="anchor-name: --chat-{{ chat.chat_number }}">
+<li id="chat-{{ chat.chat_number }}" style="anchor-name: --list-{{ chat.chat_number }}">
   <a href="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}"{% if not chat.title %} class="muted"{% endif %}{% if chat.chat_number == current_chat_number %} aria-current="page"{% endif %} title="{{ chat.shown_title }}">
     <span class="number">{{ chat.chat_number }}</span>
     {%- if chat.pinned %}<svg class="pin-icon" role="img" aria-label="Pinned"><use href="#icon-pin"/></svg>{% endif -%}
     {{- chat_mark(mark) -}}
     {{ chat.shown_title }}</a>
   <time class="muted" datetime="{{ chat.active_at.isoformat() }}">{{ chat.active_at | age }}</time>
-  {% set can_rename = not chat.in_trash and (role.covers("writer") or not chat.title) %}
-  {% if role != "reader" %}
-  <button type="button" class="more" popovertarget="chat-menu-{{ chat.chat_number }}" aria-label="Menu of the chat">⋯</button>
-  <div class="menu" id="chat-menu-{{ chat.chat_number }}" popover style="position-anchor: --chat-{{ chat.chat_number }}">
-    <div>
-      {# The link to the chat, as an agent takes it in a message. `copy.js` copies it. #}
-      <button type="button" class="link" data-copy="chats/{{ chat.chat_number }}"><span>Copy link</span><span>Copied</span></button>
-      {% if can_rename %}
-      {# The browser closes the menu when it opens the field. #}
-      <button type="button" class="link" commandfor="chat-rename-{{ chat.chat_number }}" command="show-modal">Rename</button>
-      {% endif %}
-      {% if role.covers("writer") and not chat.in_trash %}
-      {# By htmx for the chat the page shows too: the page stays, with what its form holds. #}
-      {% if not chat.finished %}
-      <form hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ 'unpin' if chat.pinned else 'pin' }}" hx-target="closest .menu" hx-swap="delete"><button class="link">{{ "Unpin" if chat.pinned else "Pin" }}</button></form>
-      {% endif %}
-      {# The app refuses to finish a chat where an agent writes or a proposal waits. #}
-      <form hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ 'reopen' if chat.finished else 'finish' }}" hx-target="closest .menu" hx-swap="delete"><button class="link"{% if mark in ("working", "proposal") %} disabled title="{{ "An agent works here" if mark == "working" else "A proposal waits here" }}"{% endif %}>{{ "Reopen" if chat.finished else "Finish" }}</button></form>
-      {% endif %}
-      {% if role == "manager" and chat.in_trash %}
-      <form {{ posts(chat, "restore") }}><button class="link">Restore</button></form>
-      {% elif role == "manager" %}
-      {# The app refuses a chat where an agent writes. #}
-      <form {{ posts(chat, "trash") }}><button class="link"{% if mark == "working" %} disabled title="An agent works here"{% endif %}>Move to trash</button></form>
-      {% endif %}
-    </div>
-  </div>
-  {% if can_rename %}
-  <dialog class="rename" id="chat-rename-{{ chat.chat_number }}" closedby="any" style="position-anchor: --chat-{{ chat.chat_number }}" aria-label="Rename the chat">
-    {# The answer has no body: it fires `chats`, and the list comes anew. The field is deleted, not left to the
-       morph, which would keep it open; the list brings a closed one. #}
-    <form class="line" hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/title" hx-target="closest dialog" hx-swap="delete">
-      <input name="title" value="{{ chat.title }}" required autofocus autocomplete="off" aria-label="Title of the chat">
-      <button>Rename</button>
-    </form>
-  </dialog>
-  {% endif %}
-  {% endif %}
+  {{ chat_menu(chat, role, mark, current_chat_number, "list") }}
 </li>
 {% endmacro %}
 

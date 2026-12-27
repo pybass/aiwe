@@ -1,0 +1,90 @@
+{#- The menu of a chat and the field that renames it. The row of a chat in the chats pane has them, and so does the bar over
+    the form of its page. For all but a reader the menu copies the link to the chat. A writer and a manager also rename the
+    chat there, pin it and finish it, and a proposer names only a chat with no title. A manager also moves it to the trash
+    or back.
+
+    `mark` is the mark of the chat, or none. `current_chat_number` is the chat the page shows, or none. `place` is `list` or
+    `bar`: the bar has a button of its own that finishes the chat, so its menu has none, and its menu also hides the files and
+    the chats beside the page. The menu and the field are placed by the element with the anchor name
+    `--<place>-<number of the chat>`. -#}
+
+{#- The attributes of a form in the menu of `chat` that posts `action`: `trash` or `restore`. For the chat the page
+    shows it is a plain form: the page it shows changes, so the answer is a redirect. For any other chat htmx posts it
+    and the page stays. The answer then has no body: it fires `chats`, and the list comes anew. The menu is deleted,
+    not left to the morph, which would keep it open; the list brings a closed one. -#}
+{% macro posts(chat, action, current_chat_number) -%}
+{% if chat.chat_number == current_chat_number %}method="post" action="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ action }}"{% else %}hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/{{ action }}" hx-target="closest .menu" hx-swap="delete"{% endif %}
+{%- endmacro %}
+
+{#- The attributes of the button that finishes `chat` or reopens it: the app refuses to finish a chat where an agent writes
+    or a proposal waits. -#}
+{% macro finish_state(mark) -%}
+{% if mark in ("working", "proposal") %} disabled title="{{ "An agent works here" if mark == "working" else "A proposal waits here" }}"{% endif %}
+{%- endmacro %}
+
+{#- The icon `name` before the name of an action, one of the symbols of the frame. -#}
+{% macro action_icon(name) -%}
+<svg class="action-icon" aria-hidden="true"><use href="#icon-{{ name }}"/></svg>
+{%- endmacro %}
+
+{#- The item of the menu `menu_id` that hides the panes beside the page or brings them back, which `panes.js` does: one of its
+    two names shows. It closes the menu. -#}
+{% macro panes_item(menu_id) %}
+<button type="button" class="link" data-toggle-panes popovertarget="{{ menu_id }}" popovertargetaction="hide"><span>{{ action_icon("expand") }}Hide files and chats</span><span>{{ action_icon("expand") }}Show files and chats</span></button>
+{% endmacro %}
+
+{#- The menu of a bar with no other action for the user. The element with the anchor name `--<name>` places it. A window
+    with no panes does not show its button. -#}
+{% macro panes_menu(name) %}
+<button type="button" class="more panes-only" popovertarget="menu-{{ name }}" aria-label="Menu of the page">⋯</button>
+<div class="menu" id="menu-{{ name }}" popover style="position-anchor: --{{ name }}">
+  <div>{{ panes_item("menu-" ~ name) }}</div>
+</div>
+{% endmacro %}
+
+{% macro chat_menu(chat, role, mark, current_chat_number, place) %}
+{% if role != "reader" %}
+{% set can_rename = not chat.in_trash and (role.covers("writer") or not chat.title) %}
+{% set url = "/projects/" ~ chat.project_dirname ~ "/chats/" ~ chat.chat_number %}
+{% set name = place ~ "-" ~ chat.chat_number %}
+<button type="button" class="more" popovertarget="menu-{{ name }}" aria-label="Menu of the chat">⋯</button>
+<div class="menu" id="menu-{{ name }}" popover style="position-anchor: --{{ name }}">
+  <div>
+    {# The link to the chat, as an agent takes it in a message. `copy.js` copies it. #}
+    <button type="button" class="link" data-copy="chats/{{ chat.chat_number }}"><span>{{ action_icon("link") }}Copy link</span><span>{{ action_icon("finish") }}Copied</span></button>
+    {% if can_rename %}
+    {# The browser closes the menu when it opens the field. #}
+    <button type="button" class="link" commandfor="rename-{{ name }}" command="show-modal">{{ action_icon("rename") }}Rename</button>
+    {% endif %}
+    {% if role.covers("writer") and not chat.in_trash %}
+    {# By htmx for the chat the page shows too: the page stays, with what its form holds. #}
+    {% if not chat.finished %}
+    <form hx-post="{{ url }}/{{ 'unpin' if chat.pinned else 'pin' }}" hx-target="closest .menu" hx-swap="delete"><button class="link">{{ action_icon("pin") }}{{ "Unpin" if chat.pinned else "Pin" }}</button></form>
+    {% endif %}
+    {% if place == "list" %}
+    <form hx-post="{{ url }}/{{ 'reopen' if chat.finished else 'finish' }}" hx-target="closest .menu" hx-swap="delete"><button class="link"{{ finish_state(mark) }}>{{ action_icon("back" if chat.finished else "finish") }}{{ "Reopen" if chat.finished else "Finish" }}</button></form>
+    {% endif %}
+    {% endif %}
+    {% if role == "manager" and chat.in_trash %}
+    <form {{ posts(chat, "restore", current_chat_number) }}><button class="link">{{ action_icon("back") }}Restore</button></form>
+    {% elif role == "manager" %}
+    {# The app refuses a chat where an agent writes. #}
+    <form {{ posts(chat, "trash", current_chat_number) }}><button class="link"{% if mark == "working" %} disabled title="An agent works here"{% endif %}>{{ action_icon("trash") }}Move to trash</button></form>
+    {% endif %}
+  </div>
+  {% if place == "bar" %}
+  <div class="panes-only">{{ panes_item("menu-" ~ name) }}</div>
+  {% endif %}
+</div>
+{% if can_rename %}
+<dialog class="rename" id="rename-{{ name }}" closedby="any" style="position-anchor: --{{ name }}" aria-label="Rename the chat">
+  {# The answer has no body: it fires `chats`, and the list and the bar come anew. The field is deleted, not left to the
+     morph, which would keep it open; they bring a closed one. #}
+  <form class="line" hx-post="{{ url }}/title" hx-target="closest dialog" hx-swap="delete">
+    <input name="title" value="{{ chat.title }}" required autofocus autocomplete="off" aria-label="Title of the chat">
+    <button>Rename</button>
+  </form>
+</dialog>
+{% endif %}
+{% endif %}
+{% endmacro %}
