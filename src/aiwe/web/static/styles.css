@@ -1953,12 +1953,9 @@ li.proposal {
 }
 
 /* The form is one line while it is out of focus and holds nothing to send, so the messages get its height: only the
-   message and the picked agent show. A box open over the form keeps it unfolded: the box stands after the form, and
+   message shows. A box open over the form keeps it unfolded: the box stands after the form, and
    the focus is in it. So does a dictation: the microphone that stops it is in the form. */
 .compose:not(:focus-within, .listening, :has(~ :popover-open)):has(textarea:placeholder-shown):has(.files:empty) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-
   /* important: a height the user dragged is set on the tag itself. */
   textarea {
     height: 1.5rem !important;
@@ -1968,8 +1965,7 @@ li.proposal {
   }
 
   .grip,
-  .line > :not(.pick),
-  .pick label:not(:has(:checked)) {
+  .line {
     display: none;
   }
 }
@@ -2113,40 +2109,79 @@ li.proposal {
   align-items: center;
 }
 
+/* Whom the message goes to, as a sentence: `To`, the agent that answers, what it writes with, the helpers of the
+   message, and the plus that adds one. It takes the room the buttons leave: a long sentence breaks into lines, and the
+   buttons stay beside it. */
 .pick {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.pick label {
-  display: flex;
-  gap: .45rem;
+  min-width: 0;
+  gap: .4rem .55rem;
   align-items: center;
-  font-size: 1rem;
-  cursor: pointer;
+  color: var(--muted);
 }
 
-.pick label:has(:checked) {
+/* The list of the agents stands as a word of the sentence: its border shows only under the pointer. */
+.pick select {
+  min-height: 0;
+  padding: .2rem .3rem;
+  border-color: transparent;
+  background: none;
+  field-sizing: content;
+}
+
+.pick select:hover {
+  border-color: var(--line);
+}
+
+/* A helper: `with` before the first one and `and` before each other, its name, what it writes with, and the cross
+   that takes it back. Only a shown one gets a display: a hidden one must stay hidden. */
+.pick .helper:not([hidden]) {
+  display: flex;
+  gap: .55rem;
+  align-items: center;
   color: var(--ink);
 }
 
-/* The radio of an agent is the diamond that stands for an agent in the mark of the app: filled for the picked one. */
-.pick input {
-  appearance: none;
-  width: .6rem;
-  height: .6rem;
-  margin: 0 .1rem;
-  padding: 0;
-  border: 1px solid var(--muted);
-  border-radius: 1px;
-  background: none;
-  rotate: 45deg;
+.pick .helper::before {
+  color: var(--muted);
+  content: "with";
 }
 
-.pick input:checked {
-  border-color: var(--accent);
-  background: var(--accent);
+.pick .helper:not([hidden]) ~ .helper::before {
+  content: "and";
+}
+
+.pick .drop-helper {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.pick .drop-helper:hover {
+  color: var(--danger);
+}
+
+/* The plus that adds a helper. It is rarely needed, so it is faint until the pointer or the focus is on it. */
+.pick .add-helper {
+  padding: .2rem;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+  anchor-name: --add-helper;
+}
+
+.pick .add-helper:hover,
+.pick .add-helper:focus-visible {
+  color: var(--accent);
+}
+
+.pick .add-helper svg {
+  display: block;
 }
 
 /* The buttons sit at the right end of the line: the first of them takes the spare room before it. */
@@ -2258,17 +2293,35 @@ li.proposal {
   }
 }
 
-/* The button of the form that names what the picked agent writes with, and opens the lists of every agent. */
+/* What an agent of the line writes with: a button that looks like text, and opens the lists of that agent. An agent
+   that is not picked yet names nothing. */
 .compose .held {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--muted);
-  anchor-name: --models;
+  font-size: .9rem;
+}
+
+.compose .held:hover {
+  color: var(--ink);
 }
 
 .compose .held::after {
   content: " ▾";
 }
 
-/* What the agents write with in the chat: a box of lists that opens over the form. Never set `display` on it: that
+.compose .held:empty {
+  display: none;
+}
+
+/* The button that opened the box of the lists: the box stands over it. */
+.compose .held.opener {
+  anchor-name: --models;
+}
+
+/* What an agent writes with in the chat: a box of lists that opens over the form. It holds a row for every agent, and
+   the script shows the row of the agent whose button opened it. Never set `display` on it: that
    would show it while it is closed. A browser gives such a box a colour of its own, not that of the page. The
    shadow sets it off from a message it covers. */
 .models {
@@ -2285,6 +2338,51 @@ li.proposal {
     position-anchor: --models;
     position-area: block-start span-inline-end;
   }
+}
+
+/* A row that is not shown stays hidden, whatever a row is elsewhere. The one that shows has no line under it. */
+.models .row[hidden] {
+  display: none;
+}
+
+.models .rows > li {
+  border-bottom: 0;
+}
+
+/* The agents the plus offers as helpers, one line each: the name, then what the agent writes with. The box opens over
+   the plus, left edges in line. Never set `display` on it: that would show it while it is closed. */
+.helper-offers {
+  padding: .4rem;
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .14);
+}
+
+@supports (position-area: block-start) {
+  .helper-offers {
+    inset: auto;
+    margin: 0 0 .5rem;
+    position-anchor: --add-helper;
+    position-area: block-start span-inline-end;
+  }
+}
+
+/* Only a shown one gets a display: an agent that is in the line already must stay hidden. */
+.helper-offers button:not([hidden]) {
+  display: flex;
+  gap: 1.5rem;
+  justify-content: space-between;
+  width: 100%;
+  padding: .35rem .6rem;
+  border: 0;
+  background: none;
+}
+
+.helper-offers button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.helper-offers .muted {
+  font-size: .9rem;
 }
 
 /* The speech models of a dictation: a small box that opens over the microphone, right edges in line. Never set

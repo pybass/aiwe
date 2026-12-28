@@ -36,8 +36,8 @@
 {# Why the server refused the last message or the last pick of a model, in its own words. #}
 <p class="notice refused" role="alert" hidden></p>
 {# htmx posts the form and puts the messages it gets back in place of the list. drop: a second Send while one is on
-   its way does nothing. The form is one line while it is out of focus and holds nothing to send. tabindex: a click
-   on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
+   its way does nothing. The form is one line while it is out of focus and holds nothing to send: the message alone.
+   tabindex: a click on any part of the form gives it the focus, which unfolds it and keeps it so. A chat with no message opens ready
    to write. id: on the page of a new chat the lists of models, which stand after the form, are its fields. #}
 <form class="compose" id="compose" tabindex="-1" hx-post="/projects/{{ project.dirname }}/{{ posts_to }}" hx-target=".messages" hx-swap="innerHTML" hx-sync="drop" data-uploads="/projects/{{ project.dirname }}/uploads" data-commands="{{ commands | join(" ") }}"
   {%- if proposing %} data-no-command="only a writer or a manager runs a command"
@@ -72,14 +72,32 @@
     {% if proposing %}
     <span class="muted">A writer or a manager reads it and sends it to an agent.</span>
     {% else %}
-    {# Only the agents open to the user. None is checked when the agent the form would start on is not among them. #}
-    <div class="pick" role="radiogroup" aria-label="Agent">
+    {# Whom the message goes to, as a sentence: `To`, the agent that answers, what it writes with, the helpers of the
+       message, and the plus that adds one. Only the agents open to the user stand here. No agent is picked when the
+       one the form would start on is not among them. Each button that names what an agent writes with opens the lists
+       of that agent, which stand after the form. Each open agent has a helper part, hidden until the script shows it.
+       A helper is not posted: the script adds a line that names the helpers to the text. The plus adds the one agent
+       that is left, or opens the list of those that are, which stands after the form too. #}
+    <div class="pick">
+      <span>To</span>
+      <select name="agent_name" required aria-label="Agent" autocomplete="off">
+        {% if not picked_name %}
+        <option value="" selected disabled hidden>pick an agent</option>
+        {% endif %}
+        {% for agent in open_agents %}
+        <option{% if agent.name == picked_name %} selected{% endif %}>{{ agent.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="button" class="held" popovertarget="chat-models" title="Model and effort">{% if picked_name %}{{ used_title(model_settings[picked_name]) }}{% endif %}</button>
       {% for agent in open_agents %}
-      <label><input type="radio" name="agent_name" value="{{ agent.name }}" required{% if agent.name == picked_name %} checked{% endif %}> {{ agent.name }}</label>
+      <span class="helper" data-agent="{{ agent.name }}" hidden>
+        {{ agent.name }}
+        <button type="button" class="held" popovertarget="chat-models" title="Model and effort of {{ agent.name }}">{{ used_title(model_settings[agent.name]) }}</button>
+        <button type="button" class="drop-helper" aria-label="Work without {{ agent.name }}" title="Work without {{ agent.name }}">×</button>
+      </span>
       {% endfor %}
+      <button type="button" class="add-helper" popovertarget="chat-helper-offers" aria-label="Add an agent to help" title="Add an agent to help"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-    {# Names what the picked agent writes with, and opens the lists of every agent, which stand after the form. #}
-    <button type="button" class="small held" popovertarget="chat-models" title="Models of this chat">{% if picked_name %}{{ used_title(model_settings[picked_name]) }}{% endif %}</button>
     {% endif %}
     {% if speech_models %}
     {# The microphone starts a dictation and stops it. The arrow opens the speech models, which stand after the form;
@@ -104,6 +122,12 @@
 </form>
 {% if not proposing %}
 {% include "chat/models.html" %}
+{# The agents that may help with the message, in a box over the plus. The script shows those that are not in the line. #}
+<div class="sheet helper-offers" id="chat-helper-offers" popover>
+  {% for agent in open_agents %}
+  <button type="button" data-agent="{{ agent.name }}">{{ agent.name }}<span class="muted">{{ used_title(model_settings[agent.name]) }}</span></button>
+  {% endfor %}
+</div>
 <script src="{{ static_with_hash('model_setting.js') }}"></script>
 {% endif %}
 {% if speech_models %}

@@ -54,9 +54,9 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - A scope stores only what was set there, never a copy of a wider one. So a changed default holds
   at once in every chat that sets nothing itself.
 - The model settings are the same for every user. A manager sets them in a project, and a writer or a manager in a chat.
-- The form that sends a message names the setting of the picked agent, on a button that opens the settings
-  of every agent. A change is saved by itself, not with a message. So the user sets the model of an agent
-  that another agent will ask.
+- The form that sends a message names the setting of each agent in its line: the picked one and each
+  [helper](chats.md#picking-an-agent). A click on it opens the lists of that agent. A change is saved by itself, not
+  with a message. So the user sets the model of a helper before the message goes.
 - A new chat is not made until its first message, so nothing can be saved for it. A change on its page
   goes with that message, and is stored as the setting of the chat before the agent starts.
 - A setting that names a model or an effort the CLI no longer offers is passed over, as if not set.
@@ -139,6 +139,13 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   An asked agent gets no token, so it asks no one.
 - An agent asks only the agents that are open to the user it answers:
   [users.md](users.md#access-to-an-agent).
+- A message may tell the agent to work together with helpers: the form [adds such a line](chats.md#picking-an-agent).
+  The agent then decides how to use them, by the task: to work apart and compare, to split the work, or to do it and
+  have it checked. The user's words on how to work win over its choice.
+- It gives each helper a real task, in one round. More rounds, such as a debate or a check in a loop, come only when
+  the user asks for them. Only the agent that answers changes files, unless the user says otherwise.
+- Its answer says in one line how the agents worked, and names what they disagree on and the checks that failed.
+- The agent is told these rules of work with helpers, and the app enforces none of them.
 - The question and the answer to it stay in the chat, folded under the answer they were asked for.
   No agent gets them among the messages it has not seen.
 - An asked CLI agent answers as a picked one does: in the one session it has in the chat, after what it

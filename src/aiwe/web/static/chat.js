@@ -1,11 +1,11 @@
 // The script of the chat page, for the form that writes to an agent, or writes a proposal: that form has no agents.
 // It runs where its tag stands, after the form. htmx posts the form and fetches the answers an agent still writes;
-// this script does the rest: the focus of the folded form, a height of the message set by hand, the model on its
-// button, the commands, the files, which go before the form is posted, the lines that tell of a request that failed, the
+// this script does the rest: the focus of the folded form, a height of the message set by hand, the line of the
+// agents, the commands, the files, which go before the form is posted, the lines that tell of a request that failed, the
 // dictation, the unsent text, and a proposal the form holds.
 {
   const form = document.querySelector(".compose");
-  const pick = form.querySelector(".pick");  // the agents; null in the form that writes a proposal
+  const pick = form.querySelector(".pick");  // the line of the agents; null in the form that writes a proposal
 
   // A text that starts with a command, such as `/summary`, runs it, and the button of the form then says so. Any other
   // text is a message, one with an unknown `/word` too.
@@ -34,17 +34,30 @@
     form.requestSubmit();
   });
 
-  // The command goes to an address of its own, with the text after it.
+  // The helpers: the agents that stand in the line after the picked one, which is told to work on the message together
+  // with them.
+  const helpers = () => [...form.querySelectorAll(".helper:not([hidden])")].map((part) => part.dataset.agent);
+
+  // The command goes to an address of its own, with the text after it. A message with helpers ends with a line that
+  // names them: the agent takes it as words of the user. The line is added to what is posted, not to the form, so a
+  // message the server refused does not get it twice. A command takes no helpers: its agent asks no one. Neither does
+  // a text of spaces alone: with the line the server would take it as a message.
   form.addEventListener("htmx:config:request", (event) => {
-    if (!command()) return;
     const { request } = event.detail.ctx;
-    request.action = `${form.dataset.commandUrl}/${command()}`;
-    request.body.set("text", form.text.value.slice(command().length + 1).trim());
+    if (command()) {
+      request.action = `${form.dataset.commandUrl}/${command()}`;
+      request.body.set("text", form.text.value.slice(command().length + 1).trim());
+    } else if (helpers().length && form.text.value.trim()) {
+      const names = new Intl.ListFormat("en").format(helpers());
+      request.body.set("text", `${form.text.value.trimEnd()}\n\nWork on this together with ${names}.`);
+    }
   });
 
-  // A click on any part of the folded form starts a message.
+  // A click on any part of the folded form starts a message. The list of the agents keeps the focus it got: a list
+  // that loses it may close under the pointer.
   form.addEventListener("focusin", (event) => {
-    if (!form.contains(event.relatedTarget) && event.target !== form.text && !form.text.value) form.text.focus();
+    if (form.contains(event.relatedTarget) || event.target === form.text || event.target.matches("select")) return;
+    if (!form.text.value) form.text.focus();
   });
 
   // A press on the bar over the form leaves the focus where it is. Else the form would fold or open under the pointer, the
@@ -83,16 +96,75 @@
   // The message keeps the focus through the drag, so the user goes on writing.
   grip.addEventListener("mousedown", (event) => event.preventDefault());
 
-  // The button of the form names what the picked agent writes with. The rows of the lists it opens tell it for
-  // every agent, and come anew when a pick is saved.
+  // The line of the agents. The picked agent and each helper name what they write with, on a button that opens the
+  // lists of that agent. The rows of the lists tell it for every agent, and come anew when a pick is saved. The plus
+  // adds a helper, and the cross of a helper takes it back.
   if (pick) {
-    const held = form.querySelector(".held");
-    const showHeld = () => {
-      held.textContent = document.querySelector(`.models [data-agent="${form.elements.agent_name.value}"]`).dataset.used;
+    const picked = form.elements.agent_name;
+    const add = pick.querySelector(".add-helper");
+    const offers = document.querySelector(".helper-offers");  // the agents the plus offers
+    let listed = "";  // the agent whose lists the box of the models shows
+    // The agents that may still help: not the picked one, and no helper yet.
+    const free = () => [...pick.querySelectorAll(".helper[hidden]")].map((part) => part.dataset.agent).filter((name) => name !== picked.value);
+    // Draw what follows from the picked agent, the helpers and the rows of the lists: called after any change of them.
+    const show = () => {
+      const used = (name) => document.querySelector(`.models [data-agent="${name}"]`)?.dataset.used ?? "";
+      pick.querySelector(".held").textContent = used(picked.value);
+      for (const part of pick.querySelectorAll(".helper")) part.querySelector(".held").textContent = used(part.dataset.agent);
+      const left = free();
+      for (const offer of offers.children) {
+        offer.hidden = !left.includes(offer.dataset.agent);
+        offer.querySelector("span").textContent = used(offer.dataset.agent);
+      }
+      add.hidden = !picked.value || !left.length;  // nobody helps while no agent is picked
+      for (const row of document.querySelectorAll(".models .row")) row.hidden = row.dataset.agent !== listed;
     };
-    pick.addEventListener("change", showHeld);
+    // Make agent *name* a helper, or take it back.
+    const help = (name, on) => {
+      pick.querySelector(`.helper[data-agent="${name}"]`).hidden = !on;
+      show();
+    };
+    show();
+    // The picked agent is no helper of itself.
+    picked.addEventListener("change", () => help(picked.value, false));
+    pick.addEventListener("click", (event) => {
+      const part = event.target.closest(".helper");
+      const held = event.target.closest(".held");
+      if (held) {
+        // The box of the models opens over this button, with the lists of its agent. A box that is open for another
+        // agent stays open: the click would close it.
+        if (document.querySelector(".models").matches(":popover-open") && !held.classList.contains("opener")) event.preventDefault();
+        for (const other of pick.querySelectorAll(".held")) other.classList.toggle("opener", other === held);
+        listed = part ? part.dataset.agent : picked.value;
+        show();
+      }
+      // The cross of a helper, and the plus when one agent is left to add: that one needs no list. The pressed button
+      // is gone from the line then, so the message takes the focus: with no focus an empty form folds.
+      const left = free();
+      if (event.target.closest(".drop-helper")) {
+        help(part.dataset.agent, false);
+        form.text.focus();
+      } else if (event.target.closest(".add-helper") && left.length === 1) {
+        event.preventDefault();
+        help(left[0], true);
+        form.text.focus();
+      }
+    });
+    offers.addEventListener("click", (event) => {
+      const offer = event.target.closest("[data-agent]");
+      if (!offer) return;
+      offers.hidePopover();
+      help(offer.dataset.agent, true);
+      form.text.focus();  // the plus may be gone from the line
+    });
+    // The helpers hold for one message: one that is accepted leaves none.
+    form.addEventListener("htmx:after:request", (event) => {
+      if (event.detail.ctx.response.status >= 400) return;
+      for (const part of pick.querySelectorAll(".helper")) part.hidden = true;
+      show();
+    });
     document.addEventListener("htmx:after:swap", (event) => {
-      if (event.target.closest(".models")) showHeld();
+      if (event.target.closest(".models")) show();
     });
     // On the page of a new chat the lists are fields of this form: a pick is not saved, it goes with the first
     // message. So no row comes anew, and the row of a changed list is given its pick here. `model_setting.js` has
@@ -106,7 +178,7 @@
       row.dataset.used = model.value
         ? [model.selectedOptions[0].text, effort.disabled ? "" : effort.value].filter(Boolean).join(" · ")
         : row.dataset.default;
-      showHeld();
+      show();
     });
   }
 
@@ -117,7 +189,7 @@
     locked = on;
     form.text.readOnly = on;
     form.querySelector(".primary").disabled = on;
-    for (const part of form.querySelectorAll(".from, .files, .pick, .held, .speech, .pick-command, .attach")) part.inert = on;
+    for (const part of form.querySelectorAll(".from, .files, .pick, .speech, .pick-command, .attach")) part.inert = on;
   };
   form.addEventListener("htmx:before:request", () => lock(true));
   form.addEventListener("htmx:finally:request", () => lock(false));

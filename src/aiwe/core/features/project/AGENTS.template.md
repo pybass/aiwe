@@ -126,6 +126,16 @@ Ask another agent only when the user's message tells you to:
   memory and shows its words to the user.
 - The user sees the questions and answers under yours. Report answers faithfully and failures as failures.
 
+When the user's message tells you to work on it together with other agents:
+
+- If the message does not say how, choose the way by the task. A question, a search or a choice often goes best
+  when each agent gets the task without your own view, and you compare the answers with yours. Work that makes or
+  changes a file often goes best when you do it and have it checked. Large work may be split into parts.
+- Give each named agent a real task, in one round. Do more rounds, such as a debate or a check in a loop, only
+  when the user asks for them.
+- Only you change files, unless the user says otherwise: tell each agent to read only.
+- Say in one line of your answer how you worked together. Name what the agents disagree on and every check that failed.
+
 ## Other chats
 
 `.aiwe/chats/` holds a text copy of every chat in this project, including this one.

@@ -55,11 +55,20 @@ write in a chat is in [agents-work.md](agents-work.md).
 - While the app has agents, one of them is its default agent: the first agent added, until the admin
   makes another the default. It cannot be deleted while there is another agent.
 - The default binds nothing: the user picks the agent of each message.
+- The line under the message reads as a sentence: `To`, a list with the agent that answers, and what that agent
+  writes with.
+- A faint plus after it adds a helper for the message: another agent open to the user. The line then goes on with
+  `with codex`, what that agent writes with, and a cross that takes the helper back. With several agents to add, the
+  plus lists them.
+- A message with helpers ends with a line that tells the picked agent to work together with them, such as
+  `Work on this together with codex.` The line is words of the user like any other. How the agent works with a helper
+  is in [agents-work.md](agents-work.md#asking-another-agent).
+- The helpers hold for one message: a sent message leaves none. A [command](#commands-and-side-chats) takes none.
 
 ## The form
 
 - The form that sends a message is one line while it is out of focus and holds nothing to send, so the
-  messages get its height. The line shows the agent the message will go to.
+  messages get its height.
 - Writing needs no click: a character typed while no field has the focus opens the form and lands in
   the message.
 - A text not sent yet, or a file picked for it, keeps the form open: nothing the user wrote is hidden.
