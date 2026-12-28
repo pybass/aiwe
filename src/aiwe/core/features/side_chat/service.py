@@ -1,4 +1,4 @@
-"""The side chats: opening one by a command, the messages of the user there, and the answers of its agent."""
+"""The side chats: opening one by a command, deleting one, the messages of the user there, and the answers of its agent."""
 
 import sqlite3
 import threading
@@ -79,19 +79,12 @@ class SideChatService(Service):
                         raise InvalidOperationError("an agent writes in the chat: wait until it has finished, or stop it")
                 sql = (
                     "INSERT INTO side_chats (project_dirname, chat_number, side_chat_number, command, agent_name, created_at)"
-                    " SELECT :project_dirname, :chat_number, coalesce(max(side_chat_number), 0) + 1, :command, :agent_name, :now"
-                    " FROM side_chats WHERE project_dirname = :project_dirname AND chat_number = :chat_number"
-                    " RETURNING side_chat_number"
+                    " VALUES (?, ?, ?, ?, ?, ?)"
                 )
-                values = {
-                    "project_dirname": chat_key.project_dirname,
-                    "chat_number": chat_key.chat_number,
-                    "command": command,
-                    "agent_name": agent_name,
-                    "now": datetime.now(UTC).isoformat(timespec="seconds"),
-                }
-                side_chat_number = int(conn.execute(sql, values).fetchone()[0])
+                side_chat_number = self.core.services.chat.take_side_chat_number(chat_key)
                 side_chat_key = SideChatKey(chat_key.project_dirname, chat_key.chat_number, side_chat_number)
+                now = datetime.now(UTC).isoformat(timespec="seconds")
+                conn.execute(sql, (*astuple(side_chat_key), command, agent_name, now))
                 side_message_key = self._insert_message(conn, side_chat_key, username, agent_name, text)
             self._start_writing(side_message_key)
         return side_chat_key
@@ -109,14 +102,25 @@ class SideChatService(Service):
             with self.core.db.transaction() as conn:
                 side_chat = self.get_side_chat(side_chat_key)
                 self._ensure_outside_trash(side_chat_key.chat_key)
-                sql = (
-                    "SELECT 1 FROM side_messages"
-                    " WHERE project_dirname = ? AND chat_number = ? AND side_chat_number = ? AND finished_at IS NULL"
-                )
-                if conn.execute(sql, astuple(side_chat_key)).fetchone() is not None:
-                    raise InvalidOperationError(f"{side_chat.agent_name} writes here now: wait until it has finished, or stop it")
+                self._ensure_not_writing(side_chat_key)
                 side_message_key = self._insert_message(conn, side_chat_key, username, side_chat.agent_name, text)
             self._start_writing(side_message_key)
+
+    def delete_side_chat(self, side_chat_key: SideChatKey) -> None:
+        """Delete the side chat for good, with its messages and the record of its runs. The files its agent changed stay.
+
+        NotFoundError for a key no side chat has; InvalidOperationError for a main chat in the trash, and while the agent
+        writes there.
+        """
+        with self.core.db.transaction() as conn:
+            self.get_side_chat(side_chat_key)
+            self._ensure_outside_trash(side_chat_key.chat_key)
+            self._ensure_not_writing(side_chat_key)
+            self.core.services.agent.delete_side_chat_runs(side_chat_key)
+            sql = "DELETE FROM side_messages WHERE project_dirname = ? AND chat_number = ? AND side_chat_number = ?"
+            conn.execute(sql, astuple(side_chat_key))
+            sql = "DELETE FROM side_chats WHERE project_dirname = ? AND chat_number = ? AND side_chat_number = ?"
+            conn.execute(sql, astuple(side_chat_key))
 
     def list_side_chats(self, chat_key: ChatKey) -> list[SideChat]:
         """The side chats of chat *chat_key*, the one opened last first; NotFoundError for a key no chat has."""
@@ -181,6 +185,16 @@ class SideChatService(Service):
         """InvalidOperationError for a main chat in the trash: nobody writes in its side chats. NotFoundError for no chat."""
         if self.core.services.chat.get_chat(chat_key).in_trash:
             raise InvalidOperationError("the chat is in the trash: restore it first")
+
+    def _ensure_not_writing(self, side_chat_key: SideChatKey) -> None:
+        """InvalidOperationError while the agent of the side chat writes an answer there."""
+        sql = (
+            "SELECT agent_name FROM side_chats JOIN side_messages USING (project_dirname, chat_number, side_chat_number)"
+            " WHERE project_dirname = ? AND chat_number = ? AND side_chat_number = ? AND finished_at IS NULL"
+        )
+        row = self.core.db.conn.execute(sql, astuple(side_chat_key)).fetchone()
+        if row is not None:
+            raise InvalidOperationError(f"{row['agent_name']} writes here now: wait until it has finished, or stop it")
 
     def _insert_message(
         self, conn: sqlite3.Connection, side_chat_key: SideChatKey, username: str, agent_name: str, text: str

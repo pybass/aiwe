@@ -271,4 +271,14 @@ DROP TABLE agent_runs;
 ALTER TABLE agent_runs_new RENAME TO agent_runs;
 ALTER TABLE agent_events_new RENAME TO agent_events;
 """,
+    # v7: a side chat may be deleted, so a chat keeps the last number it gave to one, and no number is given twice. No side
+    # chat was deleted before, so the largest number in a chat is the last one given there.
+    7: """
+ALTER TABLE chats ADD COLUMN last_side_chat_number INTEGER NOT NULL DEFAULT 0;
+
+UPDATE chats SET last_side_chat_number = (
+    SELECT coalesce(max(side_chat_number), 0) FROM side_chats
+    WHERE side_chats.project_dirname = chats.project_dirname AND side_chats.chat_number = chats.chat_number
+);
+""",
 }

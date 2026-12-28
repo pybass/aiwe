@@ -58,7 +58,7 @@ class ProjectRole(StrEnum):
     READER = "reader"  # sees the chats, the files and the proposals
     PROPOSER = "proposer"  # also creates chats, names a chat that has no title, writes proposals, changes and deletes their own
     WRITER = "writer"  # writes to the agents open to them, sends and declines proposals, stops agents, renames, pins and
-    # finishes chats, sets the model of a chat, deletes files, clears the marks of new answers; writes no proposal
+    # finishes chats, sets the model of a chat, deletes files and side chats, clears the marks of new answers; writes no proposal
     MANAGER = "manager"  # also changes who has access, the title, the dirname, the models and the default agent of
     # the project, puts chats in the trash and takes them back, and alone writes in the project chat
 

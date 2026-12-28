@@ -91,8 +91,9 @@ write in a chat is in [agents-work.md](agents-work.md).
   message.
 - It holds the [side chats](#commands-and-side-chats) of the chat, the button `Finish` or `Reopen`, and the menu that the
   chat has in the list. Each user sees only what they may do.
-- The menu in the bar also hides the files and the chats beside the page, and brings them back. For a reader, in the
-  project chat and in a side chat it does only that. A page of a project with no bar has a button for it in the header.
+- The menu in the bar also hides the files and the chats beside the page, and brings them back. For a reader and
+  in the project chat it does only that. A page of a project with no bar has a button for it in the header.
+- The menu in the bar of a side chat does the same, and [deletes the side chat](#commands-and-side-chats).
 
 ## Commands and side chats
 
@@ -126,6 +127,13 @@ write in a chat is in [agents-work.md](agents-work.md).
   leads back to the main chat.
 - The access is that of the main chat: [users.md](users.md#access-to-an-agent). While the main chat is in the trash its
   side chats are only read. It cannot go there while an agent writes in one of them.
+- A writer or a manager deletes a side chat from the menu of its page, in the project chat only a manager. The agent need
+  not be open to them: none starts. The app asks first, then opens the main chat.
+- A deleted side chat is gone for good, with the record of its agent runs. It has no trash: nothing useful should be left
+  only there. The files its agent changed stay, and so does their history, with the first line of a user's message in it.
+  The session that the CLI of the agent keeps in its home folder stays too.
+- The app does not delete a side chat while its agent writes there, or while the main chat is in the trash.
+- The number of a deleted side chat is not given again, so an old link never opens another one.
 
 ## Dictation
 

@@ -1,4 +1,4 @@
-"""The side chats of a chat: the commands that open one, and its page, with its messages and the form that writes the next."""
+"""The side chats of a chat: the commands that open one, its page with the form that writes the next message, and its deletion."""
 
 from fastapi import APIRouter, HTTPException
 from fastapi.requests import Request
@@ -83,6 +83,12 @@ def create_router(api: Api) -> APIRouter:
         api.send_side_message(request.state.user, SideChatKey(project_dirname, chat_number, side_chat_number), text)
         url = f"/projects/{project_dirname}/chats/{chat_number}/side-chats/{side_chat_number}"
         return Response(headers={"HX-Redirect": url})
+
+    @router.post("/projects/{project_dirname}/chats/{chat_number:int}/side-chats/{side_chat_number:int}/delete")
+    def side_chat_delete(request: Request, project_dirname: str, chat_number: int, side_chat_number: int) -> Response:
+        """Delete the side chat, and open its main chat."""
+        api.delete_side_chat(request.state.user, SideChatKey(project_dirname, chat_number, side_chat_number))
+        return Response(headers={"HX-Redirect": f"/projects/{project_dirname}/chats/{chat_number}"})
 
     @router.get(
         "/projects/{project_dirname}/chats/{chat_number:int}/side-chats/{side_chat_number:int}/messages/{side_message_number:int}",

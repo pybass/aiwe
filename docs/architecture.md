@@ -57,7 +57,8 @@ does. How its parts behave is in [agents-work.md](agents-work.md), [chats.md](ch
   server with every key as it is, and what names a chat or a message outside the database stays right:
   a link, a file name, a commit.
 - A number is given in the transaction that stores the row: the largest of the parent plus one. No
-  number is given twice: where rows are deleted, the parent keeps the last number it gave.
+  number is given twice: where rows are deleted, the parent keeps the last number it gave. The one exception is a
+  number that nothing outside its own record names, such as that of an agent run.
 - 0 is kept for a thing every parent has. The code gives it by name; the rule above never gives it.
 - A table that holds data of a project starts with `project_dirname`. So the rows of a project are found
   the same way in every table.

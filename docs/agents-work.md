@@ -31,7 +31,7 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   its own, those are the settings of the server's account, its hooks and rules included.
 - The admin's check of an agent is a real run: it spends a little of the account's limit. So the
   admin checks only an agent that is open to them.
-- An agent that wrote in a chat or in a side chat cannot be deleted: its answers name it.
+- An agent that wrote in a chat, or in a side chat that is not deleted, cannot be deleted: its answers name it.
 
 ## Models and effort
 
@@ -94,7 +94,7 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - `messages` alone holds the meaning of a chat. `agent_runs` and `agent_events` record how an
   agent worked: every run of a CLI and every line it printed, but the pieces of a text or a call
   that it prints whole in a later line. Only the runs [for taskwe](#answering-in-taskwe) are left out.
-  The runs in side chats are in them too.
+  The runs in side chats are in them too, until the side chat is [deleted](chats.md#commands-and-side-chats).
   They are kept to study later how well the agents work and ask each other. A person or an agent reads
   them by hand; the app does not.
 

@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from aiwe.core.db.models import Agent, AgentKind, ChatKey, MessageKey, SideMessageKey
+from aiwe.core.db.models import Agent, AgentKind, ChatKey, MessageKey, SideChatKey, SideMessageKey
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.agent.adapters import claude_cli, codex_cli
 from aiwe.core.features.agent.cli_process import validate_cli_options
@@ -61,7 +61,7 @@ class AgentService(Service):
 
     It updates a CLI on the server, and starts no run of it meanwhile.
 
-    It writes the record of how the agents worked, `agent_runs` and `agent_events`.
+    It writes the record of how the agents worked, `agent_runs` and `agent_events`, and deletes that of a side chat.
     """
 
     def __init__(self, core: Core) -> None:
@@ -457,6 +457,18 @@ class AgentService(Service):
                     return claude_cli.run_isolated(agent, instructions, prompt, model, effort, mcp_server, listener)
                 case AgentKind.CODEX_CLI:
                     return codex_cli.run_isolated(agent, instructions, prompt, model, effort, mcp_server, listener)
+
+    def delete_side_chat_runs(self, side_chat_key: SideChatKey) -> None:
+        """Delete the record of every run in the side chat, with its events. For the transaction that deletes the side chat."""
+        with self.core.db.transaction() as conn:
+            sql = (
+                "DELETE FROM agent_events WHERE project_dirname = :project_dirname AND chat_number = :chat_number"
+                " AND run_number IN (SELECT run_number FROM agent_runs WHERE project_dirname = :project_dirname"
+                " AND chat_number = :chat_number AND side_chat_number = :side_chat_number)"
+            )
+            conn.execute(sql, asdict(side_chat_key))
+            sql = "DELETE FROM agent_runs WHERE project_dirname = ? AND chat_number = ? AND side_chat_number = ?"
+            conn.execute(sql, astuple(side_chat_key))
 
     @staticmethod
     def list_software() -> list[Software]:

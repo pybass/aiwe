@@ -48,8 +48,9 @@ CREATE TABLE project_access (
     -- Each role may do what the one before it may, but only 'proposer' writes proposals. 'reader': sees the chats,
     -- the files and the proposals. 'proposer': also creates chats, names a chat that has no title, writes proposals,
     -- and changes and deletes their own. 'writer': writes to the agents open to them, sends and declines proposals,
-    -- stops agents, renames, pins and finishes chats, sets the model of a chat, and deletes files. 'manager': also changes
-    -- these rows, the project and its models, puts chats in the trash, and alone writes in the project chat.
+    -- stops agents, renames, pins and finishes chats, sets the model of a chat, and deletes files and side chats.
+    -- 'manager': also changes these rows, the project and its models, puts chats in the trash, and alone writes in the
+    -- project chat.
     role TEXT NOT NULL CHECK (role IN ('reader', 'proposer', 'writer', 'manager')),
     PRIMARY KEY (project_dirname, username)
 ) STRICT, WITHOUT ROWID;
@@ -114,6 +115,9 @@ CREATE TABLE chats (
     -- The `proposal_number` given to the latest proposal written in the chat, a deleted one too. 0 = none was
     -- written. A new proposal gets it plus one, so a number is never given twice.
     last_proposal_number INTEGER NOT NULL DEFAULT 0,
+    -- The `side_chat_number` given to the latest side chat of the chat, a deleted one too. 0 = none was opened. A new
+    -- side chat gets it plus one, so a number is never given twice.
+    last_side_chat_number INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     PRIMARY KEY (project_dirname, chat_number)
 ) STRICT, WITHOUT ROWID;
@@ -236,7 +240,8 @@ CREATE TABLE side_chats (
     -- The main chat.
     project_dirname TEXT NOT NULL,
     chat_number INTEGER NOT NULL,
-    -- The number of the side chat in its main chat: 1 for the first, then the largest plus one. It never changes.
+    -- The number of the side chat in its main chat: `chats.last_side_chat_number` plus one when it was opened. It never
+    -- changes and is never given again, so an old link or a commit cannot name another side chat by it.
     side_chat_number INTEGER NOT NULL,
     -- The command that opened it, without the slash: 'summary'. The text after the command is the first message.
     command TEXT NOT NULL,
@@ -281,7 +286,7 @@ CREATE TABLE side_messages (
 
 -- The two tables below record how an agent worked. The meaning of a chat never depends on them: `messages` alone
 -- must be enough for a person or a new agent. They are kept to study later how well the agents work: a person or an
--- agent reads them by hand, and the app itself does not.
+-- agent reads them by hand, and the app itself does not. The runs of a side chat are deleted with it.
 
 -- An agent run is one start of an agent's CLI, from its launch to its exit. It wrote either an answer in a chat, which
 -- `message_number` names, or the answer of a side message, which the two `side_` columns name.
@@ -290,7 +295,8 @@ CREATE TABLE agent_runs (
     project_dirname TEXT NOT NULL,
     chat_number INTEGER NOT NULL,
     -- The number of the run in its chat, the runs of its side chats included: 1 for the first, then the largest plus
-    -- one. An answer has a second run only when the CLI lost its session and the app started it again.
+    -- one. The number of a deleted run may be given again: nothing outside these two tables names a run. An answer has a
+    -- second run only when the CLI lost its session and the app started it again.
     run_number INTEGER NOT NULL,
     -- NULL = the run wrote in a side chat.
     message_number INTEGER,

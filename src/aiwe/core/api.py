@@ -260,9 +260,9 @@ class Api:
         proposer also creates chats, names a chat that has no title, writes proposals, and changes and deletes their
         own: the role for a user who writes to no agent and asks through another user. A writer writes to the agents
         open to them, sends and declines proposals, stops agents, renames, pins and finishes chats, sets the model of a
-        chat, and deletes files; they create chats too, and write no proposal. A manager also changes this list, the
-        title, the dirname, the models and the default agent of the project, puts chats in the trash and takes them back,
-        and writes in the project chat. A proposal a user wrote stays when their role changes. The change
+        chat, and deletes files and side chats; they create chats too, and write no proposal. A manager also changes this
+        list, the title, the dirname, the models and the default agent of the project, puts chats in the trash and takes
+        them back, and writes in the project chat. A proposal a user wrote stays when their role changes. The change
         holds from the user's next request. Nobody changes their own role, so a project always keeps a manager.
         NotFoundError for a dirname no project has, or an unknown user; InvalidOperationError for the caller's own
         username, or any other role.
@@ -878,10 +878,11 @@ class Api:
     # chat, no agent gets it with a message there, and the text file of the main chat does not hold it. A command does not
     # make a finished chat open again, and a side chat gives the main chat no mark.
     #
-    # It has a number in its main chat: 1 for the first, then the largest plus one. A method names a side chat that exists
-    # by *side_chat_key*: the key of the main chat and that number. A `SideMessage` is one message of a user there with the
-    # answer of the agent to it, so a user and the agent write in turn. Its number in the side chat goes up from 1, and
-    # *side_message_key* names it: the key of the side chat and that number.
+    # It has a number in its main chat: 1 for the first, then the last one given there plus one. The number of a deleted side
+    # chat is never given again. A method names a side chat that exists by *side_chat_key*: the key of the main chat and that
+    # number. A `SideMessage` is one message of a user there with the answer of the agent to it, so a user and the agent
+    # write in turn. Its number in the side chat goes up from 1, and *side_message_key* names it: the key of the side chat
+    # and that number.
     #
     # The access is that of the main chat: who reads it reads its side chats, and who may write to agents there writes in
     # them too, when the agent of the side chat is open to that user. In the side chats of the project chat a manager writes.
@@ -934,6 +935,18 @@ class Api:
         self._ensure_access(current_user, side_chat_key.chat_key, self._writing_role(side_chat_key.chat_key))
         self._ensure_open(current_user, self._core.services.side_chat.get_side_chat(side_chat_key).agent_name)
         self._core.services.side_chat.send_message(side_chat_key, current_user.username, text)
+
+    def delete_side_chat(self, current_user: User, side_chat_key: SideChatKey) -> None:
+        """Delete side chat *side_chat_key* for good: nothing brings it back. Writer; manager for the project chat.
+
+        Its agent need not be open to the user: none starts. The messages of the side chat and the record of its runs are
+        deleted. The files its agent changed stay, and so does their history, with the first line of a user's message in it.
+        The main chat and its other side chats stay as they are. NotFoundError for a key no side chat has;
+        InvalidOperationError for a main chat in the trash, and while the agent writes in the side chat: wait for it, or stop
+        it with `stop_side_answer`.
+        """
+        self._ensure_access(current_user, side_chat_key.chat_key, self._writing_role(side_chat_key.chat_key))
+        self._core.services.side_chat.delete_side_chat(side_chat_key)
 
     def list_side_messages(self, current_user: User, side_chat_key: SideChatKey) -> list[SideMessage]:
         """The messages of side chat *side_chat_key*, each with the answer to it, in order. Reader.

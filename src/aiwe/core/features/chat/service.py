@@ -225,6 +225,22 @@ class ChatService(Service):
                 raise InvalidOperationError("the chat is in the trash: restore it first")
         return int(row["last_proposal_number"])
 
+    def take_side_chat_number(self, chat_key: ChatKey) -> int:
+        """The number for a new side chat of the chat: the last one given there plus one, which the chat then keeps.
+
+        Only for the transaction that stores the side chat. A number is never given twice, a deleted side chat's neither.
+        NotFoundError for a key no chat has.
+        """
+        with self.core.db.transaction() as conn:
+            sql = (
+                "UPDATE chats SET last_side_chat_number = last_side_chat_number + 1"
+                " WHERE project_dirname = ? AND chat_number = ? RETURNING last_side_chat_number"
+            )
+            row = conn.execute(sql, astuple(chat_key)).fetchone()
+            if row is None:
+                raise NotFoundError(f"chat {chat_key.chat_number} not found")
+        return int(row["last_side_chat_number"])
+
     def list_chats(self, project_dirname: str) -> list[Chat]:
         """Every chat of project *project_dirname*, finished or in the trash too, the one where something happened last first."""
         sql = f"{_SELECT} WHERE chats.project_dirname = ? ORDER BY active_at DESC, chats.chat_number DESC"

@@ -1,10 +1,11 @@
 {#- The page of a side chat, `side_chat`: its messages, each with the answer to it, and the form that writes the next one to
     its agent. `main_chat` is the chat it is about: the bar over the form leads back to it, and so does the path in the
     header. `can_write` says whether the role of the user lets them write here, `agent_open` whether the agent is open to
-    them: without one of the two, and while the main chat is in the trash, a line stands in place of the form. The rest is
-    as `side_chat/answer.html` needs it. -#}
+    them: without one of the two, and while the main chat is in the trash, a line stands in place of the form. The menu in
+    the bar deletes the side chat, for a user whose role lets them write, with an agent that is not open to them too. The
+    rest is as `side_chat/answer.html` needs it. -#}
 {% extends "project/base.html" %}
-{% from "chat_menu.html" import panes_menu %}
+{% from "chat_menu.html" import action_icon, panes_item, panes_menu %}
 {% block title %}{{ side_chat.shown_title }} — aiwe{% endblock %}
 {% block breadcrumb %}
 {{ super() }}
@@ -16,6 +17,7 @@
 {# The menu in the bar over the form hides the panes. #}
 {% block expand %}{% endblock %}
 {% block project %}
+{% set url = "/projects/" ~ project.dirname ~ "/chats/" ~ main_chat.chat_number ~ "/side-chats/" ~ side_chat.side_chat_number %}
 <div class="messages">
   <ul>
     {% for message in messages %}
@@ -28,24 +30,35 @@
 <div class="chat-bar" style="anchor-name: --bar">
   <a href="/projects/{{ project.dirname }}/chats/{{ main_chat.chat_number }}">‹ Back to the chat</a>
   <span title="{{ side_chat.shown_title }}">{{ side_chat.shown_title }}</span>
-  <div class="actions">{{ panes_menu("bar") }}</div>
+  <div class="actions">
+    {% if can_write and not main_chat.in_trash %}
+    <button type="button" class="more" popovertarget="menu-bar" aria-label="Menu of the side chat">⋯</button>
+    <div class="menu" id="menu-bar" popover style="position-anchor: --bar">
+      {# Never disabled: the bar does not come anew when an answer ends. The app refuses while the agent writes. #}
+      <div><form hx-post="{{ url }}/delete" hx-confirm="Delete this side chat? It cannot be brought back. The files its agent changed stay." hx-swap="none" hx-sync="drop"><button class="link">{{ action_icon("trash") }}Delete side chat</button></form></div>
+      <div class="panes-only">{{ panes_item("menu-bar") }}</div>
+    </div>
+    {% else %}
+    {{ panes_menu("bar") }}
+    {% endif %}
+  </div>
 </div>
+{# Why the last message was not sent, or the side chat not deleted. #}
+<p class="notice refused" role="alert" hidden></p>
 {% if main_chat.in_trash %}
 <p class="muted">The chat is in the trash: nobody writes here.</p>
 {% elif not can_write %}
 <p class="muted">You may only read this side chat.</p>
 {% elif not agent_open %}
-<p class="muted">{{ side_chat.agent_name }} is not open to you, so you may only read this side chat.</p>
+<p class="muted">{{ side_chat.agent_name }} is not open to you, so you cannot write here.</p>
 {% else %}
-{# Why the last message was not sent. #}
-<p class="notice refused" role="alert" hidden></p>
-<form class="compose" hx-post="/projects/{{ project.dirname }}/chats/{{ main_chat.chat_number }}/side-chats/{{ side_chat.side_chat_number }}/messages" hx-swap="none" hx-sync="drop">
+<form class="compose" hx-post="{{ url }}/messages" hx-swap="none" hx-sync="drop">
   <textarea name="text" required placeholder="Write to {{ side_chat.agent_name }} about this chat." aria-label="Message"></textarea>
   <div class="line">
     <span class="muted">Nothing said here gets into the chat.</span>
     <button class="primary">Send</button>
   </div>
 </form>
-<script src="{{ static_with_hash('side_chat.js') }}"></script>
 {% endif %}
+<script src="{{ static_with_hash('side_chat.js') }}"></script>
 {% endblock %}
