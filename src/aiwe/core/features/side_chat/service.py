@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, override
 from aiwe.core.db.models import ChatKey, SideChat, SideChatCommand, SideChatKey, SideMessage, SideMessageKey
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 from aiwe.core.features.agent.contract import AgentRunResult, AgentStep, Kill, Send
+from aiwe.core.features.chat.service import ChatMark
 from aiwe.core.features.side_chat.prompt import build_prompt
 from aiwe.core.features.side_chat.writing import SideWriting
 from aiwe.core.service import Service
@@ -61,7 +62,8 @@ class SideChatService(Service):
 
         *text* is what the user wrote after the command, and may be empty: it is the first message. Agent *agent_name*
         answers it as `send_message` says. NotFoundError for a key no chat has, or a name no agent has;
-        InvalidOperationError for a chat with no messages, or one in the trash.
+        InvalidOperationError for a chat with no messages, or one in the trash, and for `wrapup` while an agent writes in
+        the chat: the text of the chat lacks its answer, and it may still change the files to propose about.
         """
         # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
         with self._lock:
@@ -71,6 +73,10 @@ class SideChatService(Service):
                 sql = "SELECT 1 FROM messages WHERE project_dirname = ? AND chat_number = ? LIMIT 1"
                 if conn.execute(sql, astuple(chat_key)).fetchone() is None:
                     raise InvalidOperationError("the chat has no messages yet")
+                if command == SideChatCommand.WRAPUP:
+                    marks = self.core.services.chat.list_marks(chat_key.project_dirname)
+                    if marks.get(chat_key.chat_number) == ChatMark.WORKING:
+                        raise InvalidOperationError("an agent writes in the chat: wait until it has finished, or stop it")
                 sql = (
                     "INSERT INTO side_chats (project_dirname, chat_number, side_chat_number, command, agent_name, created_at)"
                     " SELECT :project_dirname, :chat_number, coalesce(max(side_chat_number), 0) + 1, :command, :agent_name, :now"

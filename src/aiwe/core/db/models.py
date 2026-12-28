@@ -445,6 +445,7 @@ class SideChatCommand(StrEnum):
     """What a user may run on a chat, as `/<command>` in its form: each opens a side chat."""
 
     SUMMARY = "summary"  # the agent tells in short what the chat is about
+    WRAPUP = "wrapup"  # the agent proposes what to save to files and what to clean up, before the chat is finished
 
 
 @dataclass(frozen=True)

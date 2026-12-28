@@ -899,11 +899,14 @@ class Api:
         """Run *command* on chat *chat_key*: open a side chat, where agent *agent_name* carries it out. Return its key.
 
         Writer, in the project chat a manager, and the agent open to the user. `summary`: the agent sums up the chat, without
-        an answer that is still being written. *text* is what the user wrote after the command, stored as given: what the
-        summary must tell about; empty = the whole chat. It is the first message of the side chat. The call does not wait for
-        the answer: follow it with `get_side_message`. The agent writes it with the model and the effort set for it in the
-        main chat. NotFoundError for a key no chat has, or a name no agent has; ForbiddenError also for an agent that is not
-        open to the user; InvalidOperationError for a chat with no messages, or one in the trash.
+        an answer that is still being written. `wrapup`: the agent proposes what to save from the chat to files and which files
+        to delete or move, and is told to change none until the user agrees with `send_side_message`; it does not finish the
+        chat. *text* is what the user wrote after the command, stored as given: what the agent must look at; empty = the whole
+        chat. It is the first message of the side chat. The call does not wait for the answer: follow it with
+        `get_side_message`. The agent writes it with the model and the effort set for it in the main chat. NotFoundError for a
+        key no chat has, or a name no agent has; ForbiddenError also for an agent that is not open to the user;
+        InvalidOperationError for a chat with no messages, or one in the trash, and for `wrapup` while an agent writes in the
+        chat.
         """
         self._ensure_access(current_user, chat_key, self._writing_role(chat_key))
         self._ensure_open(current_user, agent_name)

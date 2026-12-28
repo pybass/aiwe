@@ -167,6 +167,21 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   answer did not finish.
 - An answer that is being written when the app stops fails.
 
+## Wrapping up a chat
+
+- The agent of [`/wrapup`](chats.md#commands-and-side-chats) is told all of this, and the app enforces none of it.
+- Its first answer only proposes, in one numbered list. The user agrees to all, picks some, or corrects them, such as "1
+  and 3, and make 2 shorter". Only then does the agent change, move or delete files, those in `.aiwe/` too.
+- To save, it proposes only what will be needed again and is not in the files yet, and a line of a file that the chat proved
+  wrong. It gives the fact and the file, not the exact text, and shows the text once it is written.
+- To delete or move, it proposes files of the project, the drafts of the chat, and the files the user sent there. The
+  working files of the chat are one proposal, with their size.
+- It looks for the name of each such file in the other chats, those in the trash too. It leaves out a file that another chat
+  uses or may use, and a draft when it cannot tell which chat made it. When the project needs such a draft or sent file, it
+  proposes to copy it.
+- It says of a file to delete in `.aiwe/`, or of one that git ignores, that the app cannot bring it back.
+- It deletes no working files when some were added or changed after the proposal: another agent may be working with them.
+
 ## Answering in taskwe
 
 - [taskwe](https://github.com/pybass/taskwe), a task manager on the same server, has a chat for each of its

@@ -98,8 +98,13 @@ write in a chat is in [agents-work.md](agents-work.md).
 
 - A command is a text that starts with `/<command>` in the form of a chat. It gives the user help with the chat
   itself, and puts no message in it.
-- There is one command, `/summary`: an agent tells in short what the chat is about. The text after it says what the
-  summary must tell about, such as `/summary only the prices`.
+- `/summary`: an agent tells in short what the chat is about. The text after it says what the summary must tell about,
+  such as `/summary only the prices`.
+- `/wrapup`: an agent proposes what to save from the chat to files, and which files to delete or move, before the user
+  finishes the chat. It does not finish the chat. The text after it says what to look at, and is never the consent to a
+  change. How the agent works then is in [agents-work.md](agents-work.md#wrapping-up-a-chat).
+- `/wrapup` is refused while an agent writes in the chat: the text of the chat lacks that answer, and the agent may still
+  change the files that `/wrapup` would propose about.
 - The open form has a button `/` that lists the commands, each with what the agent tells. A pick writes the command into
   the form, before the text that is there. The user then adds to it, or runs it as it is. The form of a new chat and the
   form of a proposal have no such button.
@@ -193,8 +198,9 @@ write in a chat is in [agents-work.md](agents-work.md).
 - A chat in the trash is closed: its messages are read as before, and nobody writes there until it is
   taken back.
 - Agents do not search it: the app moves its text file to a folder their search skips, and back when
-  the chat is taken back. An agent reads it only when the user points to it. One that read the chat
-  before still remembers it. The folders are in [project-folder.md](project-folder.md).
+  the chat is taken back. An agent reads it only when the user points to it. The one exception
+  is the agent of [`/wrapup`](agents-work.md#wrapping-up-a-chat), which looks there for the names of files. An agent that
+  read the chat before still remembers it. The folders are in [project-folder.md](project-folder.md).
 - A chat where an agent writes cannot go to the trash, so no agent ever works there.
 - A chat in the trash has no mark, with a proposal that waits there too: the user who put it there
   has dealt with it.

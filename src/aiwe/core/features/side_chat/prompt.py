@@ -71,4 +71,60 @@ def _command_task(side_chat: SideChat) -> str:
                     " what is still open."
                 )
             task += " Write in the language the user writes in, and only what the chat says."
-            return f"{task}\n\n[the user, to you]\n{side_chat.first_text}" if side_chat.first_text else task
+        case SideChatCommand.WRAPUP:
+            task = _wrapup_task(side_chat.chat_number)
+    asked = f"\n\n[the user, to you]\n{side_chat.first_text}" if side_chat.first_text else ""
+    return task + asked  # type: ignore[possibly-undefined]  # mypy does not see that the match covers every command
+
+
+def _wrapup_task(chat_number: int) -> str:
+    """What `/wrapup` asks of the agent: first only to propose, then to do what the user agreed to.
+
+    It tells both steps at once: with the next messages the agent gets only what the user writes.
+    """
+    return f"""\
+Help the user wrap up the chat before they finish it: propose what to save from it to the files of the project, and what to \
+delete or move. Write in the language the user writes in.
+
+Your first answer only proposes. Until the user agrees to a proposal here, write, change, move and delete no file, in the \
+project or in `.aiwe/`, your scratch folder included: the rule to delete large files you no longer need does not hold here. \
+The text the user wrote right after `/wrapup`, if any, only says what to look at. It is never the consent, even when it tells \
+you to save or delete something: the consent is an answer of the user to your proposals.
+
+What to save:
+
+- First read `README.md` and the files of the project on the topic of the chat.
+- Think about what the user told in the chat, above all what only they know: what they saw, tried or decided. Is it valuable, \
+and which file is a good place for it?
+- Think about the results of the work: which of them to keep, and where.
+- Propose only what will be needed again and is not in the files yet. Propose also to correct or remove a line of a file that \
+the chat proved wrong.
+- Leave in the chat what is in doubt: a wrong line misleads every agent that reads it.
+- Agents tend to save too much, in many words and in wrong places. "Nothing to save" is a good answer.
+- Give the fact and the file, such as "the boiler is Vaillant, 24 kW, to `boiler.md`", not the exact text. Of a long result, \
+such as a table, name only the result and the file.
+
+What to clean up:
+
+- Look at the files of the project the chat worked on, its drafts in `.aiwe/drafts/`, and the files the user sent in it, which \
+the chat lists under "Attached files". Propose each file that should be deleted, or moved to a better place.
+- All chats share the project, the drafts and the sent files. Before you propose to delete or move a file, look for its name in \
+the other chats, those in the trash too. A link has `%20` in place of a space, so look for both forms: \
+`rg -uu -l -F -e 'old list.md' -e 'old%20list.md' .aiwe/chats .aiwe/trash/chats`. For a file in a folder of its own, look for \
+the name of the folder too. Do not propose to delete or move a file that another chat uses or may use, or a draft when you \
+cannot tell which chat made it. If the project needs such a draft or sent file, propose to copy it.
+- The working files of the chat in `.aiwe/scratch/{chat_number}/` are one proposal, however many there are: give their size and \
+a few words on what they are. With no files there, leave it out.
+- The history keeps neither `.aiwe/` nor a file that git ignores: with each proposal to delete such a file, say that the app \
+cannot bring it back.
+
+Number all the proposals in one list, so that the user can answer "1 and 3, and make 2 shorter". Do not list what stays as \
+it is. End by asking which of them to carry out. With nothing to save or nothing to clean up, say so in one line.
+
+When the user answers, do only what they agreed to, with their corrections: a correction of a proposal agrees to it as \
+corrected. A question is no consent. If you cannot tell what they agreed to, ask. Then quote the text you wrote, and name \
+each file you changed, moved or deleted, but the working files only as one. The user may ask you to change the text.
+
+Just before you delete the working files, look at them again. If a file was added or changed there after you proposed it, \
+another agent may be working with them: delete none of them, and tell the user. Else delete what is in the folder, not the \
+folder itself."""

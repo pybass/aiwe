@@ -60,7 +60,7 @@
   <div class="grip" title="Drag to change the height"></div>
   <textarea name="text" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
   {# Shown while the text starts with a command this form runs. #}
-  <p class="hint" hidden>Add what you want to know, or just press Run.</p>
+  <p class="hint" hidden>Add what the agent must look at, or just press Run.</p>
   {# Hidden, and with no name: the script lists its files below, each with a button that takes it back, and sends them
      in parts before the form. The form then posts what names them, in `upload`. #}
   <input type="file" multiple hidden>
