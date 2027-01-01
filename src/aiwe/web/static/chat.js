@@ -164,7 +164,9 @@
       show();
     });
     document.addEventListener("htmx:after:swap", (event) => {
-      if (event.target.closest(".models")) show();
+      // For an element that replaced itself htmx fires on the first node of the answer. That may be the text of a line
+      // break, which has no `closest`.
+      if (event.target.closest?.(".models")) show();
     });
     // On the page of a new chat the lists are fields of this form: a pick is not saved, it goes with the first
     // message. So no row comes anew, and the row of a changed list is given its pick here. `model_setting.js` has
