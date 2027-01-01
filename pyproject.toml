@@ -1,7 +1,7 @@
 [project]
 name = "aiwe"
 version = "0.0.13"
-description = "A private web app for long-lived projects worked on with AI agents."
+description = "Self-hosted workspace for long-lived projects with AI agents, for yourself, your family, or a small group."
 readme = "README.md"
 authors = [{ name = "pybass" }]
 license = "MIT"

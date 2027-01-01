@@ -1,6 +1,7 @@
 # aiwe
 
-A private web app for a family: long-lived projects worked on with AI agents. It runs on your own server.
+Self-hosted workspace for long-lived projects with AI agents, for yourself, your family, or a small group.
+Use the agents you like, such as Claude Code or Codex, in plain folders on your server.
 
 - **Projects, not scattered chats.** A project is a folder of files, with their history and its chats.
   An agent brings back an old version of a file, and finds what was said in another chat.
@@ -9,11 +10,11 @@ A private web app for a family: long-lived projects worked on with AI agents. It
 - **Your subscriptions.** An agent is a Claude or Codex CLI with the login it has on the server. Only
   the users the admin opens it to write to it. Another user writes a proposal, which one of them
   reads and sends as their own message.
-- **Your data.** The files and the chats stay on your server. Each family member has a login, and a
+- **Your data.** The files and the chats stay on your server. Each user has a login, and a
   project is open only to the users it names.
 
-aiwe is planned to work closely with [taskwe](https://github.com/pybass/taskwe), a task manager for families
-and small teams, and the two may later merge into one project. So the same person has the same username in both.
+aiwe is planned to work closely with [taskwe](https://github.com/pybass/taskwe), a self-hosted task manager,
+and the two may later merge into one project. So the same person has the same username in both.
 
 **Early development.** Until version 0.1 an update may need a new database: the users, the agents and the
 chats of the app are then gone, and the project folders stay. The app is made for a desktop browser;
@@ -113,7 +114,7 @@ For a voxo on another machine use an `https` address: the token goes with every 
 
 ### taskwe
 
-[taskwe](https://github.com/pybass/taskwe) is a task manager for families and small teams. Each of its users may
+[taskwe](https://github.com/pybass/taskwe) is a self-hosted task manager. Each of its users may
 chat there with an agent of aiwe. Run both apps on one server, and give a person the same username in both.
 Make up a long token, and give it to taskwe with the address of aiwe. On the taskwe page of Admin, set the address
 of taskwe and the same token, or write them in `config.toml`:
