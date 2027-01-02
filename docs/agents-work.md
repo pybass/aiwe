@@ -166,7 +166,7 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
 - One agent writes in a [side chat](chats.md#commands-and-side-chats): the one picked when the command was sent. It has a
   session of its own there, apart from the one it has in the main chat. So it may write in both at once.
 - It writes with the model and effort set for it in the main chat when the message is sent.
-- It reads the main chat from its text file, so a summary lacks an answer that is still written.
+- It reads the main chat from its text file, so it does not know an answer that is still written there.
 - It asks no other agent, and does not name the main chat.
 - It is told to change files of the project only when the user asks for it in the side chat. The app does not enforce
   this. It commits the project folder [around the answer](project-folder.md#history), so a damaged file comes back.

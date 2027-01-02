@@ -60,11 +60,14 @@ class SideChatService(Service):
     ) -> SideChatKey:
         """Open a side chat of chat *chat_key* with *command* of user *username*, and return its key.
 
-        *text* is what the user wrote after the command, and may be empty: it is the first message. Agent *agent_name*
-        answers it as `send_message` says. NotFoundError for a key no chat has, or a name no agent has;
-        InvalidOperationError for a chat with no messages, or one in the trash, and for `wrapup` while an agent writes in
-        the chat: the text of the chat lacks its answer, and it may still change the files to propose about.
+        *text* is what the user wrote after the command, and may be empty but for `ask`: it is the first message. Agent
+        *agent_name* answers it as `send_message` says. NotFoundError for a key no chat has, or a name no agent has;
+        InvalidOperationError for `ask` with no text, for a chat with no messages, or one in the trash, and for `wrapup`
+        while an agent writes in the chat: the text of the chat lacks its answer, and it may still change the files to
+        propose about.
         """
+        if command == SideChatCommand.ASK and not text.strip():
+            raise InvalidOperationError("write the question after /ask")
         # Held from the check to the start of the thread: an answer that is `writing` in the database is in `_writings`.
         with self._lock:
             with self.core.db.transaction() as conn:

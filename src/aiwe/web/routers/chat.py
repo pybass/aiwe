@@ -101,10 +101,17 @@ def create_router(api: Api) -> APIRouter:  # noqa: PLR0915 -- the routes of a pa
             "picked_name": start_name if any(agent.name == start_name for agent in open_agents) else None,
             # The models a dictation can use now. With none the form has no microphone.
             "speech_models": api.list_speech_models(current_user),
-            # What the agent tells, by command.
+            # By command: what the agent tells, and the hint of the form while its text starts with the command.
             "commands": {
-                SideChatCommand.SUMMARY: "What the chat is about",
-                SideChatCommand.WRAPUP: "What to save and clean up before you finish the chat",
+                SideChatCommand.ASK: (
+                    "The answer to any question, apart from the chat",
+                    "Write your question. Neither it nor the answer gets into the chat.",
+                ),
+                SideChatCommand.SUMMARY: ("What the chat is about", "Add what the agent must look at, or just press Run."),
+                SideChatCommand.WRAPUP: (
+                    "What to save and clean up before you finish the chat",
+                    "Add what the agent must look at, or just press Run.",
+                ),
             },
         }
 

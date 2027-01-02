@@ -1,5 +1,5 @@
 {#- The page of a side chat, `side_chat`: its messages, each with the answer to it, and the form that writes the next one to
-    its agent. `main_chat` is the chat it is about: the bar over the form leads back to it, and so does the path in the
+    its agent. `main_chat` is the chat it was opened in: the bar over the form leads back to it, and so does the path in the
     header. `can_write` says whether the role of the user lets them write here, `agent_open` whether the agent is open to
     them: without one of the two, and while the main chat is in the trash, a line stands in place of the form. The menu in
     the bar deletes the side chat, for a user whose role lets them write, with an agent that is not open to them too. The
@@ -57,7 +57,7 @@
 <p class="muted">{{ side_chat.agent_name }} is not open to you, so you cannot write here.</p>
 {% else %}
 <form class="compose" hx-post="{{ url }}/messages" hx-swap="none" hx-sync="drop">
-  <textarea name="text" required placeholder="Write to {{ side_chat.agent_name }} about this chat." aria-label="Message"></textarea>
+  <textarea name="text" required placeholder="Write to {{ side_chat.agent_name }}." aria-label="Message"></textarea>
   <div class="line">
     <span class="muted">Nothing said here gets into the chat.</span>
     <button class="primary">Send</button>

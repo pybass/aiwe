@@ -443,13 +443,14 @@ class Proposal:
 class SideChatCommand(StrEnum):
     """What a user may run on a chat, as `/<command>` in its form: each opens a side chat."""
 
+    ASK = "ask"  # the agent answers a question of the user that came up in the chat and need not be about it
     SUMMARY = "summary"  # the agent tells in short what the chat is about
     WRAPUP = "wrapup"  # the agent proposes what to save to files and what to clean up, before the chat is finished
 
 
 @dataclass(frozen=True)
 class SideChat:
-    """A talk with one agent about a chat, its main chat, and apart from it: a row in `side_chats`."""
+    """A talk with one agent beside a chat, its main chat, and apart from it: a row in `side_chats`."""
 
     project_dirname: str
     chat_number: int  # the main chat

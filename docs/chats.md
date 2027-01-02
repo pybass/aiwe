@@ -106,8 +106,11 @@ of a sound. How agents write in a chat is in [agents-work.md](agents-work.md).
 
 ## Commands and side chats
 
-- A command is a text that starts with `/<command>` in the form of a chat. It gives the user help with the chat
-  itself, and puts no message in it.
+- A command is a text that starts with `/<command>` in the form of a chat. It gives the user help while they work with the
+  chat, and puts no message in it.
+- `/ask`: an agent answers a question that came up while the user was reading the chat, such as `/ask how does Presence differ
+  from Treble?`. The chat does not need the answer later. The agent reads the chat to understand the question, and answers in
+  short from the chat, the files of the project, its own knowledge or the web. `/ask` with no question is refused.
 - `/summary`: an agent tells in short what the chat is about. The text after it says what the summary must tell about,
   such as `/summary only the prices`.
 - `/wrapup`: an agent proposes what to save from the chat to files, and which files to delete or move, before the user
@@ -116,8 +119,8 @@ of a sound. How agents write in a chat is in [agents-work.md](agents-work.md).
 - `/wrapup` is refused while an agent writes in the chat: the text of the chat lacks that answer, and the agent may still
   change the files that `/wrapup` would propose about.
 - The open form has a button `/` that lists the commands, each with what the agent tells. A pick writes the command into
-  the form, before the text that is there. The user then adds to it, or runs it as it is. The form of a new chat and the
-  form of a proposal have no such button.
+  the form, before the text that is there. The user then adds to it, or runs it. Only `/ask` needs a text. The form of a
+  new chat and the form of a proposal have no such button.
 - While the text starts with a command, the button of the form says `Run`, and Enter runs it. Shift+Enter starts a new
   line.
 - Any other text is a message, one with an unknown command such as `/sumary` too. The button then says `Send`, so the <!-- codespell:ignore sumary: the typo is the example -->
@@ -134,6 +137,9 @@ of a sound. How agents write in a chat is in [agents-work.md](agents-work.md).
   gives the main chat no mark, does not move it in the list, and does not reopen a finished one.
 - The bar over the form of the main chat lists its side chats, behind a button with their count. The bar of a side chat
   leads back to the main chat.
+- The way back leads to the place where the user was reading, with the messages and the talks of agents they had opened: by
+  a link to the main chat, by the deletion of the side chat, or by the Back button of the browser. A link to one message
+  leads to that message. The place is kept in the tab: from a side chat in a new tab the main chat opens at its end.
 - The access is that of the main chat: [users.md](users.md#access-to-an-agent). While the main chat is in the trash its
   side chats are only read. It cannot go there while an agent writes in one of them.
 - A writer or a manager deletes a side chat from the menu of its page, in the project chat only a manager. The agent need
@@ -244,10 +250,11 @@ of a sound. How agents write in a chat is in [agents-work.md](agents-work.md).
   text. A message of the user is shown as written.
 - An old long message is folded to its first lines, so a long chat is quick to look through. The last two answers and the
   message before them always show whole, and so do short messages.
-- The button under a folded message tells about how many lines are hidden. A click on the button or on the text shows all
-  of the message, and `Fold` in the left column folds it again. It also unfolds when a search of the browser finds a text
-  in it, or a link leads to it. The app does not keep what was unfolded: when the user sends a message or opens the page
-  again, old messages are folded.
+- The button under a folded message tells about how many lines are hidden. A click on the button or on the text shows
+  all of the message, and `Fold` in the left column folds it again. It also unfolds when a search of the browser finds a
+  text in it, or a link leads to it. When the user sends a message or opens the page again, old messages are folded.
+  Only [the way back](#commands-and-side-chats) from a side chat, or by the Back button of the browser, keeps what was
+  unfolded.
 - An answer has [players for its sounds](project-folder.md#showing-files) once it has ended. Until then it is drawn anew
   every second, and a sound would stop. So an answer of an asked agent has them once the answer it stands under has
   ended.

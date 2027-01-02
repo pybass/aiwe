@@ -234,7 +234,7 @@ CREATE TABLE proposals (
     FOREIGN KEY (project_dirname, chat_number) REFERENCES chats(project_dirname, chat_number) ON UPDATE CASCADE
 ) STRICT;
 
--- A side chat is a talk with one agent about a chat, which a command such as `/summary` opens. It is apart from that
+-- A side chat is a talk with one agent beside a chat, which a command such as `/summary` opens. It is apart from that
 -- chat, its main chat: no agent gets its messages there, and the text file of the main chat does not hold them.
 CREATE TABLE side_chats (
     -- The main chat.

@@ -11,8 +11,8 @@
 
     A text that starts with one of `commands`, such as `/summary`, runs that command in place of sending a message: the
     script then posts the text after it to another address, `data-command-url`. A form that runs none has
-    `data-no-command` in its place, which says why, and no list of the commands. `commands` gives what the agent tells
-    by the name of the command. -#}
+    `data-no-command` in its place, which says why, and no list of the commands. `commands` gives by
+    the name of the command what the agent tells, and the hint to show under the text. -#}
 {% from "model_setting.html" import used_title %}
 {% set proposing = role == "proposer" %}
 {% set runs_commands = chat is defined and not proposing %}
@@ -59,8 +59,8 @@
   {# The top edge of the form: the script sets the height of the message by a drag on it. #}
   <div class="grip" title="Drag to change the height"></div>
   <textarea name="text" required{% if not messages %} autofocus{% endif %} placeholder="Write{% if speech_models %} or dictate{% endif %} a {{ "proposal" if proposing else "message" }}. Paste or drop files to send them with it." aria-label="{{ "Proposal" if proposing else "Message" }}"></textarea>
-  {# Shown while the text starts with a command this form runs. #}
-  <p class="hint" hidden>Add what the agent must look at, or just press Run.</p>
+  {# Shown while the text starts with a command this form runs, with the hint of that command. #}
+  <p class="hint" hidden></p>
   {# Hidden, and with no name: the script lists its files below, each with a button that takes it back, and sends them
      in parts before the form. The form then posts what names them, in `upload`. #}
   <input type="file" multiple hidden>
@@ -143,8 +143,8 @@
 {% if runs_commands %}
 {# The commands, in a box over the form. The script writes the picked one into the message. #}
 <div class="sheet commands" id="chat-commands" popover>
-  {% for command, about in commands.items() %}
-  <button type="button" data-command="{{ command }}">/{{ command }}<span class="muted">{{ about }}</span></button>
+  {% for command, (about, hint) in commands.items() %}
+  <button type="button" data-command="{{ command }}" data-hint="{{ hint }}">/{{ command }}<span class="muted">{{ about }}</span></button>
   {% endfor %}
 </div>
 {% endif %}

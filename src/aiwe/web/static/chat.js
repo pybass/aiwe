@@ -553,7 +553,9 @@
   const showButtons = () => {
     const holding = form.elements.proposal_number.value;
     send.textContent = command() ? "Run" : holding ? send.dataset.holding : sendText;
-    form.querySelector(".hint").hidden = !pickCommand || !command();
+    const hint = form.querySelector(".hint");
+    hint.hidden = !pickCommand || !command();
+    if (!hint.hidden) hint.textContent = document.querySelector(`.commands [data-command="${command()}"]`).dataset.hint;
     if (pickCommand) pickCommand.disabled = Boolean(holding);
   };
   showButtons();
@@ -588,6 +590,7 @@
     // The message is accepted, and the list that comes back holds it: the form starts anew, on the same agent and as
     // tall as its text. It gives up the focus, so it folds and the answer gets its height. After a proposal the
     // unsent text is back.
+    const ran = command();
     refused.hidden = true;
     form.classList.remove("sized");
     form.text.style.height = "";
@@ -598,7 +601,9 @@
       showButtons();
     }
     setFiles([]);
-    document.querySelector(".messages").scrollTop = 0;  // the end of the chat: the box is reversed
+    // To the end of the chat: the box is reversed. A command leaves the user where they read: they come back there from
+    // the side chat.
+    if (!ran) document.querySelector(".messages").scrollTop = 0;
     if (form.contains(document.activeElement)) document.activeElement.blur();
   });
 }

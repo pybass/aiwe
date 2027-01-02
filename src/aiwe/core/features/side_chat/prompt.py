@@ -49,8 +49,8 @@ def _text(side_chat: SideChat, message: SideMessage) -> str:
 def _side_chat_rules(side_chat: SideChat) -> str:
     """What holds in every side chat, where it differs from the `AGENTS.md` the agent also reads."""
     return (
-        f"You are in a side chat of chat {side_chat.chat_number} of this project: the user talks with you about that chat,"
-        f" and nothing said here gets into it. Its text is in `.aiwe/chats/{side_chat.chat_number}.txt`, without an answer"
+        f"You are in a side chat of chat {side_chat.chat_number} of this project: the user talks with you apart from that"
+        f" chat, and nothing said here gets into it. Its text is in `.aiwe/chats/{side_chat.chat_number}.txt`, without an answer"
         " that is still being written. Read that file whole, from the first line to the last: the rule to search a chat"
         " file and not to read it whole does not hold for it. Read it again when the user asks about something newer.\n\n"
         "Change the files of the project only when the user asks for it in this side chat, such as to save a text to a"
@@ -62,6 +62,13 @@ def _side_chat_rules(side_chat: SideChat) -> str:
 def _command_task(side_chat: SideChat) -> str:
     """What the command that opened *side_chat* asks of the agent, with the text the user wrote after it."""
     match side_chat.command:
+        case SideChatCommand.ASK:
+            task = (
+                "Answer the question of the user below. It came up while they were reading the chat, but it need not be about"
+                " the chat: answer from the chat, the files of the project, your own knowledge or the web, as the question"
+                " needs. If it may mean several things in the chat, say which one you took. Keep the answer short. Write in"
+                " the language of the question, unless the rules of this server or project name another."
+            )
         case SideChatCommand.SUMMARY:
             if side_chat.first_text:
                 task = "Sum up the chat for the user, in short. Tell only what the user asks for below."

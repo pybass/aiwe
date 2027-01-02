@@ -1,5 +1,6 @@
 // The script that folds the old long messages of a chat to their first lines, and opens what a button in the left column of a
-// message names. It runs where its tag stands, after the messages. The style sheet says how much of a folded message shows.
+// message names. It also brings the user back to the place where they read. It runs where its tag stands, after the messages.
+// The style sheet says how much of a folded message shows.
 {
   const box = document.querySelector(".messages");
   const textOf = (message) => message.querySelector(":scope > .body > :is(.text, .markdown)");
@@ -77,5 +78,50 @@
   window.addEventListener("hashchange", () => {
     const message = linked();
     if (message?.matches(".folded-message")) setFolded(message, false);
+  });
+
+  // The place where the user reads: the first message in view, how far it stands from the top of the box, and what was open.
+  // The tab keeps it when they leave the page. It counts from a message: an agent may write more meanwhile.
+  const placeKey = `place:${location.pathname}`;
+  const topInBox = (message) => message.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  window.addEventListener("pagehide", () => {
+    const messages = [...box.querySelectorAll(".message")];
+    const first = messages.find((message) => topInBox(message) + message.offsetHeight > 0);
+    sessionStorage.setItem(placeKey, JSON.stringify({
+      message: first?.id,  // none when only proposals are in view: they stand at the end, where the page opens
+      top: first && topInBox(first),
+      unfolded: messages.filter((message) => !message.matches(".folded-message")).map((message) => message.id),
+      // A talk shows with no button while the agent writes, and would be hidden once the answer has ended.
+      talks: [...box.querySelectorAll(".talk:not([hidden])")].map((talk) => talk.id),
+    }));
+  });
+  // The way back is a link or a deletion in a side chat of this chat, or the Back button of the browser. Any other way, and a
+  // link to one message, leads where it says. Done once the form stands under the box: it takes a part of its height.
+  document.addEventListener("DOMContentLoaded", () => {
+    const place = JSON.parse(sessionStorage.getItem(placeKey));
+    sessionStorage.removeItem(placeKey);
+    const { type } = performance.getEntriesByType("navigation")[0];
+    const fromSideChat = document.referrer.startsWith(`${location.origin}${location.pathname}/side-chats/`);
+    if (!place || !(type === "back_forward" || (type === "navigate" && fromSideChat && !location.hash))) return;
+    for (const message of box.querySelectorAll(".folded-message")) {
+      if (place.unfolded.includes(message.id)) setFolded(message, false);
+    }
+    for (const opener of box.querySelectorAll("[aria-controls][aria-expanded=false]")) {
+      if (place.talks.includes(opener.getAttribute("aria-controls"))) opener.click();
+    }
+    const first = document.getElementById(place.message);
+    if (!first) return;
+    const stand = () => { box.scrollTop += topInBox(first) - place.top; };
+    stand();
+    // An image has no height until it has come, so once more then, unless the user has moved on.
+    const moved = new AbortController();
+    for (const act of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+      window.addEventListener(act, () => moved.abort(), { once: true, signal: moved.signal });
+    }
+    window.addEventListener("load", () => { stand(); moved.abort(); }, { signal: moved.signal });
+  });
+  // The Back button may bring the page as it was left: its bar then lacks the side chat opened meanwhile.
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) document.body.dispatchEvent(new Event("chats"));
   });
 }
