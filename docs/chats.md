@@ -2,8 +2,8 @@
 
 How chats behave in aiwe, in detail: how a chat is made, their titles, the project chat, the agent a chat
 starts on, the form that sends a message, the bar over it, commands and side chats, dictation, their list, how a
-chat is finished, the trash, how a chat shows its messages, and the links to a chat and to a message. How agents
-write in a chat is in [agents-work.md](agents-work.md).
+chat is finished, the trash, how a chat shows its messages, and the links to a chat, to a message and to a moment
+of a sound. How agents write in a chat is in [agents-work.md](agents-work.md).
 
 ## Creating a chat
 
@@ -231,6 +231,9 @@ write in a chat is in [agents-work.md](agents-work.md).
   its CLI gives it now, such as `Opus 5.5`; a model the CLI no longer lists shows by its exact name.
 - The chat shows the text of an agent as Markdown, with every line break kept and its raw HTML as
   text. A message of the user is shown as written.
+- An answer has [players for its sounds](project-folder.md#showing-files) once it has ended. Until then it is drawn anew
+  every second, and a sound would stop. So an answer of an asked agent has them once the answer it stands under has
+  ended.
 - A table is as wide as its text needs, up to the whole width of the page. One that is still wider scrolls sideways
   by itself, and the page stays still.
 - On a phone each row of a table of three columns or more is shown as a block: the first cell as its heading,
@@ -255,5 +258,7 @@ write in a chat is in [agents-work.md](agents-work.md).
   stands in the text, in an answer and in a file of the project where it is a Markdown link. The app
   looks up no chat: a link to a chat that is not there leads to a page that says so.
 - A link to a message opens the chat at that message, which is marked.
+- A path of a sound with a moment, such as `audio/gain.mp3#t=4.1`, is a link too in a message of the user and in a
+  proposal. It opens the page of the sound at that moment. A space in the path is written as `%20`.
 - In the text of a message, a link to a chat and a link to a file of the project each have an icon. A
   link to another site has none.

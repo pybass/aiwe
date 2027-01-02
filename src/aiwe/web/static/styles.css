@@ -1549,6 +1549,39 @@ body:has(.shell) main {
   max-width: 100%;
 }
 
+/* A sound player with the button that copies a link to its moment. */
+.player {
+  display: flex;
+  gap: .35rem;
+  align-items: center;
+  max-width: 28rem;
+  margin-top: .35rem;
+}
+
+/* The edge: without it the player of a browser is as pale as the page. */
+.player audio {
+  flex: 1;
+  min-width: 0;
+  height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+}
+
+/* A link to a sound with its player under it, in place of a paragraph. */
+.sound {
+  margin-block: 1em;
+}
+
+li > .sound {
+  margin-block: 0 .75rem;
+}
+
+/* On the page of a sound. */
+.page > .player {
+  max-width: var(--text);
+  margin-inline: auto;
+}
+
 /* A PDF takes the height of the page. */
 .page:has(> iframe) {
   display: flex;
@@ -1713,8 +1746,8 @@ body:has(.shell) main {
   white-space: pre-wrap;
 }
 
-/* The button that copies the link to a message stays quiet: a link, then a tick once it has copied. On an answer it
-   stands after the name of the agent. */
+/* The button that copies the link to a message, or to a moment of a sound, stays quiet: a link, then a tick once it has
+   copied. On an answer it stands after the name of the agent. */
 .copy-link {
   padding: .1rem .35rem;
   border: 0;

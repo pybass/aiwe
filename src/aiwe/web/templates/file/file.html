@@ -4,11 +4,14 @@
 {% set raw = "/projects/" ~ project.dirname ~ "/raw/" ~ (file.path | urlencode) %}
 {% if file.kind == "markdown" %}
 {# Safe: the filter shows raw HTML of the file as text. #}
-<div class="markdown">{{ file.text | markdown(project.dirname, file.path) | safe }}</div>
+<div class="markdown">{{ file.text | markdown(project.dirname, file.path, players=true) | safe }}</div>
 {% elif file.kind == "image" %}
 <img src="{{ raw }}" alt="">
 {% elif file.kind == "pdf" %}
 <iframe src="{{ raw }}" title="{{ file.path }}"></iframe>
+{% elif file.kind == "sound" %}
+{# `sound.js` starts it at the moment the address names. #}
+{% with project_dirname = project.dirname, path = file.path, moment = none %}{% include "file/sound_player.html" %}{% endwith %}
 {% elif file.kind == "text" %}
 <pre>{{ file.text }}</pre>
 {% else %}

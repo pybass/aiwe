@@ -392,8 +392,8 @@ def js(args: argparse.Namespace) -> None:
     """Open each page in headless Chrome and print what its expression gives, as JSON.
 
     The pairs of a path and an expression run one after another in the same tab, so what one left in the
-    browser is there for the next. The errors of the page go to stderr. A promise is awaited, so an async
-    function can click, wait and read:
+    browser is there for the next. An expression runs as if the user had clicked, so it may play a sound. The
+    errors of the page go to stderr. A promise is awaited, so an async function can click, wait and read:
       (async () => { ...; await new Promise(r => setTimeout(r, 2000)); return x })()
     """
     if len(args.step) % 2:
@@ -413,7 +413,9 @@ def js(args: argparse.Namespace) -> None:
                 if "errorText" in navigation:
                     sys.exit(f"{path}: {navigation['errorText']}")
                 chrome.wait("Page.loadEventFired")
-                result = chrome.call("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
+                result = chrome.call(
+                    "Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True, userGesture=True
+                )
                 if "exceptionDetails" in result:
                     sys.exit(f"the expression threw: {_thrown(result['exceptionDetails'])}")
                 sys.stdout.write(json.dumps(result["result"].get("value"), ensure_ascii=False, indent=2) + "\n")

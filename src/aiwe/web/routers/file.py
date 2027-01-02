@@ -5,6 +5,7 @@ from fastapi.requests import Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from aiwe.core.api import Api
+from aiwe.core.features.file.folder import SOUND_TYPES
 from aiwe.web.project_frame import project_frame, refresh_panes, shows_all_files
 from aiwe.web.templating import templates
 
@@ -39,7 +40,7 @@ def create_router(api: Api) -> APIRouter:
 
     @router.get("/raw/{path:path}")
     def file_raw(request: Request, project_dirname: str, path: str) -> FileResponse:
-        """The bytes of one file: for an image, a PDF, or a download. The media type comes from the file name."""
+        """The bytes of one file: for an image, a PDF, a sound, or a download. The media type comes from the file name."""
         file_path = api.get_file_path(request.state.user, project_dirname, path)
         # A file opened by itself must run no script: a tricked agent may write an `.html` or `.svg` that acts in the
         # app as the user. Without `no-cache` a browser guesses how long the file stays fresh, and may show an old
@@ -48,7 +49,7 @@ def create_router(api: Api) -> APIRouter:
         # A browser shows no PDF in a sandbox, and the scripts of a PDF stay in its viewer.
         if file_path.suffix.lower() != ".pdf":
             headers["Content-Security-Policy"] = "sandbox"
-        return FileResponse(file_path, headers=headers)
+        return FileResponse(file_path, headers=headers, media_type=SOUND_TYPES.get(file_path.suffix.lower()))
 
     @router.get("/menu/{path:path}", response_class=HTMLResponse)
     def file_menu(request: Request, project_dirname: str, path: str, shown: bool = False) -> HTMLResponse:

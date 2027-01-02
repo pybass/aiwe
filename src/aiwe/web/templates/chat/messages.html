@@ -26,7 +26,7 @@
       {% set own = role == "proposer" and proposal.username == request.state.user.username %}
       <li class="proposal" data-proposal="{{ proposal.proposal_number }}">
         <div class="meta"><b>{{ proposal.username }}</b> <span class="muted">proposes · <time datetime="{{ proposal.created_at.isoformat() }}">{{ proposal.created_at | age }}</time></span></div>
-        <div class="text">{{ proposal.text | chat_links(chat.project_dirname) | safe }}</div>
+        <div class="text">{{ proposal.text | user_text(chat.project_dirname) | safe }}</div>
         {% for path in proposal.attachments %}
         <div><a href="/projects/{{ chat.project_dirname }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
         {% endfor %}

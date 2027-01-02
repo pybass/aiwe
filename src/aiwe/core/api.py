@@ -305,7 +305,8 @@ class Api:
         """The file *path* of project *project_dirname*: how to show it, its size, and its text when shown as text. Reader.
 
         The end of the name gives the kind: `.md` is `markdown`; `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` and `.svg`
-        are `image`; `.pdf` is `pdf`; any other is `text`. Only `markdown` and `text` come with the text. Such a
+        are `image`; `.pdf` is `pdf`; `.mp3`, `.m4a`, `.aac`, `.wav`, `.flac`, `.ogg`, `.oga` and `.opus` are `sound`; any
+        other is `text`. Only `markdown` and `text` come with the text. Such a
         file over 2 MB, or one that is not UTF-8, is `binary` and has no text: a client can only hand it over through
         `get_file_path`. The text is whatever an agent wrote: a client that shows it must not let it run as HTML.
         `modified_at` is when the content last changed; for a file of `.aiwe/uploads/` that is when it was sent.

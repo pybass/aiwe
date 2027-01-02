@@ -2,13 +2,14 @@
     done so far, while it writes. `model_titles` gives the title of a model by its name. While the agent writes, the answer
     fetches itself again every second, and `can_write` gives the button that stops the agent.
 
-    The text of the agent is shown as Markdown. Safe: the filter shows its raw HTML as text. -#}
+    The text of the agent is shown as Markdown. Safe: the filter shows its raw HTML as text. An
+    answer shows its sound players once it has ended: drawn anew every second, a sound would stop. -#}
 {% set url = "/projects/" ~ message.project_dirname ~ "/chats/" ~ message.chat_number ~ "/side-chats/" ~ message.side_chat_number ~ "/messages/" ~ message.side_message_number %}
 {% set writing = message.status == "writing" %}
 <li class="message"{% if writing %} hx-get="{{ url }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
   <div class="meta"><b>{{ side_chat.agent_name }}</b>{% if message.model %} <span class="muted">{{ model_titles.get(message.model, message.model) }}{% if message.effort %} · {{ message.effort }}{% endif %}</span>{% endif %}</div>
   {% if message.answer is not none %}
-  <div class="markdown">{{ message.answer | markdown(message.project_dirname) | safe }}</div>
+  <div class="markdown">{{ message.answer | markdown(message.project_dirname, players=not writing) | safe }}</div>
   {% endif %}
   {% if writing %}
   {% for step in steps[message.side_message_number] %}

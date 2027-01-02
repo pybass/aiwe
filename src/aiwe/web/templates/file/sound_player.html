@@ -1,0 +1,4 @@
+{#- The player of a sound file, from `project_dirname`, `path`, the path of the file, and `moment`: the seconds it starts
+    at, as a text, or none. The page of a sound includes it, and the filter `markdown` puts it under a link. The button
+    copies the path with the moment the player stands at: `sound.js` writes both into it at the click. -#}
+<div class="player"><audio controls preload="metadata" src="/projects/{{ project_dirname }}/raw/{{ path | urlencode }}{% if moment %}#t={{ moment }}{% endif %}" data-path="{{ path }}"></audio><button type="button" class="copy-link" data-copy="" title="Copy link at this moment" aria-label="Copy link at this moment"><svg aria-hidden="true"><use href="#icon-link"/></svg><svg aria-hidden="true"><use href="#icon-finish"/></svg></button></div>

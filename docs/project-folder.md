@@ -191,6 +191,16 @@ first chat file.
   is lost. An upload or a draft is outside the history and gone for good. The app asks before it
   deletes, and says of a file of `.aiwe` that it cannot be brought back.
 - A message that named a deleted file keeps the path, which then leads nowhere.
+- A sound file, such as `.mp3` or `.wav`, has a page with a player. In a Markdown file a link to a sound of the project
+  that stands alone in a paragraph or a list item has a player under it. A link inside a sentence stays a link. The
+  same holds [in a chat](chats.md#showing-messages).
+- A sound that starts pauses the one that plays.
+- A link to a sound may end with a moment in seconds: `audio/gain.mp3#t=4.1`. A click plays the player of that sound in
+  the same text from there. With no such player it opens the page of the sound, at that moment. A player under such a link
+  starts there too.
+- A button beside a player copies the path of the sound with the moment the player stands at. The path starts at the
+  project folder, as a user gives it to an agent: [Links](chats.md#links). A space in it is copied as `%20`.
+  As a link in a Markdown file of a subfolder it needs a `/` in front.
 - A project file may come from a tricked agent. Markdown is shown with its raw HTML as text, and a
   file opened by itself is served in a sandbox, so that neither runs a script.
 - A page loads images only from the app. An image from another site could carry the user's data

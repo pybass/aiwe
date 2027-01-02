@@ -22,7 +22,7 @@
   <ul>
     {% for message in messages %}
     {# The text after the command alone would not tell what the user asked: the first message shows the command too. #}
-    <li class="message mine"><div class="text">{{ (side_chat.shown_title if loop.first else message.text) | chat_links(project.dirname) | safe }}</div></li>
+    <li class="message mine"><div class="text">{{ (side_chat.shown_title if loop.first else message.text) | user_text(project.dirname) | safe }}</div></li>
     {% include "side_chat/answer.html" %}
     {% endfor %}
   </ul>

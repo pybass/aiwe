@@ -61,68 +61,72 @@ The cases use three agents:
 17. **A file nobody needs.** A kid sent five photos with a proposal, two of them by mistake. The
     parent deletes the two, then sends the proposal.
 
+18. **Listen and compare.** The music project has short sounds of a guitar. The user opens a chapter and plays them
+    there, one after another. At 4 seconds something buzzes. The user copies the link to this moment: "Claude, what
+    buzzes at `audio/gain.mp3#t=4.1`?"
+
 ## Sharing a project
 
-18. **Read together.** A user opens the project with health notes to another user, to read. That
+19. **Read together.** A user opens the project with health notes to another user, to read. That
     user sees its chats and files, and cannot write there.
-19. **Work together.** A user opens the trips project to another user as a writer. Both write to
+20. **Work together.** A user opens the trips project to another user as a writer. Both write to
     agents there. Only the first user changes who may open the project.
-20. **A shared tablet.** The admin makes a user for the tablet, who may not create projects. Two
+21. **A shared tablet.** The admin makes a user for the tablet, who may not create projects. Two
     projects are opened to it, to read. The kids read them and can change nothing.
-21. **Take it back.** A manager of the project removes another user from it. That user no
+22. **Take it back.** A manager of the project removes another user from it. That user no
     longer sees it.
 
 ## Chats
 
-22. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. A manager of the
+23. **A chat nobody needs.** A chat was only a test, or the agent went wrong there. A manager of the
     project puts it in the trash: it leaves the list, and agents no longer read it. The manager can
     take it back.
-23. **Point to another chat.** In a new chat the user pastes a link: "We chose the boiler in
+24. **Point to another chat.** In a new chat the user pastes a link: "We chose the boiler in
     `chats/12`. Claude, find the prices there." Claude reads that chat. The user clicks the link to
     open it.
-24. **Point to one message.** The user copies the link to one answer: "Claude, save the table from
+25. **Point to one message.** The user copies the link to one answer: "Claude, save the table from
     `chats/12#345` to a file." Claude reads that answer, not the whole chat.
-25. **Work on the project itself.** A manager of the trips project opens the Project chat, the chat of
+26. **Work on the project itself.** A manager of the trips project opens the Project chat, the chat of
     the project itself: "Claude, add a rule: give prices in euros." The request does not land in a chat about hotels.
-26. **Keep a chat at hand.** The music project has 30 chats. For weeks the user works in two of them,
+27. **Keep a chat at hand.** The music project has 30 chats. For weeks the user works in two of them,
     about a new guitar and about its sound. The user pins both. They stay at the top of the list for
     everyone in the project, and new chats go below them.
-27. **A settled matter.** The user asked which guitar strings to buy, and now knows. They press Finish, and
+28. **A settled matter.** The user asked which guitar strings to buy, and now knows. They press Finish, and
     the chat leaves the list of open chats. A month later they write there again, and the chat is open again.
 
-28. **What was this chat about?** The boiler chat is long, and the user forgot most of it. They write
+29. **What was this chat about?** The boiler chat is long, and the user forgot most of it. They write
     `/summary only the prices` there. An agent answers apart from the chat, so the chat stays about boilers. The user
     goes on there: "Add what we decided, and save it to `boiler.md`."
-29. **Nothing lost, nothing left over.** The boiler is bought, and the user is about to finish the chat. They write
+30. **Nothing lost, nothing left over.** The boiler is bought, and the user is about to finish the chat. They write
     `/wrapup` there. An agent proposes: 1, save the model and the date of the service to `boiler.md`; 2, delete three old
     drafts. The user answers: "1 and 2, but keep the newest of the three." The agent does that and shows what it wrote.
 
 ## Rules for agents
 
-30. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule for all
+31. **A rule for all projects.** The admin writes in the system project: "Claude, add a rule for all
     projects: answer in Russian." From then on every agent follows it in every project.
-31. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
+32. **A rule for one project.** A user writes in the recipes project: "Claude, add a rule: give
     weights in grams." From then on every agent follows it in that project.
 
 ## Agents and subscriptions
 
-32. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
+33. **An agent for its owner.** One user pays for Claude, another for Codex. The admin opens Claude
     to the first user and Codex to the second. Each writes only to their own agent. Both read all
     the answers.
-33. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
+34. **Ask through another user.** A kid has no subscription. In the homework project the kid writes
     a proposal: "Explain fractions with pizza." A parent reads it and sends it to Claude as their
     own message. The kid reads the answer.
-34. **Change before sending.** The parent makes the proposal clearer first, then sends it.
-35. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
+35. **Change before sending.** The parent makes the proposal clearer first, then sends it.
+36. **Decline.** The parent does not want to send a proposal. They decline it, and it is gone.
 
 ## Projects
 
-36. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
+37. **A new title.** The project `italy-2026` grew into all the trips of the family. The user gives it
     the title "Trips" and changes its folder name to `trips`. The files and the chats stay, and the agents
     remember their work.
 
 ## taskwe
 
-37. **A task by voice.** In taskwe, the task manager of the family, a user says: "Remind me to buy milk on
+38. **A task by voice.** In taskwe, the task manager of the family, a user says: "Remind me to buy milk on
     Friday." Their agent saves a draft of the task. "No, on Saturday." The agent corrects the draft. It sees
     the tasks this user may see, and nothing of the projects in aiwe.

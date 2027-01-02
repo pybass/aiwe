@@ -16,6 +16,18 @@ from pathlib import Path
 from aiwe.core.errors import InvalidOperationError, NotFoundError
 
 UPLOADS_DIR = ".aiwe/uploads"  # from the project folder: the files users sent with their messages
+# The suffix of each sound file the app plays, and its media type. Python would guess the type by the files of the server:
+# on a Mac it gives `audio/mp4a-latm` for `.m4a`, which a browser may refuse to play.
+SOUND_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".wav": "audio/wav",
+    ".flac": "audio/flac",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+}
 
 
 class Special(StrEnum):
@@ -95,6 +107,7 @@ class FileKind(StrEnum):
 
     MARKDOWN = "markdown"
     IMAGE = "image"
+    SOUND = "sound"
     PDF = "pdf"
     TEXT = "text"
     BINARY = "binary"  # no way to show it: the user may only download it
@@ -286,4 +299,5 @@ _KIND_BY_SUFFIX = {
     ".webp": FileKind.IMAGE,
     ".svg": FileKind.IMAGE,
     ".pdf": FileKind.PDF,
+    **dict.fromkeys(SOUND_TYPES, FileKind.SOUND),
 }

@@ -14,7 +14,7 @@
 
     The text of an agent is shown as Markdown; a relative link in it leads to a file of the project, from the project
     folder, or to a chat. Safe: the filter shows its raw HTML as text. The text of the user is shown as written, with
-    the links to chats in it. Safe: the filter escapes it.
+    the links in it to chats and to moments of sounds. Safe: the filter escapes it.
 
     The id of the item is the number of the message: the address of the page that ends with it stands at the message. -#}
 {#- The button that copies the link to message `message_number` of the chat, as an agent takes it in a message.
@@ -24,11 +24,12 @@
 {%- endmacro %}
 {#- What an answer to the user and an answer to a question both show: the agent, the text, and the steps so far.
     `linked` gives the button that copies the link, once the answer has ended: the text file of the chat lacks an
-    answer that is still written. -#}
-{% macro answer_parts(answer, linked=false) %}
+    answer that is still written. `players` gives the sound players: not inside an item that is drawn anew every second,
+    where a sound would stop. -#}
+{% macro answer_parts(answer, players, linked=false) %}
   <div class="meta"><b>{{ answer.agent_name }}</b>{% if answer.model %} <span class="muted">{{ model_titles[answer.agent_name].get(answer.model, answer.model) }}{% if answer.effort %} · {{ answer.effort }}{% endif %}</span>{% endif %}{% if linked and answer.status != "writing" %} {{ link_button(answer.message_number) }}{% endif %}</div>
   {% if answer.text is not none %}
-  <div class="markdown">{{ answer.text | markdown(chat.project_dirname) | safe }}</div>
+  <div class="markdown">{{ answer.text | markdown(chat.project_dirname, players=players) | safe }}</div>
   {% endif %}
   {% if answer.status == "writing" %}
   {% for step in steps[answer.message_number] %}
@@ -48,13 +49,13 @@
   {% if message.added_to_message_number %}
   <div class="meta muted">added to the answer of {{ writers[message.added_to_message_number] }}</div>
   {% endif %}
-  <div class="text">{{ message.text | chat_links(chat.project_dirname) | safe }}</div>
+  <div class="text">{{ message.text | user_text(chat.project_dirname) | safe }}</div>
   {# A link leads nowhere once an agent has moved the file into the project. #}
   {% for path in message.attachments %}
   <div><a href="/projects/{{ chat.project_dirname }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
   {% endfor %}
   {% else %}
-  {{ answer_parts(message, linked=true) }}
+  {{ answer_parts(message, players=not writing, linked=true) }}
   {% if talks[message.message_number] %}
   {# Open while the agent writes: the answer is drawn anew every second, and a fold the user opened would close. #}
   <details class="talk"{% if writing %} open{% endif %}>
@@ -62,7 +63,7 @@
     {% for part in talks[message.message_number] %}
     <div class="meta"><b>{{ message.agent_name }}</b> <span class="muted">asked</span></div>
     <div class="markdown">{{ part.question | markdown(chat.project_dirname) | safe }}</div>
-    {{ answer_parts(part) }}
+    {{ answer_parts(part, players=not writing) }}
     {% if part.status == "writing" %}
     <div class="muted">Writing… {{ part.created_at | elapsed }}</div>
     {% elif part.error %}

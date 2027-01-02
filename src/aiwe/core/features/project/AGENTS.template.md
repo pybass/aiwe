@@ -49,6 +49,8 @@ Add no rule on your own. Report each change. These rules do not change the app's
 - Only your final text stays in the chat. Include everything the user needs there.
 - Link files with project-relative paths: `[menu.pdf](food/menu.pdf)`.
   Show images as `![plan](garden/plan.png)`. Encode spaces as `%20`.
+- To show a player, put a link to a sound alone in a paragraph or a list item: `[Clean tone](audio/clean.mp3)`.
+  Add `#t=<seconds>` to start at a moment: `audio/clean.mp3#t=4.1`.
 - Before answering, wait for or stop every command you started, including preview servers.
   A running one may hold your answer back, and you may not be woken when it ends.
 
