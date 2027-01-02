@@ -467,8 +467,7 @@ summary.row::-webkit-details-marker {
   padding: .45rem 1rem;
 }
 
-.row b,
-.projects b {
+.row b {
   font-weight: 600;
 }
 
@@ -562,71 +561,133 @@ td.end {
   white-space: nowrap;
 }
 
-/* The page of the projects: its title, and the list in a sheet. It is wider than other pages: a project and its last
-   chats stand side by side. */
+/* The page of the projects. Like a message of a chat, a project has two columns: what is about it at the left, its chats
+   at the right. */
 main:has(> .projects) {
-  max-width: 64rem;
+  max-width: 61rem;
 }
 
 .projects {
   margin-top: 1.5rem;
 }
 
-/* A project, and beside it its last chats. The chats start in one column down the list. */
-.projects .rows > li {
+/* The title of the page stands in line with the right column: the room of a project at its side, its left column and the
+   gap. */
+.projects > :is(.head, p) {
+  margin-bottom: 1.25rem;
+  padding: 0 1rem 0 12.35rem;
+}
+
+.projects > ul {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28rem;
-  gap: 1.5rem;
-  padding: .8rem 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* What a project is, under its name. */
-.projects .about {
-  font-size: .9rem;
+.projects > ul > li {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 1.35rem;
+  padding: .7rem 1rem;
+  border-radius: .5rem;
 }
 
-/* The users of a project, each after the icon of their role: a small line under what the project is. */
-.projects .users {
+/* A project where one of the chats shown has a mark is a band, so the eye finds what is new. */
+.projects > ul > li:has(.mark) {
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+}
+
+/* The left column: the name of the project, and under it a short line for each thing about it. */
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  align-items: flex-end;
+  font-size: .85rem;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.project h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.project h2 a {
+  color: var(--ink);
+}
+
+/* The link that adds a chat stays quiet: every project has one. */
+.project .add {
+  color: inherit;
+}
+
+.project .add:hover {
+  color: var(--accent);
+}
+
+/* The other users of a project, each after the icon of their role. */
+.project .users {
   display: flex;
   flex-wrap: wrap;
-  gap: .1rem .8rem;
-  margin-top: .25rem;
-  font-size: .8rem;
+  gap: .1rem .7rem;
+  justify-content: flex-end;
 }
 
-.projects .users span {
+.project .users span {
   display: flex;
   gap: .25rem;
   align-items: center;
 }
 
-.projects .users svg {
+.project .users svg {
   flex: none;
-  height: .875rem;
+  height: .8rem;
   fill: currentColor;
 }
 
-/* The last chats of a project, one line each. The room at the left is for the mark of a chat, so the titles start
-   in one line, with a mark or without. */
+/* What a project is, over its chats. */
+.projects .about {
+  margin: 0 0 .3rem;
+  font-size: .95rem;
+  line-height: 1.5rem;
+}
+
+/* The last chats of a project, one line each. */
 .last-chats {
   display: grid;
-  /* Without the zero minimum a long title makes the column as wide as itself, past the edge of the sheet. */
+  /* Without the zero minimum a long title makes the column as wide as itself, past the edge of the page. */
   grid-template-columns: minmax(0, 1fr);
-  gap: .2rem;
   margin: 0;
-  padding: 0 0 0 1.05rem;
+  padding: 0;
   list-style: none;
 }
 
+/* A row reaches past its text at both sides, so its fill has room around the text. */
 .last-chats li {
   display: flex;
+  position: relative;
   align-items: center;
+  margin: 0 -.6rem;
+  padding: .15rem .6rem;
+  border-radius: .4rem;
 }
 
-/* The mark stands in the room at the left, which is as wide as the mark and the gap after it. */
+.last-chats li:has(a):hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+/* Over the link, which covers the row: the pointer on the mark shows what it means. */
 .last-chats .mark {
+  position: relative;
+  z-index: 1;
   flex: none;
-  margin: 0 .5rem 0 -1.05rem;
+  margin-right: .5rem;
 }
 
 /* The title of a chat, in the colour of the text as in the chats pane. A long one is cut short. */
@@ -639,53 +700,63 @@ main:has(> .projects) {
   white-space: nowrap;
 }
 
+.last-chats a:hover {
+  text-decoration: none;
+}
+
+/* The link takes the clicks of the whole row. */
+.last-chats a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
 .last-chats a.muted {
   color: var(--muted);
 }
 
 .last-chats time {
-  margin-left: .5rem;
+  margin-left: 1rem;
   font-size: .8rem;
   white-space: nowrap;
 }
 
-/* The link that adds a chat is no title: it keeps the colour of a link and its own width, and stays smaller. */
-.last-chats .add {
-  flex: none;
-  color: var(--accent);
-  font-size: .9rem;
-}
-
-/* On a phone a project stands over its last chats. A finger needs a taller target than a pointer, so a tap anywhere
-   on a project opens it, and a tap anywhere on the line of a chat opens the chat. */
+/* On a phone the left column is a line over the chats, and a band reaches the edges of the window. A finger needs a
+   taller target than a pointer, so a tap anywhere on that line opens the project. */
 @media (max-width: 40rem) {
-  .projects .rows > li {
+  .projects > :is(.head, p) {
+    padding: 0;
+  }
+
+  .projects > ul > li {
     display: block;
-    padding: .2rem 1rem .35rem;
+    margin-inline: -1rem;
+    border-radius: 0;
   }
 
-  .projects .rows > li > div {
+  .project {
     position: relative;
-    padding: .6rem 0;
+    flex-flow: row wrap;
+    gap: .1rem .8rem;
+    align-items: baseline;
+    text-align: left;
   }
 
-  .last-chats {
-    gap: 0;
-  }
-
-  /* The line over a chat starts at its title: the line between two projects runs from edge to edge. */
-  .last-chats li {
-    position: relative;
-    min-height: 2.75rem;
-    border-top: 1px solid var(--line);
-  }
-
-  /* The link of a project and the link of a chat take the taps of the whole box they stand in. */
-  .projects .rows > li > div > a::after,
-  .last-chats a::after {
+  .project h2 a::after {
     position: absolute;
     inset: 0;
     content: "";
+  }
+
+  /* Over the link of the project, and as tall as a finger needs. */
+  .project .add {
+    position: relative;
+    margin: -.8rem 0 -.8rem auto;
+    padding: .8rem 0;
+  }
+
+  .last-chats li {
+    min-height: 2.75rem;
   }
 }
 

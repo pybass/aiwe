@@ -142,17 +142,17 @@ first chat file.
 ## Showing files
 
 - The list of projects shows each with what its `README.md` says it is: the first paragraph after the
-  title. Beside it stand its open chats where something happened last, three at most: no
+  title. Under it stand its open chats where something happened last, three at most: no
   [finished](chats.md#finishing-a-chat) one, none of the trash, and not the
   [project chat](chats.md#the-project-chat).
 - The project where something happened last comes first. A finished chat counts here, so to finish a chat
   does not move its project. A project with no chat stands by its creation.
 - A chat there shows its mark and how long ago something happened in it, as in
   [the list of chats](chats.md#the-list-of-chats). The marks are those of the moment the page was
-  loaded.
+  loaded. A project with a mark at one of the chats shown stands on a tinted band.
 - A project where the user only reads or only proposes is marked so in the list. A user who may create a
   chat in a project has a link for it there.
-- The list names every user of the project, the one who looks too, each after an icon of their
+- The list names the other users of the project, not the one who looks, each after an icon of their
   [role](users.md#access-to-a-project). Every user of the project sees the roles. Managers come first,
   readers last.
 - A page of a project takes the whole window, with the files at the left and the chats at the right. A button in
