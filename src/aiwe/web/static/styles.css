@@ -1710,10 +1710,13 @@ li > .sound {
   margin: 1rem auto auto;
 }
 
-.messages ul {
+/* The list of the messages, in the page of a side chat too, and the list of the proposals: no list inside a message. */
+.messages > ul,
+.messages > div > ul,
+.proposals > ul {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
   padding: 0;
   list-style: none;
 }
@@ -1732,6 +1735,11 @@ li > .sound {
   border: 1px solid var(--line);
   border-radius: .4rem;
   background: var(--surface);
+}
+
+/* A message of the user starts a new part of the chat: more room over it than under it. */
+.message:not(.mine) + .mine {
+  margin-top: 1.25rem;
 }
 
 .message > * + * {
@@ -1830,6 +1838,54 @@ li > .sound {
   --icon: url("/static/file-link.svg");
 }
 
+/* The Markdown of a message is closer set than that of a file: a chat is many short texts. */
+.message .markdown :is(p, ul, ol) {
+  margin-block: 0 .75rem;
+}
+
+.message .markdown :is(ul, ol) {
+  padding-left: 1.5rem;
+}
+
+/* The message is an item of a list itself, so a browser would draw the marks of a second level. */
+.message .markdown ul {
+  list-style: disc;
+}
+
+.message .markdown ul ul {
+  list-style: circle;
+}
+
+.message .markdown li + li,
+.message .markdown li > :is(ul, ol) {
+  margin-block: .25rem 0;
+}
+
+.message .markdown :is(h1, h2) {
+  margin: 1.5rem 0 .4rem;
+  font: 600 1.15rem/1.3 var(--serif);
+}
+
+.message .markdown :is(h3, h4, h5, h6) {
+  margin: 1.1rem 0 .4rem;
+  font: 600 1rem/1.4 system-ui, sans-serif;
+}
+
+.message .markdown :is(th, td) {
+  padding-block: .35rem;
+}
+
+.message .markdown :is(pre, :not(pre) > code) {
+  font-size: .9rem;
+}
+
+.message .markdown pre {
+  padding: .6rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--surface);
+}
+
 .message .markdown > :first-child {
   margin-top: 0;
 }
@@ -1856,11 +1912,61 @@ li > .sound {
   margin-top: .25rem;
 }
 
-/* The files that changed while an agent wrote, under its answer: a line above sets them off from the answer. */
+/* An old long message shows its first lines, which fade out at the end. A click on them shows the rest. */
+.folded > :is(.text, .markdown) {
+  max-height: 7.5rem;
+  overflow: hidden;
+  mask: linear-gradient(#000 50%, transparent);
+  cursor: pointer;
+}
+
+/* A table as wide as the page would be cut at the sides. */
+.folded > .markdown > .table {
+  margin-inline: 0;
+}
+
+/* The button under such a message, with an arrow before its name. While the message is unfolded and on the screen, it
+   stays at the bottom edge, over the text: at the right, where most lines have ended, and with a shadow that lifts it. */
+.unfold {
+  display: flex;
+  position: sticky;
+  bottom: .6rem;
+  gap: .35rem;
+  align-items: center;
+  margin-left: auto;
+  padding: .3rem .9rem .3rem .7rem;
+  border-radius: 1rem;
+  color: var(--accent);
+  font-size: .9rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .12);
+}
+
+.unfold::before {
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  mask: url("/static/fold.svg") center / contain no-repeat;
+  content: "";
+}
+
+.unfold:hover {
+  border-color: var(--accent);
+}
+
+/* It stands under the folded text, not over it. */
+.folded > .unfold {
+  position: static;
+  margin: .4rem 0 0;
+  box-shadow: none;
+}
+
+.folded > .unfold::before {
+  rotate: 180deg;
+}
+
+/* The files that changed while an agent wrote, under its answer. */
 .message > .changes {
-  margin-top: .75rem;
-  padding-top: .5rem;
-  border-top: 1px solid var(--line);
+  margin-top: .5rem;
   font-size: .9rem;
 }
 
@@ -1868,9 +1974,7 @@ li > .sound {
   cursor: pointer;
 }
 
-/* A plain block: the rule for the list of messages reaches every list inside it, and would space the files wide. */
 .changes ul {
-  display: block;
   margin: .25rem 0 0;
   padding: 0;
   list-style: none;

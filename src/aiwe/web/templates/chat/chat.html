@@ -9,6 +9,7 @@
 <div class="messages">
   {% include "chat/messages.html" %}
 </div>
+<script src="{{ static_with_hash('fold.js') }}"></script>
 {% include "chat/bar.html" %}
 {% if not chat.in_trash or role == "reader" %}
 {% include "chat/form.html" %}
