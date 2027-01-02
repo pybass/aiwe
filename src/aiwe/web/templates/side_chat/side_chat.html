@@ -5,6 +5,7 @@
     the bar deletes the side chat, for a user whose role lets them write, with an agent that is not open to them too. The
     rest is as `side_chat/answer.html` needs it. -#}
 {% extends "project/base.html" %}
+{% from "chat/author.html" import user_author %}
 {% from "chat_menu.html" import action_icon, panes_item, panes_menu %}
 {% block title %}{{ side_chat.shown_title }} — aiwe{% endblock %}
 {% block breadcrumb %}
@@ -22,7 +23,10 @@
   <ul>
     {% for message in messages %}
     {# The text after the command alone would not tell what the user asked: the first message shows the command too. #}
-    <li class="message mine"><div class="text">{{ (side_chat.shown_title if loop.first else message.text) | user_text(project.dirname) | safe }}</div></li>
+    <li class="message mine">
+      <div class="facts"><div>{{ user_author(message.username) }}</div></div>
+      <div class="body"><div class="text">{{ (side_chat.shown_title if loop.first else message.text) | user_text(project.dirname) | safe }}</div></div>
+    </li>
     {% include "side_chat/answer.html" %}
     {% endfor %}
   </ul>

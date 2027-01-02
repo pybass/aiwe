@@ -1,0 +1,8 @@
+{#- Who wrote a message, in a chat and in a side chat: the name after an icon. -#}
+{% macro user_author(username) -%}
+<b class="author"><svg aria-hidden="true"><use href="#icon-user"/></svg>{{ username or "deleted user" }}</b>
+{%- endmacro %}
+{#- `agent_kind` is a class too: it gives the agents of a kind their colour. -#}
+{% macro agent_author(agent_name, agent_kind) -%}
+<b class="author {{ agent_kind }}"><svg aria-hidden="true"><use href="#icon-agent"/></svg>{{ agent_name }}</b>
+{%- endmacro %}

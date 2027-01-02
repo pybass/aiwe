@@ -1,33 +1,39 @@
 {#- One message of a chat, a message of the user or an answer to one, from `message`, `chat`, `talks`,
-    `steps`, `wait_reasons`, `model_titles` and `role`. `talks` is by the number of an answer: the answers to what the agent of the
-    answer asked other agents, each with its question. `steps` is by the number of an answer: what the agent of each
-    answer still being written has done so far. `wait_reasons` is by the same number: what the agent does now while the
-    answer waits for it; none for an answer the agent writes. `model_titles` is by agent name: the title of each model the agent's
-    CLI offers now, by its name; an answer written with a model that is not among them shows the name.
-    `role` is the user's role in the project: only a writer or a manager gets the button that stops an agent, and in
-    the project chat only a manager. A
+    `steps`, `wait_reasons`, `agent_kinds`, `model_titles` and `role`. `talks` is by the number of an answer: the
+    answers to what the agent of the answer asked other agents, each with its question. `steps` is by the number of an
+    answer: what the agent of each answer still being written has done so far. `wait_reasons` is by the same number:
+    what the agent does now while the answer waits for it; none for an answer the agent writes. `agent_kinds` is by
+    agent name. So is `model_titles`: the title of each model the agent's CLI offers now, by its name; an answer
+    written with a model that is not among them shows the name. `role` is the user's role in the project: only a
+    writer or a manager gets the button that stops an agent, and in the project chat only a manager. A
     message of the user also needs `writers`: by the number of an answer, the agent that wrote it. The chat page
     includes it. An answer an agent still writes fetches itself again every second, until the server gives it without
     the `hx-` attributes. While the chat has no title the fetch says so: the first one after the agent named the chat
-    then tells the page to show the title. Under an answer that ended are the files that changed while its agent
-    wrote.
+    then tells the page to show the title.
+
+    A message has two columns. The left one, `facts`, holds all that is about the message: who wrote it, what an agent wrote it
+    with, whom that agent asked, the files that changed meanwhile, and the button that stops it. The right one, `body`, holds
+    the text. The talk of the agents opens over the text, by a button at the left that names it in `aria-controls`;
+    `fold.js` does that.
 
     The text of an agent is shown as Markdown; a relative link in it leads to a file of the project, from the project
     folder, or to a chat. Safe: the filter shows its raw HTML as text. The text of the user is shown as written, with
     the links in it to chats and to moments of sounds. Safe: the filter escapes it.
 
     The id of the item is the number of the message: the address of the page that ends with it stands at the message. -#}
-{#- The button that copies the link to message `message_number` of the chat, as an agent takes it in a message.
-    `copy.js` copies it, and the button then shows its second icon for a moment. -#}
-{% macro link_button(message_number) -%}
-<button type="button" class="copy-link" data-copy="chats/{{ chat.chat_number }}#{{ message_number }}" title="Copy link" aria-label="Copy link"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.9 9.1a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.9.9M9.1 6.9a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.9-.9"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></button>
+{% from "chat/author.html" import agent_author, user_author %}
+{#- The button that copies the link to the message, as an agent takes it in a message. `copy.js` copies it, and the button then
+    shows its second icon for a moment. -#}
+{% macro link_button() -%}
+<button type="button" class="copy-link" data-copy="chats/{{ chat.chat_number }}#{{ message.message_number }}" title="Copy link" aria-label="Copy link"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.9 9.1a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.9.9M9.1 6.9a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.9-.9"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></button>
 {%- endmacro %}
-{#- What an answer to the user and an answer to a question both show: the agent, the text, and the steps so far.
-    `linked` gives the button that copies the link, once the answer has ended: the text file of the chat lacks an
-    answer that is still written. `players` gives the sound players: not inside an item that is drawn anew every second,
-    where a sound would stop. -#}
-{% macro answer_parts(answer, players, linked=false) %}
-  <div class="meta"><b>{{ answer.agent_name }}</b>{% if answer.model %} <span class="muted">{{ model_titles[answer.agent_name].get(answer.model, answer.model) }}{% if answer.effort %} · {{ answer.effort }}{% endif %}</span>{% endif %}{% if linked and answer.status != "writing" %} {{ link_button(answer.message_number) }}{% endif %}</div>
+{#- What the agent of `answer` writes with; nothing when its CLI chose. -#}
+{% macro model(answer) -%}
+{% if answer.model %}<span class="muted">{{ model_titles[answer.agent_name].get(answer.model, answer.model) }}{% if answer.effort %} · {{ answer.effort }}{% endif %}</span>{% endif %}
+{%- endmacro %}
+{#- The text of an answer to the user or to a question, and the steps so far. `players` gives the sound players: not inside an
+    item that is drawn anew every second, where a sound would stop. -#}
+{% macro answer_text(answer, players) %}
   {% if answer.text is not none %}
   <div class="markdown">{{ answer.text | markdown(chat.project_dirname, players=players) | safe }}</div>
   {% endif %}
@@ -42,61 +48,81 @@
   {% endif %}
 {% endmacro %}
 {% set writing = message.kind == "answer" and message.status == "writing" %}
-<li class="message{% if message.kind == "user" %} mine{% endif %}" id="{{ message.message_number }}"{% if writing %} hx-get="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/messages/{{ message.message_number }}{% if not chat.title %}?untitled=1{% endif %}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
-  {% if message.kind == "user" %}
-  {# It stands outside the box, at its left. #}
-  {{ link_button(message.message_number) }}
-  {% if message.added_to_message_number %}
-  <div class="meta muted">added to the answer of {{ writers[message.added_to_message_number] }}</div>
-  {% endif %}
-  <div class="text">{{ message.text | user_text(chat.project_dirname) | safe }}</div>
-  {# A link leads nowhere once an agent has moved the file into the project. #}
-  {% for path in message.attachments %}
-  <div><a href="/projects/{{ chat.project_dirname }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
-  {% endfor %}
-  {% else %}
-  {{ answer_parts(message, players=not writing, linked=true) }}
-  {% if talks[message.message_number] %}
-  {# Open while the agent writes: the answer is drawn anew every second, and a fold the user opened would close. #}
-  <details class="talk"{% if writing %} open{% endif %}>
-    <summary class="muted">Talk with other agents</summary>
-    {% for part in talks[message.message_number] %}
-    <div class="meta"><b>{{ message.agent_name }}</b> <span class="muted">asked</span></div>
-    <div class="markdown">{{ part.question | markdown(chat.project_dirname) | safe }}</div>
-    {{ answer_parts(part, players=not writing) }}
-    {% if part.status == "writing" %}
-    <div class="muted">Writing… {{ part.created_at | elapsed }}</div>
-    {% elif part.error %}
-    <div class="error">{{ part.error }}</div>
+{% if message.kind == "user" %}
+<li class="message mine" id="{{ message.message_number }}">
+  <div class="facts">
+    <div>{{ user_author(message.username) }}{{ link_button() }}</div>
+    {% if message.added_to_message_number %}
+    <span>added to the answer of {{ writers[message.added_to_message_number] }}</span>
     {% endif %}
+  </div>
+  <div class="body">
+    <div class="text">{{ message.text | user_text(chat.project_dirname) | safe }}</div>
+    {# A link leads nowhere once an agent has moved the file into the project. #}
+    {% for path in message.attachments %}
+    <div><a href="/projects/{{ chat.project_dirname }}/files/{{ path | urlencode }}">{{ path.rsplit("/", 1)[-1] }}</a></div>
     {% endfor %}
-  </details>
-  {% endif %}
-  {% if writing %}
-  {% set wait_reason = wait_reasons[message.message_number] %}
-  <div class="muted">{% if wait_reason %}Waits: {{ wait_reason }}{% else %}Writing… {{ message.created_at | elapsed }}{% endif %}{% if role.covers("manager" if chat.chat_number == 0 else "writer") %} <button hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/messages/{{ message.message_number }}/stop" hx-target="closest li" hx-swap="outerHTML">Stop</button>{% endif %}</div>
-  {% elif message.error %}
-  <div class="error">{{ message.error }}</div>
-  {% endif %}
-  {% if message.changed_files %}
-  {# A long list starts folded. A link leads nowhere once a later answer has moved or deleted the file. #}
-  {% set count = message.changed_files | length %}
-  <details class="changes"{% if count <= 5 %} open{% endif %}>
-    <summary class="muted">{{ count }} file{{ "s" if count > 1 }} changed</summary>
-    <ul>
-      {% for change in message.changed_files %}
-      {% set folder, _, name = change.path.rpartition("/") %}
-      <li>
-        {% if change.kind == "deleted" %}
-        <s class="muted">{{ change.path }}</s> <span class="muted">deleted</span>
-        {% else %}
-        <a href="/projects/{{ chat.project_dirname }}/files/{{ change.path | urlencode }}">{% if folder %}<span class="muted">{{ folder }}/</span>{% endif %}{{ name }}</a>
-        {%- if change.kind == "new" %} <span class="new">new</span>{% endif %}
-        {% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-  </details>
-  {% endif %}
-  {% endif %}
+  </div>
 </li>
+{% else %}
+{% set talk = talks[message.message_number] %}
+{% set files = message.changed_files %}
+<li class="message" id="{{ message.message_number }}"{% if writing %} hx-get="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/messages/{{ message.message_number }}{% if not chat.title %}?untitled=1{% endif %}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <div class="facts">
+    {# No link to an answer that is still written: the text file of the chat lacks it. #}
+    <div>{{ agent_author(message.agent_name, agent_kinds[message.agent_name]) }}{% if not writing %}{{ link_button() }}{% endif %}</div>
+    {{ model(message) }}
+    {% if talk %}
+    {% set asked = "asked " ~ talk | map(attribute="agent_name") | unique | join(", ") %}
+    {# The talk shows while the agent writes: the answer is drawn anew every second, and a talk the user opened would close. #}
+    {% if writing %}
+    <span class="fact">{{ asked }}</span>
+    {% else %}
+    <button type="button" class="fact" aria-expanded="false" aria-controls="talk-{{ message.message_number }}">{{ asked }}</button>
+    {% endif %}
+    {% endif %}
+    {% if files %}
+    {# A short list is open from the start. A link leads nowhere once a later answer has moved or deleted the file. #}
+    <details class="fact changes"{% if files | length <= 3 %} open{% endif %}>
+      <summary>{{ files | length }} file{% if files | length > 1 %}s{% endif %} changed</summary>
+      {% for change in files %}
+      {% set name = change.path.rsplit("/", 1)[-1] %}
+      {% if change.kind == "deleted" %}
+      <s title="{{ change.path }}, deleted">{{ name }}</s>
+      {% else %}
+      <a class="file-link" href="/projects/{{ chat.project_dirname }}/files/{{ change.path | urlencode }}" title="{{ change.path }}, {{ change.kind }}">{{ name }}</a>
+      {% endif %}
+      {% endfor %}
+    </details>
+    {% endif %}
+    {% if writing %}
+    {% set wait_reason = wait_reasons[message.message_number] %}
+    <span class="fact">{% if wait_reason %}Waits: {{ wait_reason }}{% else %}Writing… {{ message.created_at | elapsed }}{% endif %}</span>
+    {% if role.covers("manager" if chat.chat_number == 0 else "writer") %}
+    <button class="small" hx-post="/projects/{{ chat.project_dirname }}/chats/{{ chat.chat_number }}/messages/{{ message.message_number }}/stop" hx-target="closest li" hx-swap="outerHTML">Stop</button>
+    {% endif %}
+    {% endif %}
+  </div>
+  <div class="body">
+    {% if talk %}
+    <div class="talk" id="talk-{{ message.message_number }}"{% if not writing %} hidden{% endif %}>
+      {% for part in talk %}
+      <div class="meta">{{ agent_author(message.agent_name, agent_kinds[message.agent_name]) }} <span class="muted">asked</span></div>
+      <div class="markdown">{{ part.question | markdown(chat.project_dirname) | safe }}</div>
+      <div class="meta">{{ agent_author(part.agent_name, agent_kinds[part.agent_name]) }} {{ model(part) }}</div>
+      {{ answer_text(part, players=not writing) }}
+      {% if part.status == "writing" %}
+      <div class="muted">Writing… {{ part.created_at | elapsed }}</div>
+      {% elif part.error %}
+      <div class="error">{{ part.error }}</div>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {{ answer_text(message, players=not writing) }}
+    {% if message.error %}
+    <div class="error">{{ message.error }}</div>
+    {% endif %}
+  </div>
+</li>
+{% endif %}

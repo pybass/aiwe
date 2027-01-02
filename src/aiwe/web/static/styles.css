@@ -1443,7 +1443,7 @@ body:has(.shell) main {
   border-top: 1px solid var(--line);
 }
 
-/* The text of a file sits in the middle of the page, in line with a chat. */
+/* The text of a file sits in the middle of the page. */
 .markdown,
 .page > pre {
   max-width: var(--text);
@@ -1476,7 +1476,7 @@ body:has(.shell) main {
   overflow-wrap: break-word;
 }
 
-/* What the box of a table measures its width by. */
+/* What the box of a table in a file measures its width by, and what tells a message that the page is narrow. */
 .messages,
 .page:has(> .markdown) {
   container-type: inline-size;
@@ -1488,9 +1488,9 @@ body:has(.shell) main {
   scrollbar-gutter: stable both-edges;
 }
 
-/* The box takes the whole width of the page. Only a box in the middle of the page can grow to both sides: not one in
-   a list or in the talk of the agents. */
-:not(.talk) > .markdown > .table {
+/* In a file the box takes the whole width of the page. Only a box in the middle of the page can grow to both sides: not one
+   in a list. */
+.page > .markdown > .table {
   margin-inline: calc(50% - 50cqw);
 }
 
@@ -1598,6 +1598,8 @@ li > .sound {
 /* A chat page is a column: the messages take the height the form leaves, so the form stays at the bottom of the
    window. */
 .page:has(> .messages) {
+  /* The messages, the bar and the form have one width: the text of a message and the column at its left. */
+  --chat: calc(var(--text) + 10rem);
   display: flex;
   flex-direction: column;
 }
@@ -1609,7 +1611,7 @@ li > .sound {
   gap: .75rem;
   align-items: center;
   width: 100%;
-  max-width: calc(var(--text) + 4rem);
+  max-width: var(--chat);
   margin: .5rem auto 0;
   padding: 0 .85rem;
   font-size: .9rem;
@@ -1706,7 +1708,7 @@ li > .sound {
 /* The auto margin below keeps a short chat at the top of the reversed box. */
 .messages > * {
   width: 100%;
-  max-width: var(--text);
+  max-width: var(--chat);
   margin: 1rem auto auto;
 }
 
@@ -1721,33 +1723,176 @@ li > .sound {
   list-style: none;
 }
 
+/* A message has two columns: what is about it at the left, its text at the right. */
 .message {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 1.35rem;
+  padding-right: 1rem;
   overflow-wrap: anywhere;
 }
 
-/* A message of the user is a box at the right; the text of an agent has none. The button that copies its link is
-   placed by the box. */
+/* A message of the user is a band, so the eye finds where a new part of the chat starts: more room over it than under it. */
 .message.mine {
-  position: relative;
-  align-self: flex-end;
-  max-width: 85%;
-  padding: .55rem .85rem;
-  border: 1px solid var(--line);
-  border-radius: .4rem;
-  background: var(--surface);
+  padding-block: .6rem;
+  border-radius: .5rem;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
 }
 
-/* A message of the user starts a new part of the chat: more room over it than under it. */
 .message:not(.mine) + .mine {
-  margin-top: 1.25rem;
+  margin-top: 1rem;
 }
 
-.message > * + * {
+/* The left column: who wrote the message, and under it a short line for each thing about it. It stays on the screen while a
+   long message scrolls. */
+.facts {
+  display: flex;
+  position: sticky;
+  top: .6rem;
+  flex-direction: column;
+  gap: .1rem;
+  align-items: flex-end;
+  align-self: start;
+  color: var(--muted);
+  font-size: .85rem;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.facts > * {
+  max-width: 100%;
+}
+
+/* The name and the button that copies the link: the name stands at the edge, by the text. */
+.facts > :first-child {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+}
+
+/* As tall as the first line of the text beside it. */
+.facts .author {
+  font-size: .95rem;
+  line-height: 1.5rem;
+}
+
+/* A line that starts a new matter. */
+.fact {
+  margin-top: .45rem;
+}
+
+/* What opens the talk of the agents, and the list of the changed files: a line with an arrow before it. */
+button.fact {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: right;
+}
+
+.changes summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.changes summary::-webkit-details-marker {
+  display: none;
+}
+
+:is(button.fact, .changes summary)::before {
+  content: "▸ ";
+}
+
+:is(button.fact[aria-expanded="true"], .changes[open] summary)::before {
+  content: "▾ ";
+}
+
+:is(button.fact, .changes summary):hover,
+button.fact[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+/* The name of a file takes one line; its full path is its title. */
+.changes > :is(a, s) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In a narrow page the column is a line over the text. */
+@container (width < 38rem) {
+  .message {
+    display: block;
+    padding-right: 0;
+  }
+
+  .message.mine {
+    padding-inline: .85rem;
+  }
+
+  .facts {
+    position: static;
+    flex-flow: row wrap;
+    gap: 0 .75rem;
+    align-items: baseline;
+    margin-bottom: .25rem;
+    text-align: left;
+  }
+
+  .facts > :first-child {
+    display: contents;
+  }
+
+  /* At the end of the line, so it leaves no gap there while it is hidden. */
+  .facts .copy-link {
+    order: 1;
+  }
+
+  .fact {
+    margin-top: 0;
+  }
+
+  /* The names of the files follow each other on a line of their own. */
+  .changes[open] {
+    flex-basis: 100%;
+  }
+
+  .changes > :is(a, s) {
+    display: inline;
+    margin-right: .6rem;
+    white-space: normal;
+  }
+}
+
+/* The name of who wrote: a person or a robot before it, in its colour. The agents of a kind share a colour. */
+.author {
+  color: var(--ink);
+}
+
+.author.claude-cli {
+  color: var(--accent);
+}
+
+.author.codex-cli {
+  color: color-mix(in srgb, #2b65ab 85%, var(--ink));
+}
+
+.author svg {
+  width: 1rem;
+  height: 1rem;
+  margin-right: .3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -.15rem;
+}
+
+/* A talk that is not open leaves the text in line with the name beside it. */
+.body > :not([hidden]) + * {
   margin-top: .25rem;
-}
-
-.message .meta {
-  font-size: .9rem;
 }
 
 .message .text {
@@ -1755,7 +1900,7 @@ li > .sound {
 }
 
 /* The button that copies the link to a message, or to a moment of a sound, stays quiet: a link, then a tick once it has
-   copied. On an answer it stands after the name of the agent. */
+   copied. */
 .copy-link {
   padding: .1rem .35rem;
   border: 0;
@@ -1784,22 +1929,8 @@ li > .sound {
   stroke-linejoin: round;
 }
 
-/* A message of the user has no such line: the button stands outside its box, at the left. The padding at its right
-   closes the gap to the box, so the pointer does not leave the message on its way there. */
-.message.mine .copy-link {
-  position: absolute;
-  top: .45rem;
-  right: 100%;
-  padding-right: .6rem;
-}
-
-/* The button is the first child of the box and takes no room in it: what comes after it starts the box. */
-.message.mine > .copy-link + * {
-  margin-top: 0;
-}
-
-/* With a pointer the button shows only on the message in use. It keeps its room while hidden, so the line of the
-   agent does not move. A touch screen has no hover: there the button always shows. */
+/* With a pointer the button shows only on the message in use. It keeps its room while hidden, so nothing moves. A
+   touch screen has no hover: there the button always shows. */
 @media (hover: hover) {
   .message:not(:hover, :focus-within) .copy-link {
     visibility: hidden;
@@ -1814,9 +1945,15 @@ li > .sound {
   border-radius: .4rem;
 }
 
-/* An answer has no box of its own: it gets room inside the line. */
+/* An answer is no band: it gets room inside the line. */
 .message:not(.mine):target {
-  padding: .5rem .75rem;
+  padding-block: .5rem;
+}
+
+@container (width < 38rem) {
+  .message:not(.mine):target {
+    padding-inline: .75rem;
+  }
 }
 
 /* A link to a chat or to a file of the project, in the text of a message or of a proposal: an icon before the name
@@ -1863,12 +2000,18 @@ li > .sound {
 
 .message .markdown :is(h1, h2) {
   margin: 1.5rem 0 .4rem;
-  font: 600 1.15rem/1.3 var(--serif);
+  font: 650 1.05rem/1.4 system-ui, sans-serif;
 }
 
 .message .markdown :is(h3, h4, h5, h6) {
   margin: 1.1rem 0 .4rem;
   font: 600 1rem/1.4 system-ui, sans-serif;
+}
+
+/* A table starts at the edge of the text, and is no wider than it needs. */
+.message .markdown table {
+  min-width: 0;
+  margin-inline: 0;
 }
 
 .message .markdown :is(th, td) {
@@ -1884,6 +2027,10 @@ li > .sound {
   border: 1px solid var(--line);
   border-radius: .4rem;
   background: var(--surface);
+}
+
+.message .markdown {
+  margin-inline: 0;
 }
 
 .message .markdown > :first-child {
@@ -1902,46 +2049,47 @@ li > .sound {
   text-overflow: ellipsis;
 }
 
-/* What the agent of an answer asked other agents, under the answer: a line at the left sets it off. */
+/* What the agent asked other agents, with their answers: a box that a button of the left column opens over the text. */
 .talk {
-  padding-left: .85rem;
-  border-left: 2px solid var(--line);
+  margin: 0 0 1rem;
+  padding: .7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--surface);
+  font-size: .95rem;
 }
 
 .talk > * + * {
   margin-top: .25rem;
 }
 
+.talk > .markdown + .meta {
+  margin-top: .75rem;
+}
+
 /* An old long message shows its first lines, which fade out at the end. A click on them shows the rest. */
-.folded > :is(.text, .markdown) {
+.folded-message > .body > :is(.text, .markdown) {
   max-height: 7.5rem;
   overflow: hidden;
   mask: linear-gradient(#000 50%, transparent);
   cursor: pointer;
 }
 
-/* A table as wide as the page would be cut at the sides. */
-.folded > .markdown > .table {
-  margin-inline: 0;
-}
-
-/* The button under such a message, with an arrow before its name. While the message is unfolded and on the screen, it
-   stays at the bottom edge, over the text: at the right, where most lines have ended, and with a shadow that lifts it. */
+/* The button under such a message shows the rest, and the one in its left column folds it again: one of them is there at a
+   time. Each has an arrow before its name. */
+.fold,
 .unfold {
   display: flex;
-  position: sticky;
-  bottom: .6rem;
   gap: .35rem;
   align-items: center;
-  margin-left: auto;
+  margin-top: .4rem;
   padding: .3rem .9rem .3rem .7rem;
   border-radius: 1rem;
   color: var(--accent);
   font-size: .9rem;
-  box-shadow: 0 2px 8px rgb(0 0 0 / .12);
 }
 
-.unfold::before {
+:is(.fold, .unfold)::before {
   width: 1rem;
   height: 1rem;
   background: currentColor;
@@ -1949,42 +2097,17 @@ li > .sound {
   content: "";
 }
 
-.unfold:hover {
+:is(.fold, .unfold):hover {
   border-color: var(--accent);
 }
 
-/* It stands under the folded text, not over it. */
-.folded > .unfold {
-  position: static;
-  margin: .4rem 0 0;
-  box-shadow: none;
-}
-
-.folded > .unfold::before {
+.unfold::before {
   rotate: 180deg;
 }
 
-/* The files that changed while an agent wrote, under its answer. */
-.message > .changes {
-  margin-top: .5rem;
-  font-size: .9rem;
-}
-
-.changes summary {
-  cursor: pointer;
-}
-
-.changes ul {
-  margin: .25rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* The mark of a new file is not a link: smaller, and bold to stand apart from the name beside it. */
-.changes .new {
-  color: var(--accent);
-  font-size: .8rem;
-  font-weight: 600;
+.message:not(.folded-message) .unfold,
+.folded-message .fold {
+  display: none;
 }
 
 /* The proposals of a chat, under its messages: a line above sets them off. Without a proposal, as after the last one
@@ -2009,11 +2132,9 @@ li > .sound {
   margin: .75rem 0 0;
 }
 
-/* A proposal is a box at the right, like a message of the user. Its border is dashed: it is not sent. The tag is
-   named: the mark of a chat where a proposal waits has the class too. */
+/* A proposal is a box as wide as a message. Its border is dashed: it is not sent. The tag is named: the mark of a
+   chat where a proposal waits has the class too. */
 li.proposal {
-  align-self: flex-end;
-  max-width: 85%;
   padding: .55rem .85rem;
   border: 1px dashed var(--muted);
   border-radius: .4rem;
@@ -2062,18 +2183,18 @@ li.proposal {
 .in-trash {
   align-items: center;
   width: 100%;
-  max-width: var(--text);
+  max-width: var(--chat);
   margin: .75rem auto 1rem;
 }
 
-/* The form is one box: the message, the files to send with it, and the line that picks who answers. It is wider
-   than the messages over it, on purpose. The grip is placed by the box. */
+/* The form is one box: the message, the files to send with it, and the line that picks who answers. The grip is
+   placed by the box. */
 .compose {
   position: relative;
   display: grid;
   gap: .6rem;
   width: 100%;
-  max-width: calc(var(--text) + 4rem);
+  max-width: var(--chat);
   margin: .75rem auto;
   padding: .7rem .85rem;
   border: 1px solid var(--line);

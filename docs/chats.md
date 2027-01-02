@@ -227,20 +227,31 @@ of a sound. How agents write in a chat is in [agents-work.md](agents-work.md).
 
 ## Showing messages
 
-- An answer names its agent, and the model and effort it was written with. The model shows by the name
+- A message has two columns: its text at the right, and all that is about it at the left. The left column stays on the
+  screen while a long message scrolls. On a narrow page it is a line over the text. Side chats look the same.
+- A message of the user names who wrote it, by username, with the icon of a person. The message of a deleted user says
+  `deleted user`.
+- An answer names its agent, with the icon of a robot, and the model and effort it was written with. The name has the
+  colour of the agent's kind: green for Claude, blue for Codex. The model shows by the name
   its CLI gives it now, such as `Opus 5.5`; a model the CLI no longer lists shows by its exact name.
+- Under the model stand the agents it asked and the files that changed while it wrote. A click on `asked codex` opens the
+  questions and the answers over the text. A click on `7 files changed` opens the names of the files under it; a list of
+  up to three is open from the start. The pointer on a name shows its full path, and whether the file is new, changed or
+  deleted.
+- While an agent writes, the left column says for how long, or what the answer waits for, and has the button that stops it.
+  The talk with the agents it asked is open until the answer ends.
 - The chat shows the text of an agent as Markdown, with every line break kept and its raw HTML as
   text. A message of the user is shown as written.
 - An old long message is folded to its first lines, so a long chat is quick to look through. The last two answers and the
-  message before them always show whole, and so do short messages. A list of changed files in an old answer is folded too.
+  message before them always show whole, and so do short messages.
 - The button under a folded message tells about how many lines are hidden. A click on the button or on the text shows all
-  of the message, and `Fold` folds it again. It also unfolds when a search of the browser finds a text in it, or a link
-  leads to it. The app does not keep what was unfolded: when the user sends a message or opens the page again, old
-  messages are folded.
+  of the message, and `Fold` in the left column folds it again. It also unfolds when a search of the browser finds a text
+  in it, or a link leads to it. The app does not keep what was unfolded: when the user sends a message or opens the page
+  again, old messages are folded.
 - An answer has [players for its sounds](project-folder.md#showing-files) once it has ended. Until then it is drawn anew
   every second, and a sound would stop. So an answer of an asked agent has them once the answer it stands under has
   ended.
-- A table is as wide as its text needs, up to the whole width of the page. One that is still wider scrolls sideways
+- A table is as wide as its text needs, up to the width of the text around it. One that is still wider scrolls sideways
   by itself, and the page stays still.
 - On a phone each row of a table of three columns or more is shown as a block: the first cell as its heading,
   then each other cell after the name of its column. A phone held sideways shows the table.

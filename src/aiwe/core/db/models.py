@@ -251,16 +251,14 @@ class Chat:
 
 @dataclass(frozen=True)
 class UserMessage:
-    """What the user wrote to an agent: a row in `messages` of kind `user`.
-
-    `username` of the row is not loaded into this record: no reader of a message needs its author.
-    """
+    """What the user wrote to an agent: a row in `messages` of kind `user`."""
 
     kind: ClassVar[str] = "user"
 
     project_dirname: str
     chat_number: int
     message_number: int
+    username: str | None  # the user who wrote it; None = the user was deleted since
     # The answer, in the same chat, an agent was writing, or was to write next, when the user sent this message to that
     # agent. The agent got it in the same run, and that answer answers it too. None = the message started an answer of its own.
     added_to_message_number: int | None
@@ -277,6 +275,7 @@ class UserMessage:
             project_dirname=row["project_dirname"],
             chat_number=row["chat_number"],
             message_number=row["message_number"],
+            username=row["username"],
             added_to_message_number=row["added_to_message_number"],
             text=row["text"],
             attachments=json.loads(row["attachments"]),
@@ -328,7 +327,7 @@ class Answer:
     message_number: int
     reply_to_message_number: int | None  # the message of the user it answers
     # The answer to the user whose agent asked the question, while it wrote that answer. The chat shows the question
-    # and this answer folded under that answer.
+    # and this answer folded in that answer.
     asked_by_message_number: int | None
     question: str | None  # what the asking agent asked; None = an answer to the user
     agent_name: str  # the agent that writes it
@@ -489,15 +488,13 @@ class SideChat:
 
 @dataclass(frozen=True)
 class SideMessage:
-    """A message of a user in a side chat, with the answer of its agent: a row in `side_messages`.
-
-    `username` of the row is not loaded into this record: no reader of a message needs its author.
-    """
+    """A message of a user in a side chat, with the answer of its agent: a row in `side_messages`."""
 
     project_dirname: str
     chat_number: int
     side_chat_number: int
     side_message_number: int
+    username: str | None  # the user who wrote it; None = the user was deleted since
     text: str  # in the first message what the user wrote after the command, which may be empty
     # What the agent writes the answer with, as set for the main chat when the message was sent. None = the CLI chose.
     model: str | None
@@ -515,6 +512,7 @@ class SideMessage:
             chat_number=row["chat_number"],
             side_chat_number=row["side_chat_number"],
             side_message_number=row["side_message_number"],
+            username=row["username"],
             text=row["text"],
             model=row["model"],
             effort=row["effort"],

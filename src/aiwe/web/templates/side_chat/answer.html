@@ -1,26 +1,38 @@
 {#- The answer to `message`, a message of the side chat `side_chat`. `steps` is by the number of a message: what the agent has
-    done so far, while it writes. `model_titles` gives the title of a model by its name. While the agent writes, the answer
-    fetches itself again every second, and `can_write` gives the button that stops the agent.
+    done so far, while it writes. `agent_kinds` is by agent name. `model_titles` gives the title of a model by its name. While the
+    agent writes, the answer fetches itself again every second, and `can_write` gives the button that stops the agent. Its two
+    columns are those of `chat/message.html`.
 
     The text of the agent is shown as Markdown. Safe: the filter shows its raw HTML as text. An
     answer shows its sound players once it has ended: drawn anew every second, a sound would stop. -#}
+{% from "chat/author.html" import agent_author %}
 {% set url = "/projects/" ~ message.project_dirname ~ "/chats/" ~ message.chat_number ~ "/side-chats/" ~ message.side_chat_number ~ "/messages/" ~ message.side_message_number %}
 {% set writing = message.status == "writing" %}
 <li class="message"{% if writing %} hx-get="{{ url }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
-  <div class="meta"><b>{{ side_chat.agent_name }}</b>{% if message.model %} <span class="muted">{{ model_titles.get(message.model, message.model) }}{% if message.effort %} · {{ message.effort }}{% endif %}</span>{% endif %}</div>
-  {% if message.answer is not none %}
-  <div class="markdown">{{ message.answer | markdown(message.project_dirname, players=not writing) | safe }}</div>
-  {% endif %}
-  {% if writing %}
-  {% for step in steps[message.side_message_number] %}
-  {% if step.tool %}
-  <div class="step"><span class="muted">{{ step.tool }}{% if not step.done %}…{% endif %}</span> {{ step.text }}</div>
-  {% else %}
-  <div class="markdown">{{ step.text | markdown(message.project_dirname) | safe }}</div>
-  {% endif %}
-  {% endfor %}
-  <div class="muted">Writing… {{ message.created_at | elapsed }}{% if can_write %} <button hx-post="{{ url }}/stop" hx-target="closest li" hx-swap="outerHTML">Stop</button>{% endif %}</div>
-  {% elif message.error %}
-  <div class="error">{{ message.error }}</div>
-  {% endif %}
+  <div class="facts">
+    <div>{{ agent_author(side_chat.agent_name, agent_kinds[side_chat.agent_name]) }}</div>
+    {% if message.model %}<span>{{ model_titles.get(message.model, message.model) }}{% if message.effort %} · {{ message.effort }}{% endif %}</span>{% endif %}
+    {% if writing %}
+    <span class="fact">Writing… {{ message.created_at | elapsed }}</span>
+    {% if can_write %}
+    <button class="small" hx-post="{{ url }}/stop" hx-target="closest li" hx-swap="outerHTML">Stop</button>
+    {% endif %}
+    {% endif %}
+  </div>
+  <div class="body">
+    {% if message.answer is not none %}
+    <div class="markdown">{{ message.answer | markdown(message.project_dirname, players=not writing) | safe }}</div>
+    {% endif %}
+    {% if writing %}
+    {% for step in steps[message.side_message_number] %}
+    {% if step.tool %}
+    <div class="step"><span class="muted">{{ step.tool }}{% if not step.done %}…{% endif %}</span> {{ step.text }}</div>
+    {% else %}
+    <div class="markdown">{{ step.text | markdown(message.project_dirname) | safe }}</div>
+    {% endif %}
+    {% endfor %}
+    {% elif message.error %}
+    <div class="error">{{ message.error }}</div>
+    {% endif %}
+  </div>
 </li>

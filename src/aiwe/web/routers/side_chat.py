@@ -31,6 +31,7 @@ def create_router(api: Api) -> APIRouter:
         role = api.get_project_role(current_user, side_chat.project_dirname)
         return {
             "side_chat": side_chat,
+            "agent_kinds": {agent.name: agent.kind for agent in api.list_project_agents(current_user, side_chat.project_dirname)},
             # By the number of a message: what the agent has done so far to answer it.
             "steps": {
                 message.side_message_number: api.list_side_steps(current_user, message.key)

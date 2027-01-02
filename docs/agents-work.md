@@ -146,7 +146,7 @@ How agents work in aiwe, in detail. The files an agent finds in a project are in
   the user asks for them. Only the agent that answers changes files, unless the user says otherwise.
 - Its answer says in one line how the agents worked, and names what they disagree on and the checks that failed.
 - The agent is told these rules of work with helpers, and the app enforces none of them.
-- The question and the answer to it stay in the chat, folded under the answer they were asked for.
+- The question and the answer to it stay in the chat, folded in the answer they were asked for.
   No agent gets them among the messages it has not seen.
 - An asked CLI agent answers as a picked one does: in the one session it has in the chat, after what it
   has not seen of the chat. It does not see the answer the asking agent still writes.
